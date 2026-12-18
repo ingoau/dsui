@@ -63,6 +63,7 @@ test(
     await writeFile(policy, JSON.stringify({ users: { alex: { api: true, from: ['127.0.0.1'] } } }))
     t.after(() => rm(dir, { recursive: true, force: true }))
     let calls = 0
+    let tokenHeader
     const upstream = createServer(async (req, res) => {
       let body = ''
       for await (const chunk of req) body += chunk
@@ -74,9 +75,10 @@ test(
       if (params.get('method') === 'login') {
         calls++
         const otp = params.get('otp_code')
-        if (otp === '123456') return send({ sid: 'fixture-session' })
+        if (otp === '123456') return send({ sid: 'fixture-session', synotoken: 'fixture-token' })
         return res.end(JSON.stringify({ success: false, error: { code: otp ? 404 : 403 } }))
       }
+      tokenHeader = req.headers['x-syno-token']
       return send({ Session: { is_admin: true } })
     })
     upstream.listen(0, '127.0.0.1')
@@ -124,6 +126,7 @@ test(
     assert.match(verified.headers.get('set-cookie') || '', /HttpOnly/)
     const active = await verified.json()
     assert.equal(active.admin, true)
+    assert.equal(tokenHeader, 'fixture-token')
     assert.equal(active.url, url)
     assert.equal(active.insecure, true)
     for (let i = 0; i < 5; i++) assert.equal((await (await login('wrong')).json()).code, 404)

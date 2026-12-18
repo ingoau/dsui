@@ -6,7 +6,16 @@ export type Storage = {
   drives: Drive[]
   pools: { name: string; raid: string; status: string }[]
 }
-export type Share = { name: string; description: string; volume: string; bin: boolean; used?: number }
+export type Share = {
+  name: string
+  description: string
+  volume: string
+  bin: boolean
+  hidden?: boolean
+  hideUnreadable?: boolean
+  binAdminOnly?: boolean
+  used?: number
+}
 export type Entry = { path: string; name: string; folder: boolean; size: number; modified: number }
 export type Log = { time: number; user: string; message: string; level: string }
 export type Account = { name: string; email?: string; description: string; disabled?: boolean }

@@ -110,7 +110,16 @@ async function shares(c: DSM): Promise<Screen> {
         await c.call(
           'SYNO.Core.Share',
           'list',
-          { additional: ['hidden', 'recyclebin', 'share_quota', 'is_aclmode', 'encryption'] },
+          {
+            additional: [
+              'hidden',
+              'recyclebin',
+              'share_quota',
+              'is_aclmode',
+              'encryption',
+              'advance_setting',
+            ],
+          },
           1,
         )
       ).shares,
@@ -125,6 +134,7 @@ async function shares(c: DSM): Promise<Screen> {
       bin: s.enable_recycle_bin === true,
       admin: s.recycle_bin_admin_only === true,
       hidden: s.hidden === true,
+      ...(typeof s.hide_unreadable === 'boolean' ? { hideUnreadable: s.hide_unreadable } : {}),
       quota: Number.isSafeInteger(quota) && quota >= 0 && s.quota_value != null ? String(quota) : '',
       acl: s.is_aclmode === true,
       readOnly: !!s.is_usb_share || !s.vol_path,
@@ -140,6 +150,7 @@ async function shares(c: DSM): Promise<Screen> {
         vol_path: before.volume,
         desc: field(d.desc, 'description', 64, true),
         hidden: bool(d.hidden),
+        ...(before.hideUnreadable !== undefined ? { hide_unreadable: bool(d.hideUnreadable) } : {}),
         enable_recycle_bin: bool(d.bin),
         recycle_bin_admin_only: d.bin && bool(d.admin),
       }
@@ -152,6 +163,7 @@ async function shares(c: DSM): Promise<Screen> {
           after.desc === d.desc &&
           after.bin === d.bin &&
           after.hidden === d.hidden &&
+          (before.hideUnreadable === undefined || after.hideUnreadable === d.hideUnreadable) &&
           (!d.bin || after.admin === d.admin) &&
           (settings.share_quota === undefined || Number(after.quota) === settings.share_quota),
       )
@@ -166,14 +178,7 @@ async function permissions(c: DSM, b: RecordData): Promise<Screen> {
       await c.call(
         'SYNO.Core.Share.Permission',
         'list',
-        {
-          ...target,
-          action: 'enum',
-          offset: 0,
-          limit: -1,
-          with_inherit: true,
-          is_unite_permission: false,
-        },
+        { ...target, action: 'enum', offset: 0, limit: -1, with_inherit: true, is_unite_permission: false },
         1,
       ),
     )

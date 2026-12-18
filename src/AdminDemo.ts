@@ -75,8 +75,9 @@ export function createAdminDemo(data: Data) {
           volume: s.volume,
           desc: s.description || '',
           bin: s.bin,
-          hidden: false,
-          admin: true,
+          hidden: s.hidden ?? false,
+          hideUnreadable: s.hideUnreadable ?? false,
+          admin: s.binAdminOnly ?? true,
           quota: '0',
           acl: true,
         }))
@@ -279,7 +280,16 @@ export function createAdminDemo(data: Data) {
         )
       if (area === 'shares')
         data.shares = data.shares.map((s) =>
-          s.name === entry.name ? { ...s, bin: !!entry.bin, description: String(entry.desc) } : s,
+          s.name === entry.name
+            ? {
+                ...s,
+                bin: !!entry.bin,
+                description: String(entry.desc),
+                hidden: !!entry.hidden,
+                hideUnreadable: !!entry.hideUnreadable,
+                binAdminOnly: !!entry.admin,
+              }
+            : s,
         )
     }
     overrides.set(key, rows)

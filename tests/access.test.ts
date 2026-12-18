@@ -34,6 +34,7 @@ test('Access requires a current revision and confirmation before changing a shar
     enable_recycle_bin: true,
     recycle_bin_admin_only: true,
     hidden: false,
+    hide_unreadable: false,
   }
   let writes = 0
   c.call = async (api, method, p: any) => {
@@ -42,10 +43,17 @@ test('Access requires a current revision and confirmation before changing a shar
     assert.equal(method, 'set')
     writes++
     assert.equal(p.shareinfo.share_quota, 2048)
+    assert.equal(p.shareinfo.hide_unreadable, true)
+    share.hide_unreadable = p.shareinfo.hide_unreadable
     share.quota_value = p.shareinfo.share_quota
   }
   const { rows, revision } = await access(c, 'shares', {})
-  const request = { revision, index: 0, verb: 'update', draft: { ...rows![0], quota: '2048' } }
+  const request = {
+    revision,
+    index: 0,
+    verb: 'update',
+    draft: { ...rows![0], quota: '2048', hideUnreadable: true },
+  }
   await assert.rejects(access(c, 'shares', request), /Review/)
   await assert.rejects(access(c, 'shares', { ...request, confirmed: true, revision: 'old' }), /Reload/)
   assert.equal(writes, 0)

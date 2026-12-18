@@ -118,7 +118,8 @@ export const areas: Record<AdminArea, Config> = {
     title: 'General',
     fields: [
       ['desc', 'Description', 'text', true],
-      ['hidden', 'Hide in network places', 'toggle'],
+      ['hidden', 'Hide in network browsing', 'toggle'],
+      ['hideUnreadable', 'Hide files and subfolders from users without permission', 'toggle'],
       ['bin', 'Enable recycle bin', 'toggle'],
       ['admin', 'Only administrators can access the recycle bin', 'toggle'],
       ['quota', 'Shared folder quota (MB, 0 for unlimited)', 'number'],
@@ -258,6 +259,7 @@ export function fieldsFor(area: AdminArea, verb: Operation, draft: Values) {
       if (key === 'current') return !!draft.self
       if (key === 'quota') return !draft.noQuota
       if (key === 'hsts') return draft.sourceProtocol === '1'
+      if (key === 'hideUnreadable') return typeof draft.hideUnreadable === 'boolean'
       if (key === 'admin') return !!draft.bin
       if (key === 'primary') return !draft.wasDefault
       return true

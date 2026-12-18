@@ -109,6 +109,7 @@ export class DSM {
     if (body instanceof FormData && file) body.set('file', file, file.name)
     const response = await fetch(url, {
       method: 'POST',
+      headers: this.token ? { 'X-SYNO-TOKEN': this.token } : undefined,
       body,
       signal: AbortSignal.timeout(download ? 86400000 : file ? 300000 : 20000),
       redirect: 'error',

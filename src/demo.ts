@@ -35,7 +35,9 @@ export const demo: Data = {
     ram: 4e9,
   },
   storage: {
-    volumes: [{ name: 'Volume 1', used: 14.9 * TB, total: 24 * TB, fs: 'Btrfs', status: 'Normal' }],
+    volumes: [
+      { name: 'Volume 1', path: '/volume1', used: 14.9 * TB, total: 24 * TB, fs: 'Btrfs', status: 'Normal' },
+    ],
     pools: [{ name: 'Storage pool 1', raid: 'SHR-2 · 2-drive fault tolerance', status: 'Normal' }],
     drives: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
       name: 'Drive ' + i,
@@ -124,13 +126,7 @@ export const demoFiles: Entry[] = shares.flatMap(({ name }, i) => [
       modified: now - 86400000,
     },
   ]),
-  {
-    path: '/' + name + '/Readme.txt',
-    name: 'Readme.txt',
-    folder: false,
-    size: 42,
-    modified: now - 7200000,
-  },
+  { path: '/' + name + '/Readme.txt', name: 'Readme.txt', folder: false, size: 42, modified: now - 7200000 },
 ])
 
 // Each demo session gets a fresh in-memory DSM. Reads never cross the network.
@@ -255,13 +251,7 @@ export function createDemo() {
         })
       } else {
         if (b.file) contents.set(path, b.file)
-        files.push({
-          path,
-          name: b.name,
-          folder: !b.file,
-          size: b.file?.size || 0,
-          modified: Date.now(),
-        })
+        files.push({ path, name: b.name, folder: !b.file, size: b.file?.size || 0, modified: Date.now() })
       }
     }
     if (
