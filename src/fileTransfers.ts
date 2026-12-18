@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { transferId } from './filePlan.ts'
 import type { Entry } from '../server/model.ts'
 import type { Job, PlanItem } from './filePlan.ts'
 
@@ -39,7 +40,7 @@ async function track(
   work: (ctx: Context) => Promise<void>,
   notice: (message: string) => void,
 ) {
-  const id = crypto.randomUUID()
+  const id = transferId()
   const controller = new AbortController()
   function patch(change: Partial<Transfer>) {
     publish(transfers.map((item) => (item.id === id ? { ...item, ...change } : item)))
@@ -144,7 +145,7 @@ export function transferBatch(
           else {
             // File Station has no "copy as" argument. Stage the copy in an isolated
             // folder on the destination, without renaming or overwriting the original.
-            const stageName = 'DSUI-transfer-' + crypto.randomUUID()
+            const stageName = 'DSUI-transfer-' + transferId()
             const stage = target + '/' + stageName
             await read('mkdir', { path: target, name: stageName })
             try {

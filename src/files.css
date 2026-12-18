@@ -1,0 +1,350 @@
+.fmPanel {
+  min-width: 0;
+}
+.fmPanel .fmNav,
+.fmPanel .fmTools {
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 9px;
+}
+.fmPanel .crumb {
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fmPanel .crumb button {
+  min-height: 30px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fmPanel .crumb .icon {
+  width: 27px;
+}
+.fmPanel .crumb .icon svg {
+  width: 16px;
+}
+.fmPanel .fmTools .searchField {
+  flex: 1;
+  min-width: min(200px, 100%);
+  max-width: 350px;
+}
+.fmPanel .fmTools input {
+  min-width: 0;
+}
+.fmPanel .fmTools .searchField button svg {
+  width: 14px;
+}
+.fmBar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.fmBar .btn,
+.fmBar .icon {
+  min-height: 29px;
+  height: 29px;
+  font-size: 12px;
+}
+.fmBar small {
+  margin-left: auto;
+}
+.fmBar .btn svg,
+.fmBar .icon svg {
+  width: 15px;
+  height: 15px;
+}
+.fmPanel .fileRow {
+  gap: 10px;
+  padding-inline: 7px;
+  user-select: none;
+}
+.fmPanel .fileRow:hover {
+  background: var(--subtle);
+}
+.fmPanel .fileRow.fmSelected {
+  background: var(--tint);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.fmPanel .fileRow > button {
+  min-height: 32px;
+  gap: 9px;
+}
+.fmPanel .fileRow > button svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.fmPanel .fileRow > button small {
+  display: block;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.fmPanel .folderIcon {
+  fill: none;
+  color: var(--accent);
+}
+.fmPanel .fileRow .fmCheck,
+.fmConflict input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+}
+.fmPanel .tiles .fileRow {
+  position: relative;
+  padding: 14px 8px 5px;
+  border-radius: 4px;
+}
+.fmPanel .tiles .fileRow > button svg {
+  width: 33px;
+  height: 33px;
+}
+.fmPanel .tiles .fileRow > button {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.fmPanel .tiles .fileRow .fmCheck {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+}
+.fmPanel .tiles .fileRow .inline {
+  justify-content: center;
+}
+.fmOver {
+  outline: 2px dashed var(--accent) !important;
+  outline-offset: -2px;
+}
+.fmMenu {
+  position: fixed;
+  z-index: 125;
+  display: grid;
+  gap: 2px;
+  width: min(215px, calc(100vw - 14px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 5px;
+  border-radius: 5px;
+  box-shadow: 0 8px 28px #0003;
+  color: var(--ink);
+}
+.fmMenu strong {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 6px 8px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fmMenu > button {
+  justify-content: flex-start;
+  font-size: 13px;
+  gap: 11px;
+  padding: 7px 9px;
+  border-radius: 3px;
+}
+.fmMenu > button:hover,
+.fmMenu > button:focus-visible {
+  background: var(--subtle);
+}
+.fmMenu > button svg {
+  width: 15px;
+  height: 15px;
+}
+.fmTree {
+  color: var(--text);
+  font-size: 13px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.fmTree .fmTreeLine {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  min-width: 0;
+  border-radius: 3px;
+}
+.fmTree .fmTreeLine:hover {
+  background: var(--subtle);
+}
+.fmTree .fmTreeLine.active {
+  color: var(--accent);
+  background: var(--tint);
+}
+.fmTree .fmTreeLine > a,
+.fmTree .fmTreeLine > button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  text-decoration: none;
+  color: inherit;
+  font-weight: 500;
+  font-size: 13px;
+  gap: 9px;
+  min-height: 33px;
+  padding: 6px 8px;
+  margin: 0;
+  overflow: hidden;
+}
+.fmTree .fmTreeLine > a span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fmTree .fmTreeLine > button[aria-expanded] {
+  flex: none;
+  justify-content: center;
+  width: 21px;
+  padding-inline: 0;
+}
+.fmTree .fmTreeLine > button[aria-expanded] + a {
+  padding-left: 0;
+}
+.fmTree .fmTreeLine > button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.fmTree .fmTreeLine svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.fmTree .fmTreeLine button[aria-expanded] svg {
+  width: 13px;
+  height: 13px;
+}
+.fmTree .fmTreeLabel {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 650;
+  padding: 18px 9px 5px;
+}
+.fmTree .fmTreeHint {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 5px 0 5px 30px;
+}
+.fmTargets,
+.fmLinks,
+.fmDetails,
+.fmReview,
+.fmConflict {
+  overflow-wrap: anywhere;
+}
+.fmTargets .results {
+  max-height: min(40dvh, 380px);
+  overflow: auto;
+}
+.fmLinks > div,
+.fmReview > div,
+.fmProgress > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.fmLinks > div {
+  display: grid;
+  gap: 5px;
+  padding-block: 10px;
+}
+.fmLinks input {
+  min-width: 0;
+  flex: 1;
+}
+.fmReview > div small,
+.fmProgress > div small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.fmProgress > div {
+  padding: 4px;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.fmProgress span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fmProgress progress {
+  accent-color: var(--accent);
+  width: min(90px, 20%);
+}
+.fmProgress .icon {
+  height: 24px;
+  width: 24px;
+}
+.fmProgress .icon svg {
+  width: 15px;
+  height: 15px;
+}
+.fmConflict {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.fmConflict label {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 9px;
+}
+.fmConflict > .inline {
+  flex-wrap: wrap;
+}
+@media (max-width: 680px) {
+  .fmPanel .fmNav,
+  .fmPanel .fmTools {
+    align-items: stretch;
+    gap: 8px;
+  }
+  .fmPanel .fmTools .searchField {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .fmPanel .fileRow {
+    gap: 7px;
+    padding-inline: 2px;
+  }
+  .fmPanel .fileRow > .inline {
+    width: auto;
+    flex-wrap: nowrap;
+  }
+  .fmPanel .fileRow > .inline .icon {
+    width: 30px;
+  }
+  .fmPanel .fileRow > .inline .icon:first-child:not(:last-child) {
+    display: none;
+  }
+  .fmPanel .fileRow .fmCheck {
+    width: 18px;
+    height: 18px;
+  }
+  .fmBar .btn,
+  .fmBar .icon {
+    min-height: 34px;
+  }
+  .fmMenu > button {
+    min-height: 38px;
+  }
+  .fmTree .fmTreeLine > a,
+  .fmTree .fmTreeLine > button {
+    min-height: 39px;
+  }
+}

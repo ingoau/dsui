@@ -1,152 +1,515 @@
-import { Rows, useList } from './List'
-import { useDirectory } from './store'
-import { Ellipsis, Copy, MoveRight, Trash2 } from 'lucide-react'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
-  ChevronRight,
-  Folder,
-  FileText,
-  FileImage,
-  FileAudio,
-  FileVideo,
-  FileArchive,
-  Download,
-  Upload,
-  PenLine,
-  FolderPlus,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
-  Pin,
-  Search,
+  CheckSquare,
+  ChevronRight,
+  ClipboardPaste,
+  Copy,
+  Download,
+  Ellipsis,
+  FileArchive,
+  FileAudio,
+  FileImage,
+  FileText,
+  FileVideo,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Info,
   LayoutGrid,
+  Link2,
   List,
+  MoveRight,
+  PenLine,
+  Pin,
+  RotateCcw,
+  Scissors,
+  Search,
+  Trash2,
+  Upload,
+  X,
 } from 'lucide-react'
 import type { Entry } from '../server/model.ts'
-import { bytes, go } from './format'
+import { Rows, useList } from './List'
+import { useDirectory } from './store'
+import { bytes, go, shortcut } from './format'
 import { useApp, Dialog, ErrorBox, DSMlink } from './ui'
+import { chooseRange, parent, inBin, protectedPath } from './filePlan'
+import { dismissTransfer, downloadFile, useTransfers } from './fileTransfers'
+import { NameDialog, ShareDialog, TransferDialog, type Batch } from './FileDialogs'
+import { useFileSearch } from './FileSearch'
+import './files.css'
+
+function fileIcon(entry: Entry) {
+  if (entry.folder) return entry.name === '#recycle' ? Trash2 : Folder
+  const n = entry.name
+  if (/\.(png|jpeg|jpg|webp|heic|gif)$/i.test(n)) return FileImage
+  if (/\.(mp4|mkv|mov|avi)$/i.test(n)) return FileVideo
+  if (/\.(mp3|flac|aac|wav)$/i.test(n)) return FileAudio
+  if (/\.(7z|zip|gz|rar|tar)$/i.test(n)) return FileArchive
+  return FileText
+}
+
+function Progress() {
+  const items = useTransfers()
+  if (!items.length) return null
+  return (
+    <div className="fmProgress" aria-live="polite">
+      {items.slice(0, 3).map((t) => (
+        <div key={t.id}>
+          <span>
+            {t.label}
+            {t.error ? ' · ' + t.error : ''}
+          </span>
+          {t.status === 'running' && <progress value={t.progress} max={100} />}
+          <small>{t.status === 'running' ? t.progress + '%' : t.status}</small>
+          <button
+            className="icon"
+            aria-label={(t.cancel ? 'Cancel ' : 'Dismiss ') + t.label}
+            onClick={t.cancel || (() => dismissTransfer(t.id))}
+          >
+            <X />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+type Clipboard = { job: 'copy' | 'move'; items: Entry[] }
+type Menu = { x: number; y: number; items: Entry[] }
 export function Files() {
-  const { part, run, prefs, setPrefs, notice } = useApp()
-  const [selected, select] = useState<Entry>()
-  const chain = part.split('/').filter(Boolean)
-  const { data: current, error, refetch } = useDirectory(part)
+  const { part: route, read, session, prefs, setPrefs, notice, data } = useApp()
+  const query = route.startsWith('?q=') ? route.slice(3).trim() : ''
+  const part = route.startsWith('?q=') ? '' : route
+  const demo = session.mode === 'demo'
+  const globalAvailable = demo || session.apis?.includes('SYNO.FileStation.Search')
+  const sharing = demo || session.apis?.includes('SYNO.FileStation.Sharing')
   const [search, filter] = useState('')
-  const [issue, warn] = useState(''),
-    [busy, set] = useState(false)
-  const [edit, open] = useState<Entry | 'new'>()
-  const [file, upload] = useState<File>()
+  const remote = useFileSearch()
+  const current = useDirectory(part)
+  const { rows, grid, visible, controls, update, resetKey } = useList(
+    'files',
+    remote.results?.files ?? current.data,
+    remote.results ? '' : search,
+  )
+  const entries = rows.map((row) => row.original)
+  const [selection, select] = useState(new Set<string>())
+  const selected = entries.filter((f) => selection.has(f.path))
+  const [menu, showMenu] = useState<Menu>()
+  const [edit, openEdit] = useState<Entry | 'new'>()
+  const [details, inspect] = useState<Entry>()
+  const [links, share] = useState<Entry | true>()
+  const [batch, review] = useState<Batch>()
+  const [clipboard, copy] = useState<Clipboard>()
+  const [dropTarget, highlight] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
+  const searchField = useRef<HTMLInputElement>(null)
+  const pop = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const anchor = useRef(-1)
+  const cursor = useRef(-1)
+  const forward = useRef<string[]>([])
+  const back = useRef<string[]>([])
+  const last = useRef(part)
+  const drag = useRef<Entry[]>([])
+  const chain = part.split('/').filter(Boolean)
+  const all = entries.filter((f) => !protectedPath(f.path))
+  const canChange = selected.length > 0 && selected.every((f) => !protectedPath(f.path))
+  const bin = part && data.shares?.find((s) => s.name === chain[0])?.bin
+  function clear() {
+    select(new Set())
+    cursor.current = -1
+    anchor.current = -1
+  }
+  function reset() {
+    clear()
     filter('')
-    select(undefined)
-    close()
-  }, [part])
-  const { rows, grid, visible, controls, update, resetKey } = useList('files', current, search)
-  function close() {
-    open(undefined)
-    warn('')
-    upload(undefined)
+    remote.clear()
+    showMenu(undefined)
   }
-  async function act(op: string, b: unknown) {
-    set(true)
-    try {
-      await run(op, b)
-      close()
-      notice(op === 'upload' ? 'Uploaded' : op === 'mkdir' ? 'Folder created' : 'Renamed')
-    } catch (e) {
-      warn((e as Error).message)
-    } finally {
-      set(false)
+  function goTo(path: string) {
+    if (path === route) reset()
+    else go('files', path)
+  }
+  useLayoutEffect(() => {
+    if (last.current !== part) {
+      if (back.current.at(-1) === part) {
+        back.current.pop()
+        forward.current.push(last.current)
+      } else if (forward.current.at(-1) === part) {
+        forward.current.pop()
+        back.current.push(last.current)
+      } else {
+        back.current.push(last.current)
+        forward.current = []
+      }
+      last.current = part
+    }
+    reset()
+    openEdit(undefined)
+    inspect(undefined)
+    share(undefined)
+    review(undefined)
+  }, [route])
+  useEffect(() => {
+    if (query) {
+      filter(query)
+      if (globalAvailable) void remote.search(query, '')
+    }
+  }, [query, globalAvailable])
+  useEffect(() => {
+    const openLinks = () => share(true)
+    window.addEventListener('dsui:file-links', openLinks)
+    window.addEventListener('dsui:leave-search', reset)
+    return () => {
+      window.removeEventListener('dsui:file-links', openLinks)
+      window.removeEventListener('dsui:leave-search', reset)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!menu || !pop.current) return
+    const el = pop.current
+    const bounds = el.getBoundingClientRect()
+    el.style.left = Math.max(6, Math.min(menu.x, window.innerWidth - bounds.width - 8)) + 'px'
+    el.style.top = Math.max(6, Math.min(menu.y, window.innerHeight - bounds.height - 8)) + 'px'
+    el.querySelector('button')?.focus({ preventScroll: true })
+    const close = (e: Event) => {
+      if (e.target instanceof Node && !el.contains(e.target)) showMenu(undefined)
+    }
+    document.addEventListener('pointerdown', close, true)
+    document.addEventListener('focusin', close, true)
+    document.addEventListener('scroll', close, true)
+    return () => {
+      document.removeEventListener('pointerdown', close, true)
+      document.removeEventListener('focusin', close, true)
+      document.removeEventListener('scroll', close, true)
+    }
+  }, [menu])
+  const pinned = (entry: Entry) => prefs.pins.includes(entry.path.slice(1))
+  function pin(entry: Entry) {
+    const path = entry.path.slice(1)
+    setPrefs({ pins: pinned(entry) ? prefs.pins.filter((n) => n !== path) : [...prefs.pins, path] })
+  }
+  function download(entry: Entry) {
+    void downloadFile(entry, demo, read, notice)
+  }
+  function activate(entry: Entry) {
+    if (entry.folder) goTo(entry.path)
+    else inspect(entry)
+  }
+  function selectionFor(
+    i: number,
+    e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
+    toggle = false,
+  ) {
+    const next = chooseRange(
+      entries,
+      selection,
+      anchor.current,
+      i,
+      e.shiftKey,
+      toggle || e.metaKey || e.ctrlKey,
+    )
+    if (!e.shiftKey || anchor.current < 0) anchor.current = i
+    cursor.current = i
+    select(next)
+  }
+  function selectAll() {
+    select(new Set(all.map((f) => f.path)))
+  }
+  function save(job: Clipboard['job'], items: Entry[]) {
+    copy({ job, items })
+    notice(items.length + ' ready to ' + job)
+  }
+  function paste(target = part) {
+    if (clipboard && target && !inBin(target)) review({ ...clipboard, target })
+  }
+  function menuFor(e: MouseEvent, entry: Entry, i: number) {
+    e.preventDefault()
+    e.stopPropagation()
+    const items = selection.has(entry.path) ? selected : [entry]
+    if (items.length === 1) {
+      select(new Set([entry.path]))
+      anchor.current = cursor.current = i
+    }
+    const rect = e.currentTarget.getBoundingClientRect()
+    showMenu({ items, x: e.clientX || rect.left, y: e.clientY || rect.bottom })
+  }
+  function upload(files: FileList | null, target = part) {
+    if (!files?.length || !target) return
+    review({
+      job: 'upload',
+      target,
+      items: Array.from(files, (file, i) => ({
+        file,
+        folder: false,
+        path: 'upload:' + i,
+        name: file.name,
+        size: file.size,
+        modified: file.lastModified,
+      })),
+    })
+  }
+  function drop(e: DragEvent | (globalThis.DragEvent & { dataTransfer: DataTransfer }), target: string) {
+    e.preventDefault()
+    e.stopPropagation()
+    highlight(undefined)
+    if (!target || inBin(target)) return
+    if (e.dataTransfer.files.length) {
+      if (Array.from(e.dataTransfer.items).some((f) => f.webkitGetAsEntry?.()?.isDirectory))
+        return notice('Drop individual files to upload.')
+      upload(e.dataTransfer.files, target)
+    } else if (drag.current.length)
+      review({ job: e.ctrlKey || e.altKey || e.metaKey ? 'copy' : 'move', items: drag.current, target })
+    drag.current = []
+  }
+  function dragOver(e: DragEvent | (globalThis.DragEvent & { dataTransfer: DataTransfer }), target: string) {
+    if (!target || inBin(target) || (!drag.current.length && !e.dataTransfer.types.includes('Files'))) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = !drag.current.length || e.ctrlKey || e.altKey || e.metaKey ? 'copy' : 'move'
+    highlight(target)
+  }
+  useEffect(() => {
+    // Keep the actual sources in memory. A drag from a different window cannot
+    // supply paths or synthesize a move by setting a custom MIME type.
+    function treeDrop(e: globalThis.DragEvent) {
+      if (!(e.target instanceof Element) || !e.dataTransfer) return
+      const destination = e.target.closest<HTMLElement>('[data-fm-folder]')
+      const path = destination?.dataset.fmFolder
+      if (!path || !destination) return
+      const event = e as globalThis.DragEvent & { dataTransfer: DataTransfer }
+      if (e.type === 'dragover') {
+        dragOver(event, path)
+        if (e.defaultPrevented) destination.classList.add('fmOver')
+      } else {
+        destination.classList.remove('fmOver')
+        if (e.type === 'drop') drop(event, path)
+        else highlight(undefined)
+      }
+    }
+    const events = ['drop', 'dragover', 'dragleave'] as const
+    events.forEach((type) => document.addEventListener(type, treeDrop))
+    return () => events.forEach((type) => document.removeEventListener(type, treeDrop))
+  }, [])
+  function runSearch(scope: string) {
+    if (globalAvailable && search.trim()) {
+      clear()
+      void remote.search(search.trim(), scope)
     }
   }
-  async function download(f: Entry) {
-    try {
-      const url = URL.createObjectURL(await run('download', { path: f.path }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = f.name
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60000)
-    } catch (e) {
-      notice((e as Error).message)
+  useEffect(() => {
+    function keyboard(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest(
+            'input,textarea,select,[contenteditable=true],[role=dialog],[role=menu],[role=listbox]',
+          )) ||
+        document.querySelector('[role=dialog],[aria-haspopup][aria-expanded=true]')
+      )
+        return
+      if (menu) {
+        if (e.key === 'Escape') showMenu(undefined)
+        return
+      }
+      const key = e.key.toLowerCase()
+      const cmd = e.metaKey || e.ctrlKey
+      const onButton = e.target instanceof HTMLElement && e.target.closest('button,a')
+      if (cmd && key === 'f') searchField.current?.focus()
+      else if (cmd && key === 'a') selectAll()
+      else if (cmd && key === 'v' && clipboard) paste()
+      else if (cmd && canChange && (key === 'x' || key === 'c')) save(key === 'c' ? 'copy' : 'move', selected)
+      else if (cmd && e.shiftKey && key === 'n' && part && !inBin(part)) openEdit('new')
+      else if (key === 'delete' && canChange) review({ job: 'delete', items: selected })
+      else if (key === 'f2' && canChange && selected.length === 1) openEdit(selected[0])
+      else if (key === 'escape') {
+        clear()
+        copy(undefined)
+        if (remote.results) reset()
+      } else if ((key === 'backspace' || (e.altKey && key === 'arrowup')) && part) goTo(parent(part))
+      else if (!cmd && !e.altKey && (!onButton || onButton.closest('.fileRow')) && entries.length) {
+        if (['arrowdown', 'arrowup', 'arrowleft', 'arrowright'].includes(key)) {
+          const cells = panel.current?.querySelectorAll<HTMLElement>('.tiles .fileRow')
+          const cols = cells?.length
+            ? Array.from(cells).filter((cell) => cell.offsetTop === cells[0].offsetTop).length
+            : 1
+          const step = key === 'arrowdown' ? cols : key === 'arrowup' ? -cols : key === 'arrowleft' ? -1 : 1
+          const next =
+            cursor.current < 0 ? 0 : Math.max(0, Math.min(entries.length - 1, cursor.current + step))
+          selectionFor(next, e)
+          const button = panel.current?.querySelector<HTMLButtonElement>('[data-entry="' + next + '"]')
+          button?.focus({ preventScroll: true })
+          button?.scrollIntoView({ block: 'nearest' })
+        } else if (key === 'enter' && !onButton && selected.length === 1) activate(selected[0])
+        else return
+      } else return
+      e.preventDefault()
     }
+    window.addEventListener('keydown', keyboard)
+    return () => window.removeEventListener('keydown', keyboard)
+  })
+  const picked = menu?.items ?? []
+  const one = picked.length === 1 ? picked[0] : undefined
+  const canEdit = picked.length > 0 && picked.every((f) => !protectedPath(f.path))
+  const error = remote.results ? remote.results.error : current.error?.message
+  const destination = one?.folder ? one.path : part
+  const restore = one && inBin(one.path) ? parent(one.path).replace('/#recycle', '') : undefined
+  const action = (fn: () => void) => () => {
+    showMenu(undefined)
+    fn()
   }
   return (
-    <article className="card panel">
-      {selected && (
-        <FileActions
-          entry={selected}
-          close={() => select(undefined)}
-          onRename={() => {
-            open(selected)
-            select(undefined)
-          }}
-        />
-      )}
-      <div className="toolbar">
+    <article
+      ref={panel}
+      className={'card panel fmPanel' + (part && dropTarget === part ? ' fmOver' : '')}
+      onDragOver={(e) => dragOver(e, part)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) highlight(undefined)
+      }}
+      onDrop={(e) => drop(e, part)}
+    >
+      <div className="toolbar fmNav">
         <div className="inline crumb">
-          {part && (
-            <button
-              className="icon"
-              aria-label="Up one level"
-              onClick={() => go('files', part.slice(0, part.lastIndexOf('/')))}
-            >
-              <ArrowUp />
-            </button>
-          )}
-          <button onClick={() => go('files')}>All shares</button>
-          {chain.map((name, i) => (
-            <span className="inline" key={i}>
-              <ChevronRight />
-              <button onClick={() => go('files', '/' + chain.slice(0, i + 1).join('/'))}>{name}</button>
-            </span>
-          ))}
+          <button
+            className="icon"
+            title="Back"
+            aria-label="Back"
+            disabled={!back.current.length}
+            onClick={() => goTo(back.current.at(-1)!)}
+          >
+            <ArrowLeft />
+          </button>
+          <button
+            className="icon"
+            title="Forward"
+            aria-label="Forward"
+            disabled={!forward.current.length}
+            onClick={() => goTo(forward.current.at(-1)!)}
+          >
+            <ArrowRight />
+          </button>
+          <button
+            className="icon"
+            title="Up one level"
+            aria-label="Up one level"
+            disabled={!part}
+            onClick={() => goTo(parent(part))}
+          >
+            <ArrowUp />
+          </button>
+          <button onClick={() => goTo('')}>All shares</button>
+          {chain.map((name, i) => {
+            const path = '/' + chain.slice(0, i + 1).join('/')
+            return (
+              <span className="inline" key={path}>
+                <ChevronRight />
+                <button
+                  className={dropTarget === path ? 'fmOver' : ''}
+                  onDragOver={(e) => dragOver(e, path)}
+                  onDrop={(e) => drop(e, path)}
+                  onClick={() => goTo(path)}
+                >
+                  {name === '#recycle' ? 'Recycle bin' : name}
+                </button>
+              </span>
+            )
+          })}
         </div>
         <div className="inline">
+          {sharing && (
+            <button
+              className="icon"
+              title="Sharing links"
+              aria-label="Manage sharing links"
+              onClick={() => share(true)}
+            >
+              <Link2 />
+            </button>
+          )}
+          {bin && !inBin(part) && (
+            <button
+              className="icon"
+              title="Recycle bin"
+              aria-label="Open recycle bin"
+              onClick={() => goTo('/' + chain[0] + '/#recycle')}
+            >
+              <Trash2 />
+            </button>
+          )}
           {part ? (
-            <>
-              <button className="btn" onClick={() => open('new')}>
-                <FolderPlus />
-                New folder
-              </button>
-              <input
-                type="file"
-                hidden
-                style={{ display: 'none' }}
-                ref={input}
-                onChange={(e) => {
-                  upload(e.target.files?.[0])
-                  e.target.value = ''
-                }}
-              />
-              <button className="btn primary" onClick={() => input.current?.click()}>
-                <Upload />
-                Upload
-              </button>
-            </>
+            !inBin(part) && (
+              <>
+                <button className="btn" onClick={() => openEdit('new')}>
+                  <FolderPlus />
+                  New folder
+                </button>
+                <input
+                  type="file"
+                  hidden
+                  style={{ display: 'none' }}
+                  multiple
+                  ref={input}
+                  onChange={(e) => {
+                    upload(e.target.files)
+                    e.target.value = ''
+                  }}
+                />
+                <button className="btn primary" onClick={() => input.current?.click()}>
+                  <Upload />
+                  Upload
+                </button>
+              </>
+            )
           ) : (
             <>
-              <button className="btn" onClick={() => go('shares')}>
-                Manage shares
-              </button>
+              {session.admin !== false && (
+                <button className="btn" onClick={() => go('shares')}>
+                  Manage shares
+                </button>
+              )}
               <DSMlink label="File Station" app="SYNO.SDS.App.FileStation3.Instance" />
             </>
           )}
         </div>
       </div>
-      <div className="toolbar">
-        <div className="searchField">
+      <div className="toolbar fmTools">
+        <form
+          className="searchField"
+          onSubmit={(e) => {
+            e.preventDefault()
+            runSearch(part)
+          }}
+        >
           <Search />
           <input
+            ref={searchField}
             aria-label="Filter files"
-            value={search}
             placeholder="Filter this folder…"
-            onChange={(e) => filter(e.target.value)}
+            value={search}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') reset()
+            }}
+            onChange={(e) => {
+              filter(e.target.value)
+              remote.clear()
+              clear()
+            }}
           />
-        </div>
+          {search && (
+            <button type="button" aria-label="Clear search" onClick={reset}>
+              <X />
+            </button>
+          )}
+        </form>
         <div className="inline">
           {controls}
           <button
-            aria-label="Change view"
             className="icon"
+            aria-label="Change view"
             title={grid ? 'List' : 'Grid'}
             onClick={() => update({ grid: !grid })}
           >
@@ -154,31 +517,166 @@ export function Files() {
           </button>
         </div>
       </div>
-      {!current || error ? (
-        <ErrorBox error={error?.message} retry={() => void refetch()} />
-      ) : rows.length ? (
+      {search.trim() && globalAvailable && (
+        <div className="fmBar">
+          {part && (
+            <button className="btn" onClick={() => runSearch(part)}>
+              <Search />
+              Include subfolders
+            </button>
+          )}
+          <button className="btn" onClick={() => runSearch('')}>
+            <Search />
+            Search all shares
+          </button>
+          {remote.results && (
+            <span role="status">
+              {remote.results.working ? 'Searching…' : remote.results.total + ' results'}
+            </span>
+          )}
+        </div>
+      )}
+      <Progress />
+      {(all.length > 0 || clipboard) && (
+        <div className="fmBar">
+          {all.length > 0 && (
+            <button
+              className="btn"
+              aria-label={
+                selected.length && all.every((f) => selection.has(f.path)) ? 'Clear selection' : 'Select all'
+              }
+              onClick={() => (all.every((f) => selection.has(f.path)) ? clear() : selectAll())}
+            >
+              <CheckSquare />
+              {selected.length ? selected.length + ' selected' : 'Select all'}
+            </button>
+          )}
+          {canChange && (
+            <>
+              <button
+                className="icon"
+                aria-label="Copy"
+                title={'Copy (' + shortcut + ' C)'}
+                onClick={() => save('copy', selected)}
+              >
+                <Copy />
+              </button>
+              <button
+                className="icon"
+                aria-label="Cut"
+                title={'Cut (' + shortcut + ' X)'}
+                onClick={() => save('move', selected)}
+              >
+                <Scissors />
+              </button>
+              <button className="btn" onClick={() => review({ items: selected, job: 'copy' })}>
+                Copy to…
+              </button>
+              <button className="btn" onClick={() => review({ items: selected, job: 'move' })}>
+                Move to…
+              </button>
+              <button
+                className="icon danger"
+                aria-label="Delete selected"
+                title="Delete selected"
+                onClick={() => review({ items: selected, job: 'delete' })}
+              >
+                <Trash2 />
+              </button>
+              <button className="icon" aria-label="Deselect" onClick={clear}>
+                <X />
+              </button>
+            </>
+          )}
+          {clipboard && (
+            <>
+              <button className="btn" disabled={!part || inBin(part)} onClick={() => paste()}>
+                <ClipboardPaste />
+                Paste {clipboard.items.length} ({clipboard.job})
+              </button>
+              <button className="icon" aria-label="Clear clipboard" onClick={() => copy(undefined)}>
+                <X />
+              </button>
+            </>
+          )}
+          {!selected.length && !clipboard && <small>{entries.length} items</small>}
+        </div>
+      )}
+      {error || (!current.data && !remote.results) ? (
+        <ErrorBox error={error} retry={() => (remote.results ? runSearch(part) : void current.refetch())} />
+      ) : entries.length ? (
         <Rows rows={rows} resetKey={resetKey} grid={grid} label="Files">
-          {({ original: f }) => {
-            const pinned = prefs.pins.includes(f.name)
-            const Icon = f.folder
-              ? Folder
-              : /\.(png|jpe?g|webp)$/i.test(f.name)
-                ? FileImage
-                : /\.(mp4|mkv|mov)$/i.test(f.name)
-                  ? FileVideo
-                  : /\.(mp3|flac|aac)$/i.test(f.name)
-                    ? FileAudio
-                    : /\.(7z|zip|gz)$/i.test(f.name)
-                      ? FileArchive
-                      : FileText
+          {({ original: f }, i) => {
+            const chosen = selection.has(f.path),
+              Icon = fileIcon(f)
+            const checked = selected.length > 0 && canChange
+            const locked = protectedPath(f.path)
             return (
               <div
-                className={'fileRow' + (!grid && (visible('size') || visible('modified')) ? ' hasMeta' : '')}
                 key={f.path}
+                className={
+                  'fileRow' +
+                  (!grid && (visible('size') || visible('modified')) ? ' hasMeta' : '') +
+                  (chosen ? ' fmSelected' : '') +
+                  (dropTarget === f.path ? ' fmOver' : '')
+                }
+                draggable={!locked}
+                onDragStart={(e) => {
+                  drag.current = chosen && checked ? selected : [f]
+                  e.dataTransfer.effectAllowed = 'copyMove'
+                  e.dataTransfer.setData('application/x-dsui-items', String(drag.current.length))
+                }}
+                onDragEnd={() => {
+                  drag.current = []
+                  highlight(undefined)
+                }}
+                onDragOver={(e) => f.folder && dragOver(e, f.path)}
+                onDrop={(e) => f.folder && drop(e, f.path)}
+                onClick={(e) => {
+                  if (!locked) selectionFor(i, e)
+                }}
+                onContextMenu={(e) => menuFor(e, f, i)}
+                onDoubleClick={(e) => {
+                  if (!e.shiftKey && !e.ctrlKey && !e.metaKey) activate(f)
+                }}
               >
-                <button onClick={() => (f.folder ? go('files', f.path) : download(f))}>
+                {!locked && (
+                  <input
+                    className="fmCheck"
+                    type="checkbox"
+                    checked={chosen}
+                    aria-label={'Select ' + f.name}
+                    onChange={() => {}}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      selectionFor(i, e, true)
+                    }}
+                  />
+                )}
+                <button
+                  data-entry={i}
+                  aria-label={f.name}
+                  title={f.path}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (
+                      locked ||
+                      e.detail === 0 ||
+                      (!e.ctrlKey &&
+                        !e.shiftKey &&
+                        !e.metaKey &&
+                        window.matchMedia('(pointer: coarse)').matches &&
+                        !selected.length)
+                    )
+                      activate(f)
+                    else selectionFor(i, e)
+                  }}
+                >
                   <Icon className={f.folder ? 'folderIcon' : ''} />
-                  <b>{f.name}</b>
+                  <span>
+                    <b>{f.name === '#recycle' ? 'Recycle bin' : f.name}</b>
+                    {remote.results && <small>{parent(f.path)}</small>}
+                  </span>
                 </button>
                 {!grid && (visible('size') || visible('modified')) && (
                   <span className="fileMetadata">
@@ -188,37 +686,37 @@ export function Files() {
                     )}
                   </span>
                 )}
-                <div className="inline">
-                  {!part ? (
+                <div
+                  className="inline"
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  {!parent(f.path) ? (
                     <button
-                      className={'icon ' + (pinned ? 'pinned' : '')}
-                      aria-label={pinned ? 'Unpin' : 'Pin'}
-                      onClick={() =>
-                        setPrefs({
-                          pins: pinned ? prefs.pins.filter((n) => n !== f.name) : [...prefs.pins, f.name],
-                        })
-                      }
+                      className={'icon ' + (pinned(f) ? 'pinned' : '')}
+                      aria-label={pinned(f) ? 'Unpin' : 'Pin'}
+                      onClick={() => pin(f)}
                     >
                       <Pin />
                     </button>
                   ) : (
                     <>
-                      <button
-                        aria-label={'More actions for ' + f.name}
-                        className="icon"
-                        onClick={() => select(f)}
-                      >
-                        <Ellipsis />
-                      </button>
                       {!f.folder && (
                         <button
-                          aria-label={'Download ' + f.name}
                           className="icon"
+                          aria-label={'Download ' + f.name}
                           onClick={() => download(f)}
                         >
                           <Download />
                         </button>
                       )}
+                      <button
+                        className="icon"
+                        aria-label={'More actions for ' + f.name}
+                        onClick={(e) => menuFor(e, f, i)}
+                      >
+                        <Ellipsis />
+                      </button>
                     </>
                   )}
                 </div>
@@ -227,171 +725,150 @@ export function Files() {
           }}
         </Rows>
       ) : (
-        <div className="empty">{search ? 'No matching items' : 'This folder is empty'}</div>
-      )}
-      {(edit || file) && (
-        <Dialog
-          title={file ? 'Upload file' : edit === 'new' ? 'New folder' : 'Rename'}
-          close={() => !busy && close()}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const b = new FormData(e.currentTarget)
-              if (file) {
-                b.set('file', file)
-                b.set('path', part)
-                void act('upload', b)
-              } else if (edit)
-                void act(edit === 'new' ? 'mkdir' : 'rename', {
-                  path: edit === 'new' ? part : edit.path,
-                  name: b.get('name'),
-                })
-            }}
-          >
-            {file ? (
-              <p>
-                Upload {file.name} ({bytes(file.size)}) to {part}? Files must be smaller than 64 MiB.
-              </p>
-            ) : (
-              <label>
-                Name
-                <input
-                  name="name"
-                  pattern="[^\/]+"
-                  required
-                  autoFocus
-                  defaultValue={edit && edit !== 'new' ? edit.name : ''}
-                />
-              </label>
-            )}
-            {issue && <ErrorBox error={issue} />}
-            <footer>
-              <button type="button" className="btn" disabled={busy} onClick={close}>
-                Cancel
-              </button>
-              <button className="btn primary" disabled={busy}>
-                {busy ? 'Saving…' : file ? 'Upload' : 'Save'}
-              </button>
-            </footer>
-          </form>
-        </Dialog>
-      )}
-    </article>
-  )
-}
-function FileActions({ entry, close, onRename }: { entry: Entry; close: () => void; onRename: () => void }) {
-  const { run, refresh, notice } = useApp()
-  const [action, setAction] = useState('')
-  const [target, pick] = useState('')
-  const choosing = action === 'copy' || action === 'move'
-  const directory = useDirectory(target, choosing)
-  const dirs = directory.data?.filter((f) => f.folder && f.path !== entry.path)
-  const [error, fail] = useState(''),
-    [busy, set] = useState(false)
-  async function execute() {
-    set(true)
-    fail('')
-    try {
-      const task = await run('fileTask', { action, target, path: entry.path })
-      let complete = task.finished
-      for (let i = 0; i < 20 && !complete; i++) {
-        await new Promise((r) => setTimeout(r, 700))
-        complete = (await run('fileStatus', { action, taskid: task.taskid })).finished
-      }
-      if (!complete) notice('Still running in File Station. Refresh when it finishes.')
-      else notice(action === 'move' ? 'Moved' : action === 'copy' ? 'Copied' : 'Deleted')
-      void refresh()
-      close()
-    } catch (e) {
-      fail((e as Error).message)
-    } finally {
-      set(false)
-    }
-  }
-  const deleting = action === 'delete'
-  return (
-    <Dialog title={entry.name} close={() => !busy && close()}>
-      {!action ? (
-        <div className="results">
-          <button onClick={onRename}>
-            <PenLine />
-            Rename
-          </button>
-          <button onClick={() => setAction('copy')}>
-            <Copy />
-            Copy to…
-          </button>
-          <button onClick={() => setAction('move')}>
-            <MoveRight />
-            Move to…
-          </button>
-          <button className="danger" onClick={() => setAction('delete')}>
-            <Trash2 />
-            Delete…
-          </button>
+        <div className="empty">
+          {remote.results?.working
+            ? 'Searching…'
+            : search
+              ? 'No matching items'
+              : inBin(part)
+                ? 'The recycle bin is empty'
+                : 'This folder is empty'}
         </div>
-      ) : (
-        <>
-          {deleting ? (
-            <p>
-              Delete {entry.name}
-              {entry.folder ? ' and everything in it' : ''}? If the recycle bin is disabled this is permanent.
-            </p>
-          ) : (
+      )}
+      {!!menu && (
+        <div
+          className="fmMenu"
+          ref={pop}
+          aria-label="File actions"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') showMenu(undefined)
+            if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+              e.preventDefault()
+              e.stopPropagation()
+              const options = Array.from(e.currentTarget.querySelectorAll('button'))
+              const i = options.indexOf(document.activeElement as HTMLButtonElement)
+              options[(i + (e.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length].focus()
+            }
+          }}
+        >
+          <strong>{one ? one.name : picked.length + ' selected'}</strong>
+          {one?.folder && (
+            <button onClick={action(() => goTo(one.path))}>
+              <FolderOpen />
+              Open
+            </button>
+          )}
+          {one && !one.folder && (
+            <button onClick={action(() => download(one))}>
+              <Download />
+              Download
+            </button>
+          )}
+          {one && remote.results && (
+            <button onClick={action(() => goTo(parent(one.path)))}>
+              <FolderOpen />
+              Show in folder
+            </button>
+          )}
+          {one && one.folder && !inBin(one.path) && (
+            <button onClick={action(() => pin(one))}>
+              <Pin />
+              {pinned(one) ? 'Unpin' : 'Pin to sidebar'}
+            </button>
+          )}
+          {one && canEdit && !inBin(one.path) && (
+            <button onClick={action(() => openEdit(one))}>
+              <PenLine />
+              Rename
+            </button>
+          )}
+          {one && canEdit && !inBin(one.path) && sharing && (
+            <button onClick={action(() => share(one))}>
+              <Link2 />
+              Share link…
+            </button>
+          )}
+          {one && restore && (
+            <button onClick={action(() => review({ job: 'move', items: [one], target: restore }))}>
+              <RotateCcw />
+              Restore…
+            </button>
+          )}
+          {canEdit && (
             <>
-              <div className="inline crumb">
-                {target && (
-                  <button
-                    className="icon"
-                    disabled={busy}
-                    onClick={() => pick(target.slice(0, target.lastIndexOf('/')))}
-                  >
-                    <ArrowUp />
-                  </button>
-                )}
-                {target || 'All shares'}
-              </div>
-              <div className="results">
-                {dirs && (
-                  <Rows rows={dirs} resetKey={target} label="Destination folders">
-                    {(f) => (
-                      <button disabled={busy} key={f.path} onClick={() => pick(f.path)}>
-                        <Folder className="folderIcon" />
-                        {f.name}
-                      </button>
-                    )}
-                  </Rows>
-                )}
-                {(!dirs || directory.error) && (
-                  <ErrorBox error={directory.error?.message} retry={() => void directory.refetch()} />
-                )}
-                {dirs && !dirs.length && <p>No subfolders</p>}
-              </div>
+              <button onClick={action(() => save('copy', picked))}>
+                <Copy />
+                Copy
+              </button>
+              <button onClick={action(() => save('move', picked))}>
+                <Scissors />
+                Cut
+              </button>
             </>
           )}
-          {error && <ErrorBox error={error} />}
-          <footer>
-            <button className="btn" disabled={busy} onClick={close}>
-              Cancel
+          {clipboard && destination && !inBin(destination) && (
+            <button onClick={action(() => paste(destination))}>
+              <ClipboardPaste />
+              Paste here
             </button>
-            <button
-              className={'btn ' + (deleting ? 'destructive' : 'primary')}
-              disabled={
-                busy ||
-                (!deleting &&
-                  (!dirs ||
-                    !!directory.error ||
-                    !target ||
-                    target === entry.path.slice(0, entry.path.lastIndexOf('/'))))
-              }
-              onClick={execute}
-            >
-              {busy ? 'Working…' : deleting ? 'Delete' : action === 'move' ? 'Move here' : 'Copy here'}
+          )}
+          {canEdit && (
+            <>
+              <button onClick={action(() => review({ job: 'copy', items: picked }))}>
+                <Copy />
+                Copy to…
+              </button>
+              <button onClick={action(() => review({ job: 'move', items: picked }))}>
+                <MoveRight />
+                Move to…
+              </button>
+              <button className="danger" onClick={action(() => review({ job: 'delete', items: picked }))}>
+                <Trash2 />
+                Delete…
+              </button>
+            </>
+          )}
+          {one && (
+            <button onClick={action(() => inspect(one))}>
+              <Info />
+              Properties
             </button>
-          </footer>
-        </>
+          )}
+        </div>
       )}
-    </Dialog>
+      {edit && <NameDialog entry={edit} close={() => openEdit(undefined)} renamed={reset} />}
+      {details && (
+        <Dialog title="Properties" close={() => inspect(undefined)}>
+          <div className="fmDetails">
+            <b>{details.name}</b>
+            <p>{details.path}</p>
+            <p>{details.folder ? 'Folder' : bytes(details.size)}</p>
+            <p>Modified {details.modified ? new Date(details.modified).toLocaleString() : '—'}</p>
+          </div>
+          <footer>
+            <button className="btn" onClick={() => inspect(undefined)}>
+              Close
+            </button>
+            {!details.folder && (
+              <button className="btn primary" onClick={() => download(details)}>
+                <Download />
+                Download
+              </button>
+            )}
+          </footer>
+        </Dialog>
+      )}
+      {links && <ShareDialog entry={links === true ? undefined : links} close={() => share(undefined)} />}
+      {batch && (
+        <TransferDialog
+          request={batch}
+          close={() => review(undefined)}
+          started={() => {
+            if (clipboard?.job === 'move' && clipboard.items === batch.items) copy(undefined)
+            reset()
+          }}
+        />
+      )}
+    </article>
   )
 }

@@ -1,5 +1,5 @@
 import type { Entry } from '../server/model.ts'
-import { inBin, parent, protectedPath, uniqueName } from './filePlan.ts'
+import { inBin, parent, protectedPath, transferId, uniqueName } from './filePlan.ts'
 
 export function createFileDemo(
   get: () => Entry[],
@@ -25,12 +25,12 @@ export function createFileDemo(
       let files = get()
       const find = (path: string) => files.find((f) => f.path === path)
       const remove = (path: string) => {
-        for (const f of files) if (f.path === path) contents.delete(path)
+        contents.delete(path)
         files = files.filter((f) => f.path !== path)
       }
       switch (op) {
         case 'fileSearch': {
-          const id = crypto.randomUUID()
+          const id = transferId()
           const pattern = b.query
             .split('')
             .map((char: string) =>
@@ -52,7 +52,7 @@ export function createFileDemo(
           tasks.delete(b.taskid)
           return {}
         case 'fileShare': {
-          const id = crypto.randomUUID()
+          const id = transferId()
           const created = {
             id,
             path: b.path,

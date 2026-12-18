@@ -1,5 +1,14 @@
 import type { Entry } from '../server/model.ts'
 
+// randomUUID requires HTTPS. LAN deployments may still run over HTTP.
+export function transferId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(
+    bytes,
+    (value, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + value.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
 export type Job = 'copy' | 'move' | 'delete' | 'upload'
 export type Resolution = 'overwrite' | 'skip' | 'both'
 export type Source = Entry & { file?: File }
@@ -25,7 +34,7 @@ export function chooseRange<T extends Pick<Entry, 'path'>>(
   multi: boolean,
 ) {
   const next = new Set(multi ? selected : [])
-  if (shift && anchor >= 0) {
+  if (shift && anchor >= 0 && anchor < rows.length) {
     for (let i = Math.min(index, anchor); i <= Math.max(index, anchor); i++) next.add(rows[i].path)
   } else if (multi && next.has(rows[index].path)) next.delete(rows[index].path)
   else next.add(rows[index].path)
@@ -41,11 +50,20 @@ export function plan(
   existing: Entry[],
   decisions: Map<string, Resolution>,
 ) {
-  const names = new Set(existing.map((e) => e.name))
+  const occupied = new Map(existing.map((e) => [e.name, e.folder]))
+  const names = new Set(occupied.keys())
+  const scheduled = new Set<string>()
+  const folders = new Set(entries.filter((entry) => entry.folder).map((entry) => entry.path))
   const queue: PlanItem[] = [],
     conflicts: Conflict[] = []
   let skipped = 0
   for (const entry of entries) {
+    if (job !== 'upload' && protectedPath(entry.path)) throw Error('Select items inside a shared folder.')
+    if (job !== 'upload' && folders.size) {
+      let ancestor = parent(entry.path)
+      while (ancestor && !folders.has(ancestor)) ancestor = parent(ancestor)
+      if (ancestor) throw Error('The selection includes a folder and its contents. Select the folder only.')
+    }
     const same = job !== 'upload' && parent(entry.path) === target
     if (job === 'delete') {
       queue.push({ entry, name: entry.name, overwrite: false })
@@ -58,10 +76,7 @@ export function plan(
       overwrite = false
     if (names.has(name)) {
       const choice = decisions.get(entry.path)
-      const allowOverwrite =
-        !same &&
-        !queue.some((x) => x.name === name) &&
-        existing.some((f) => f.name === name && f.folder === entry.folder)
+      const allowOverwrite = !same && !scheduled.has(name) && occupied.get(name) === entry.folder
       if (choice === 'skip') {
         skipped++
         continue
@@ -74,6 +89,7 @@ export function plan(
       }
     }
     names.add(name)
+    scheduled.add(name)
     queue.push({ entry, name, overwrite })
   }
   return { queue, conflicts, skipped }
