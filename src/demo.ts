@@ -152,6 +152,37 @@ export function createDemo() {
     if (fileDemo.has(op)) return fileDemo.request(op, b)
     if (op === 'admin') return adminDemo(b)
     if (op === 'protection') return protection(b)
+    if (op === 'catalog')
+      return [
+        {
+          id: 'CloudSync',
+          name: 'Cloud Sync',
+          version: '2.7.0',
+          previous: '',
+          description: 'Synchronize folders with cloud storage.',
+          size: 124000000,
+          dependencies: [],
+          quick: true,
+        },
+        {
+          id: 'HyperBackup',
+          name: 'Hyper Backup',
+          version: '4.2.0',
+          previous: '4.1.2',
+          description: 'Backup and recovery for your shared folders.',
+          size: 93000000,
+          dependencies: [],
+          quick: true,
+        },
+      ].filter((o) => o.version !== data.packages.find((p) => p.id === o.id)?.version)
+    if (op === 'installPackage') {
+      const pkg = data.packages.find((p) => p.id === b.id)
+      data.packages = [
+        ...data.packages.filter((p) => p.id !== b.id),
+        { ...(pkg || { id: b.id, name: 'Cloud Sync', status: 'Stopped' }), version: b.version },
+      ]
+      return { accepted: true }
+    }
     if (op === 'panel') return settings.get(b.id)
     if (op === 'save') {
       const next = { ...settings.get(b.id), ...b.changes }

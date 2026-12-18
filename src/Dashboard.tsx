@@ -1,3 +1,4 @@
+import { ArrowUp, ArrowDown, FolderClosed } from 'lucide-react'
 import { useState, useId } from 'react'
 import {
   Activity,
@@ -473,18 +474,194 @@ function QuickAccess() {
     </article>
   )
 }
+function Capacity() {
+  const { data } = useApp()
+  const volumes = data.storage?.volumes || []
+  const used = volumes.reduce((n, v) => n + v.used, 0)
+  const total = volumes.reduce((n, v) => n + v.total, 0)
+  const ratio = total ? used / total : 0
+  return (
+    <section className="capacityMatrix">
+      <Wait forKey="storage">
+        {total ? (
+          <>
+            <div>
+              <a href="#storage">
+                Capacity <ArrowUpRight />
+              </a>
+              <strong>
+                {(ratio * 100).toFixed(1)}
+                <span>%</span>
+              </strong>
+              <div>
+                {bytes(used)} used <small> / </small> {bytes(total)}
+              </div>
+            </div>
+            <div className="matrixBars" aria-hidden="true">
+              {Array.from({ length: 200 }, (_, i) => (
+                <i key={i} className={i < Math.round(200 * ratio) ? 'used' : ''} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <p>No mounted volumes</p>
+        )}
+      </Wait>
+    </section>
+  )
+}
+function TrafficBars() {
+  const { data } = useApp()
+  const [range, choose] = useState('60')
+  const samples = data.metrics || []
+  const last = samples.at(-1)
+  const list = samples.filter((v) => v.time >= (last?.time ?? 0) - Number(range) * 60000)
+  const down = series(list, 'down', 43),
+    up = series(list, 'up', 43)
+  const peak = Math.max(...down, ...up, 0.001)
+  const [pointer, point] = useState<number>()
+  const sample = pointer === undefined ? last : list[Math.round(pointer * (list.length - 1))] || last
+  return (
+    <section className="dsTraffic">
+      <div className="toolRow">
+        <h2>
+          <a href="#history">Traffic</a>
+        </h2>
+        <Choice
+          mini
+          label="Time range"
+          value={range}
+          change={choose}
+          options={[
+            ['5', 'Last 5 min'],
+            ['15', 'Last 15 min'],
+            ['60', 'Last hour'],
+            ['360', 'Last 6 hours'],
+            ['1440', 'Last 24 hours'],
+          ]}
+        />
+      </div>
+      <Wait forKey="metrics">
+        {sample && (
+          <>
+            <div className="trafficLegend">
+              <b>
+                <ArrowDown />
+                {speed(sample.down)}
+              </b>
+              <b>
+                <ArrowUp />
+                {speed(sample.up)}
+              </b>
+              {pointer !== undefined && <small>{timeLabel(sample.time)}</small>}
+            </div>
+            <div
+              className="trafficBars"
+              onPointerLeave={() => point(undefined)}
+              onPointerMove={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                point((e.clientX - r.x) / r.width)
+              }}
+            >
+              {down.map((v, i) => (
+                <div
+                  key={i}
+                  style={{
+                    opacity: pointer === undefined || Math.round(pointer * (down.length - 1)) === i ? 1 : 0.5,
+                  }}
+                >
+                  <i style={{ height: Math.max(0.7, (v * 59) / peak) + '%' }} />
+                  <i style={{ height: Math.max(0.7, (up[i] * 34) / peak) + '%' }} />
+                </div>
+              ))}
+            </div>
+            <div className="toolRow">
+              {down.length > 1 ? (
+                [0, 0.25, 0.5, 0.75, 1].map((n) => (
+                  <small key={n}>{timeLabel(list[Math.round((list.length - 1) * n)].time)}</small>
+                ))
+              ) : (
+                <small>Collecting traffic samples…</small>
+              )}
+            </div>
+          </>
+        )}
+      </Wait>
+    </section>
+  )
+}
+function Readings() {
+  const { data } = useApp()
+  const m = data.metrics?.at(-1),
+    drives = data.storage?.drives
+  return (
+    <section className="dsSystem">
+      <div className="toolRow">
+        <h2>System</h2>
+        <a aria-label="System information" href="#system">
+          <ArrowUpRight />
+        </a>
+      </div>
+      {[
+        ['CPU', m ? m.cpu + '%' : '—'],
+        ['Memory', m ? m.ram + '%' : '—'],
+        ['Temperature', data.system?.temp ? data.system.temp + '°C' : '—'],
+        [
+          'Healthy drives',
+          drives
+            ? drives.filter((d) => health(d.status) && (!d.smart || health(d.smart))).length +
+              ' / ' +
+              drives.length
+            : '—',
+        ],
+        ['Uptime', data.system?.uptime || '—'],
+      ].map(([k, v]) => (
+        <div className="toolRow" key={k}>
+          <span>{k}</span>
+          <b>{v}</b>
+        </div>
+      ))}
+    </section>
+  )
+}
+function Shared() {
+  const { data } = useApp()
+  return (
+    <section className="dsShares">
+      <div className="toolRow">
+        <h2>Shared folders</h2>
+        <a href="#files">
+          View all {data.shares?.length}
+          <ArrowRight />
+        </a>
+      </div>
+      <Wait forKey="shares">
+        {data.shares?.slice(0, 5).map((s) => (
+          <button key={s.name} onClick={() => go('files', '/' + s.name)}>
+            <FolderClosed />
+            <b>{s.name}</b>
+            <small>{s.description || s.volume}</small>
+            <span>{s.used == null ? '—' : bytes(s.used)}</span>
+            <ArrowUpRight />
+          </button>
+        ))}
+      </Wait>
+    </section>
+  )
+}
 export function Dashboard() {
   const { prefs } = useApp()
   const cards: Record<string, () => React.ReactNode> = {
     'System health': HealthCard,
-    Storage: StorageCard,
-    'Network traffic': Traffic,
-    'System resources': Resources,
+    Storage: Capacity,
+    'Network traffic': TrafficBars,
+    'System resources': Readings,
+    'Shared folders': Shared,
     'Recent activity': ActivityCard,
     'Quick access': QuickAccess,
   }
   return (
-    <div className="dashboard">
+    <div className="stoneHome">
       {prefs.widgets.map((name) => {
         const Widget = cards[name]
         return Widget && <Widget key={name} />

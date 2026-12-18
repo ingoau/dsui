@@ -72,7 +72,7 @@ test('palette starts at search, wraps, filters and restores shortcuts after a se
   await expect(heading(page, 'SMB')).toBeVisible()
   await page.keyboard.press('g')
   await page.keyboard.press('f')
-  await expect(heading(page, 'File manager')).toBeVisible()
+  await expect(heading(page, 'Files')).toBeVisible()
 })
 
 test('settings links preserve history, selection, return destination and mobile drawer focus', async ({
@@ -144,6 +144,7 @@ test('demo file operations and nested confirmations stay local', async ({ page }
   await expect(dialog.getByText(/permanent/)).toBeVisible()
   await button(page, 'Cancel').click()
   await expect(button(page, 'Example')).toBeVisible()
+  await button(page, 'Main menu').click()
   await page.locator('nav a[href="#users"]').click()
   await page.getByRole('tab', { name: 'Groups' }).click()
   await button(page, 'Members').first().click()
@@ -194,6 +195,7 @@ test('long directories and logs render a window of sorted and filtered rows', as
   await expect(page.locator('.tiles').first()).toBeVisible()
   await end()
   await expect(button(page, 'Sample 1999')).toBeVisible()
+  await button(page, 'Main menu').click()
   await page.locator('nav a[href="#activity"]').click()
   await expect(page.getByText('Event 0', { exact: true })).toBeVisible()
   expect(await page.locator('.activityRow').count()).toBeLessThan(80)

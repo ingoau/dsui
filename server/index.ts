@@ -57,7 +57,7 @@ async function parse(req: IncomingMessage, upload: boolean) {
     throw new HttpError(400, 'Invalid request body.')
   }
 }
-const server = createServer(async (req, res) => {
+const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 }, async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('Cache-Control', 'no-store')

@@ -1,0 +1,606 @@
+body,
+.shell {
+  --bg: #f9f9f6;
+  --side: #ecece7;
+  --card: #f9f9f6;
+  --ink: #20211f;
+  --text: #363732;
+  --muted: #61645f;
+  --line: #d4d5cf;
+  --subtle: #efefea;
+  --track: #deded8;
+  --active: #242522;
+  --active-ink: #fff;
+  --rule: #aaada6;
+  --heading: #20211f;
+  --shadow: none;
+}
+.shell[data-theme='Dark'],
+.shell[data-mode='dark'] {
+  color-scheme: dark;
+  --bg: #1b1c1a;
+  --side: #252623;
+  --card: #20211f;
+  --ink: #f1f0e9;
+  --text: #dedfd6;
+  --muted: #b4b6ae;
+  --line: #393b36;
+  --subtle: #2a2b27;
+  --track: #42443e;
+  --active: #41423c;
+  --active-ink: #fffef7;
+  --rule: #555750;
+  --heading: #898b82;
+  --mint: #21382a;
+}
+.shell[data-accent='Orange'] {
+  --accent: #bd441e;
+  --tint: #e3623d1c;
+  --chart: #eb6137;
+}
+.shell[data-theme='Dark'][data-accent='Orange'],
+.shell[data-mode='dark'][data-accent='Orange'] {
+  --accent: #ff906e;
+  --chart: #ff8056;
+}
+.shell {
+  --gutter: clamp(22px, 3.2vw, 54px);
+  --sidebar: 230px;
+  --pad: 18px;
+  font-size: 13.5px;
+  letter-spacing: -0.018em;
+  font-variant-numeric: tabular-nums;
+}
+.shell
+  :is(
+    .card,
+    .btn,
+    .icon,
+    .dialog,
+    .searchField,
+    .search,
+    input,
+    textarea,
+    select,
+    .choice,
+    nav a,
+    .asideFoot button,
+    .asideFoot a,
+    .toast
+  ),
+.welcome :is(.btn, input, .card) {
+  border-radius: 4px;
+}
+.shell .btn.primary,
+.welcome .btn.primary {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: transparent;
+}
+.shell .btn.primary:hover,
+.welcome .btn.primary:hover {
+  opacity: 0.87;
+}
+.shell .pageHeading {
+  border-bottom: 2px solid var(--heading);
+  margin: 0 0 18px;
+  padding: 3px 0 19px;
+  flex-wrap: wrap;
+}
+.shell main {
+  padding-top: 24px;
+}
+.shell h1 {
+  font-size: clamp(32px, 3.1vw, 48px);
+  font-weight: 660;
+  letter-spacing: -0.058em;
+}
+.shell h2 {
+  font-size: 20px;
+  font-weight: 640;
+  letter-spacing: -0.045em;
+}
+.shell .brand img,
+.welcome .brand img {
+  width: 25px;
+  height: 25px;
+}
+.shell .brand,
+.welcome .brand {
+  font-size: 26px;
+  letter-spacing: -0.06em;
+}
+.dsNav {
+  padding: 0 11px 8px;
+  scrollbar-width: thin;
+  overflow: auto;
+  gap: 1px;
+}
+.dsNav .brandRow {
+  height: 64px;
+  padding-left: 11px;
+}
+.dsNav .dsSearch,
+.dsNav .returnLink {
+  width: 100%;
+  padding: 8px 11px;
+  font-size: 13px;
+  color: var(--text);
+  gap: 10px;
+}
+.dsNav .dsSearch {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  margin-bottom: 10px;
+}
+.dsNav kbd {
+  margin-left: auto;
+  border: none;
+  padding: 0;
+  background: none;
+}
+.dsNav nav {
+  padding-bottom: 16px;
+}
+.dsNav nav small {
+  margin: 16px 10px 5px;
+  font-size: 10px;
+  line-height: 18px;
+  letter-spacing: 0.09em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dsNav nav small:has(button) {
+  margin-top: 13px;
+}
+.dsNav nav small button {
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: -5px;
+}
+.dsNav nav small button:hover {
+  color: var(--accent);
+}
+.dsNav nav a,
+.dsNav .asideFoot > a,
+.dsNav .asideFoot > button {
+  padding: 0 11px;
+  margin: 1px 0;
+  gap: 11px;
+}
+.dsNav :is(nav a, .asideFoot button, .asideFoot a) span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsNav svg {
+  height: 17px;
+  width: 17px;
+  stroke-width: 1.65;
+}
+.dsNav nav a[aria-current],
+.shell.settings nav a[aria-current] {
+  background: var(--active);
+  color: var(--active-ink);
+}
+.dsNav nav a[aria-current] svg,
+.shell.settings nav a[aria-current] svg {
+  color: #ff926e;
+}
+.dsNav .asideFoot {
+  padding-top: 7px;
+}
+.dsNav .asideFoot strong,
+.dsNav .asideFoot i {
+  margin-left: auto;
+  color: var(--accent);
+}
+.dsNav .asideFoot i {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--chart, var(--accent));
+}
+.dsProfile {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding: 9px 0 0;
+  display: flex;
+  align-items: center;
+}
+.dsProfile button:first-child {
+  padding: 5px 7px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  gap: 8px;
+}
+.dsProfile button:first-child svg {
+  margin-left: auto;
+  width: 14px;
+}
+.dsProfile b {
+  border-radius: 3px;
+  background: var(--track);
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  flex: none;
+}
+.dsProfile span {
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.dsProfile small {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 450;
+}
+.layoutLine {
+  gap: 7px;
+  cursor: grab;
+}
+.layoutLine b {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.layoutLine > svg {
+  width: 16px;
+  color: var(--muted);
+}
+.toolRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.panelTools {
+  float: right;
+  margin-left: 8px;
+  position: relative;
+  z-index: 1;
+}
+.pkgLine {
+  flex-wrap: wrap;
+}
+.pkgLine .rowTitle {
+  flex: 1;
+  min-width: min(230px, 100%);
+  text-align: left;
+  align-items: baseline;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pkgLine p {
+  font-size: 12px;
+  max-width: 72ch;
+}
+.appHost {
+  width: 100%;
+  height: 68vh;
+  border: 1px solid var(--line);
+}
+.historyPlot {
+  padding-block: 18px;
+  border-top: 1px solid var(--line);
+}
+.historyPlot svg {
+  width: 100%;
+  height: 132px;
+  background: repeating-linear-gradient(to bottom, transparent 0 32px, var(--line) 32px 33px);
+}
+.stoneHome {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  margin-top: -18px;
+  font-size: clamp(13px, 1.08vw, 16px);
+}
+.stoneHome > section,
+.stoneHome > article {
+  grid-column: 1/-1;
+  padding-block: clamp(18px, 1.9vw, 28px);
+  border-bottom: 1px solid var(--rule);
+}
+.stoneHome > article {
+  margin-top: 18px;
+}
+.stoneHome h2 {
+  font-size: clamp(20px, 1.7vw, 27px);
+}
+.stoneHome svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.stoneHome small {
+  font-size: 0.88em;
+}
+.stoneHome .capacityMatrix {
+  display: grid;
+  grid-template-columns: 1fr 1.85fr;
+  align-items: center;
+  gap: 22px;
+}
+.capacityMatrix a {
+  font-weight: 610;
+  font-size: 1.08em;
+}
+.capacityMatrix strong {
+  display: block;
+  font-size: clamp(47px, 5.1vw, 82px);
+  line-height: 1.12;
+  letter-spacing: -0.074em;
+  font-weight: 640;
+  margin-block: 6px;
+}
+.capacityMatrix strong span {
+  font-size: 0.72em;
+  margin-left: 0.06em;
+}
+.matrixBars {
+  display: grid;
+  grid-template-columns: repeat(25, 1fr);
+  gap: clamp(2px, 0.24vw, 5px);
+  height: clamp(116px, 11vw, 164px);
+}
+.matrixBars i {
+  background: var(--track);
+}
+.matrixBars i.used {
+  background: var(--chart, var(--accent));
+}
+.stoneHome > .dsTraffic:has(+ .dsSystem) {
+  grid-column: 1;
+  padding-right: clamp(17px, 2.5vw, 42px);
+}
+.stoneHome > .dsTraffic + .dsSystem {
+  grid-column: 2;
+  border-left: 1px solid var(--rule);
+  padding-left: clamp(17px, 2.5vw, 42px);
+}
+.dsSystem {
+  display: flex;
+  flex-direction: column;
+}
+.dsSystem .toolRow:first-child {
+  margin-bottom: 9px;
+}
+.dsSystem .toolRow:not(:first-child) {
+  flex: 1;
+  padding: 9px 0;
+  min-height: 37px;
+}
+.dsSystem .toolRow:not(:last-child, :first-child) {
+  border-bottom: 1px solid var(--line);
+}
+.dsSystem b {
+  text-align: right;
+}
+.trafficLegend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 14px 0 10px;
+}
+.trafficLegend b {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.trafficLegend b:nth-child(2) {
+  color: var(--accent);
+}
+.trafficLegend b small {
+  color: inherit;
+  font-size: inherit;
+}
+.trafficBars {
+  display: flex;
+  gap: clamp(2px, 0.2vw, 4px);
+  height: clamp(135px, 11.5vw, 188px);
+  margin-bottom: 6px;
+}
+.trafficBars div {
+  flex: 1;
+  position: relative;
+  max-width: 4%;
+}
+.trafficBars i {
+  position: absolute;
+  width: 100%;
+  bottom: 40%;
+  background: var(--text);
+}
+.trafficBars i + i {
+  bottom: auto;
+  top: calc(60% + 3px);
+  background: var(--chart, var(--accent));
+}
+.stoneHome .dsShares {
+  padding-bottom: 0;
+  border: none;
+}
+.dsShares .toolRow {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.dsShares button {
+  display: grid;
+  grid-template-columns: auto 1.3fr 1fr 78px auto;
+  gap: 14px;
+  text-align: left;
+  width: 100%;
+  padding: 13px 0;
+}
+.dsShares button + button {
+  border-top: 1px solid var(--line);
+}
+.dsShares :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsShares button span {
+  text-align: right;
+}
+.stoneHome :is(a, button):hover {
+  color: var(--accent);
+}
+@media (min-width: 1061px) {
+  .shell.rail {
+    --sidebar: 68px;
+  }
+  .rail .dsSearch,
+  .rail .dsProfile button:first-child {
+    justify-content: center;
+    padding: 8px 0;
+  }
+  .rail :is(.dsSearch span, .dsProfile .icon, .dsProfile svg, .asideFoot i, .asideFoot strong) {
+    display: none;
+  }
+  .rail .dsNav nav {
+    margin-top: 0;
+  }
+  .rail .dsNav nav > div + div {
+    padding-top: 6px;
+    margin-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  .rail .dsNav .asideFoot > a,
+  .rail .dsNav .asideFoot > button {
+    padding: 0;
+  }
+}
+@media (max-width: 1060px) {
+  .shell {
+    --sidebar: min(288px, 88vw);
+  }
+  .dsNav .dsSearch,
+  .dsNav .returnLink {
+    min-height: 44px;
+  }
+  .panelTools {
+    float: none;
+    margin: 0 0 6px;
+  }
+}
+@media (max-width: 700px) {
+  .shell,
+  .shell.compact {
+    --gutter: 16px;
+    --pad: 13px;
+  }
+  .shell main {
+    padding-top: 12px;
+  }
+  .shell .pageHeading {
+    padding: 5px 0 12px;
+  }
+  .shell .pageHeading h1 {
+    font-size: 29px;
+  }
+  .shell .pageHeading .customize span,
+  .dsShares button small {
+    display: none;
+  }
+  .stoneHome {
+    display: block;
+  }
+  .stoneHome > .dsTraffic + .dsSystem {
+    border-left: none;
+    padding-left: 0;
+  }
+  .stoneHome > .dsTraffic:has(+ .dsSystem) {
+    padding-right: 0;
+  }
+  .stoneHome .capacityMatrix {
+    grid-template-columns: 1fr 1.5fr;
+    gap: 9px;
+    font-size: 11.5px;
+  }
+  .capacityMatrix strong {
+    font-size: 41px;
+  }
+  .matrixBars {
+    height: 82px;
+    gap: 1.6px;
+  }
+  .dsShares button {
+    grid-template-columns: auto 1fr auto auto;
+    gap: 10px;
+  }
+  .trafficBars {
+    height: 118px;
+  }
+  .stoneHome .dsSystem .toolRow:not(:first-child) {
+    padding: 6px 0;
+  }
+}
+
+.matrixBars i {
+  border-radius: 0;
+  width: auto;
+  height: auto;
+}
+.trafficBars i {
+  border-radius: 0;
+}
+.dsProfile button.icon {
+  width: 32px;
+  padding: 0;
+  flex: none;
+}
+.dsProfile button:first-child {
+  height: auto;
+}
+.dsProfile button:first-child span {
+  flex: 1;
+}
+.stoneHome .dsShares button {
+  padding-block: 12px;
+}
+@media (min-width: 1061px) and (max-height: 830px) {
+  .dsNav .brandRow {
+    height: 54px;
+  }
+  .dsNav .dsSearch {
+    margin-bottom: 5px;
+  }
+  .dsNav nav small {
+    margin-top: 9px;
+  }
+  .dsNav nav small:has(button) {
+    margin-top: 8px;
+  }
+  .dsNav nav a,
+  .dsNav .asideFoot > a,
+  .dsNav .asideFoot > button {
+    height: 30px;
+  }
+  .dsNav nav {
+    padding-bottom: 9px;
+  }
+}
+@media (max-width: 1060px) {
+  .dsNav .dsProfile button.icon {
+    width: 40px;
+  }
+  .dsNav .dsProfile {
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+}
+.shell .sidebarAction {
+  padding: 12px 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.shell .sidebarAction:hover {
+  background: var(--tint);
+}

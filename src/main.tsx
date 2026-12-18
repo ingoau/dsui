@@ -4,27 +4,19 @@ import { Dialog as Modal } from '@base-ui/react/dialog'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
+import './stone.css'
+import { nav, isAdmin, adminPage, destination } from './navigation'
+import { Brand, Sidebar, Transfers, SidebarEditor, PinLink } from './Sidebar'
+import { clearTransfers } from './fileTransfers'
+import { adminPanels } from './AdminFields'
 import {
   X,
-  LayoutGrid,
-  FolderClosed,
-  HardDrive,
-  Activity,
-  ScrollText,
-  Users,
-  FolderCog,
-  Network,
-  ShieldCheck,
-  PanelsTopLeft,
-  Package,
+  Boxes,
   Keyboard,
+  FolderClosed,
   Settings,
   SlidersHorizontal,
   Search,
-  Bell,
-  ChevronDown,
-  ChevronsUpDown,
-  PanelLeft,
   Menu,
   RefreshCw,
   LogOut,
@@ -38,7 +30,7 @@ import {
 } from 'lucide-react'
 import type { Session } from '../server/model.ts'
 import { panels } from '../server/settings.ts'
-import { api, go, route, shortcut, ago } from './format'
+import { api, go, route, shortcut } from './format'
 import {
   AppContext,
   defaults,
@@ -60,29 +52,12 @@ const Management = lazy(() => import('./Management').then((m) => ({ default: m.M
 const ControlPanel = lazy(() => import('./Management').then((m) => ({ default: m.ControlPanel })))
 const SettingsNav = lazy(() => import('./Management').then((m) => ({ default: m.SettingsNav })))
 
-const nav: [string, string, LucideIcon, string?][] = [
-  ['overview', 'Overview', LayoutGrid, 'o'],
-  ['files', 'File manager', FolderClosed, 'f'],
-  ['storage', 'Storage', HardDrive, 's'],
-  ['resources', 'Resource monitor', Activity, 'r'],
-  ['activity', 'Activity log', ScrollText, 'a'],
-  ['shares', 'Shared folders', FolderCog],
-  ['users', 'Users & groups', Users, 'u'],
-  ['network', 'Network', Network, 'n'],
-  ['security', 'Security', ShieldCheck],
-  ['packages', 'Packages', Package],
-  ['control', 'Control panel', PanelsTopLeft, 'c'],
-  ['system', 'System information', Server],
-  ['preferences', 'Preferences', Settings],
-]
-function Brand() {
-  return (
-    <div className="brand">
-      <img src="/harbor.svg" alt="" />
-      Harbor
-    </div>
-  )
-}
+const Monitor = lazy(() => import('./Monitor').then((m) => ({ default: m.Monitor })))
+const Apps = lazy(() => import('./Apps'))
+const Storage = lazy(() => import('./Storage'))
+const Protection = lazy(() => import('./Protection'))
+const ResourceHistory = lazy(() => import('./ResourceHistory'))
+const allPanels = [...panels, ...adminPanels]
 function Welcome({ session, onSession }: { session: Session; onSession: (s: Session) => void }) {
   const [error, setError] = useState(''),
     [busy, set] = useState(false)
@@ -132,9 +107,28 @@ function Welcome({ session, onSession }: { session: Session; onSession: (s: Sess
   )
 }
 function Palette({ close }: { close: () => void }) {
-  const { data, modal, prefs, setPrefs } = useApp()
+  const { data, modal, prefs, setPrefs, session } = useApp()
+  const [phrase, query] = useState('')
+  const findFiles = () => {
+    close()
+    go('files', '?q=' + phrase.trim())
+  }
+  const canSearch =
+    phrase.trim() && (session.mode === 'demo' || session.apis?.includes('SYNO.FileStation.Search'))
   const items: [string, LucideIcon, string, () => void][] = [
-    ...nav.map(([k, t, I]) => [t, I, 'Go to', () => go(k)] as [string, LucideIcon, string, () => void]),
+    ...nav
+      .filter(([k]) => !k.startsWith('control/') && (isAdmin(session) || !adminPage(k)))
+      .map(
+        ([k, t, I]) =>
+          [
+            t,
+            I,
+            'Go to',
+            () => {
+              location.hash = destination(k)
+            },
+          ] as [string, LucideIcon, string, () => void],
+      ),
     ['Customize overview', SlidersHorizontal, 'Action', () => modal('customize')],
     [
       'Switch to ' + (prefs.theme === 'Dark' ? 'light' : 'dark') + ' theme',
@@ -143,7 +137,12 @@ function Palette({ close }: { close: () => void }) {
       () => setPrefs({ theme: prefs.theme === 'Dark' ? 'Light' : 'Dark' }),
     ],
     ['Keyboard shortcuts', Keyboard, 'Help', () => modal('keys')],
-    ...panels.map(
+    ['Customize sidebar', SlidersHorizontal, 'Action', () => modal('sidebar')],
+    ['Transfers', ArrowDown, 'Action', () => modal('transfers')],
+    ...(isAdmin(session) ? data.packages || [] : []).map(
+      (p) => [p.name, Boxes, 'App', () => go('packages', p.id)] as [string, LucideIcon, string, () => void],
+    ),
+    ...(isAdmin(session) ? allPanels : []).map(
       (p) =>
         [p.title, Settings, p.group, () => go('control', p.id)] as [string, LucideIcon, string, () => void],
     ),
@@ -177,7 +176,18 @@ function Palette({ close }: { close: () => void }) {
       >
         <div className="searchField">
           <Search />
-          <Command.Input placeholder="Search Harbor…" />
+          <Command.Input
+            value={phrase}
+            onValueChange={query}
+            placeholder="Search DSUI…"
+            onKeyDown={(e) => {
+              if (canSearch && e.key === 'Enter' && (e.shiftKey || !document.querySelector('[cmdk-item]'))) {
+                e.preventDefault()
+                e.stopPropagation()
+                findFiles()
+              }
+            }}
+          />
           <Modal.Close
             className="icon"
             aria-label="Close"
@@ -206,6 +216,12 @@ function Palette({ close }: { close: () => void }) {
             </Command.Item>
           ))}
         </Command.List>
+        {canSearch && (
+          <button className="sidebarAction" onClick={findFiles}>
+            <Search />
+            Search files for “{phrase.trim().slice(0, 50)}”<kbd>⇧ Enter</kbd>
+          </button>
+        )}
         <div className="hint">↑ ↓ to navigate · Enter to select · Esc to close</div>
       </Command>
     </Dialog>
@@ -231,7 +247,7 @@ function SettingsView() {
           label="Accent color"
           value={prefs.accent}
           change={(accent) => setPrefs({ accent })}
-          options={['Teal', 'Blue', 'Violet', 'Amber']}
+          options={['Orange', 'Teal', 'Blue', 'Violet', 'Amber']}
         />
       </div>
       <div className="setting">
@@ -261,6 +277,8 @@ function SettingsView() {
 }
 function Popup({ type, close, logout }: { type: string; close: () => void; logout: () => void }) {
   const { data, session, prefs, setPrefs, modal } = useApp()
+  if (type === 'sidebar' || type === 'addpin') return <SidebarEditor add={type === 'addpin'} close={close} />
+  if (type === 'transfers') return <Transfers close={close} />
   if (type === 'search') return <Palette close={close} />
   if (type === 'account' || type === 'device')
     return (
@@ -300,7 +318,7 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
               {session.mode === 'live' ? 'Sign out' : 'Connect to NAS'}
             </button>
           ) : (
-            <p>Set DSM_URL on the Harbor server to connect your NAS.</p>
+            <p>Set DSM_URL on the DSUI server to connect your NAS.</p>
           )}
         </div>
       </Dialog>
@@ -409,7 +427,13 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
 function SessionConsole(props: { session: Session; logout: () => void }) {
   // Never share cached DSM responses between logins, or with the demo.
   const [client] = useState(createClient)
-  useEffect(() => () => client.clear(), [client])
+  useEffect(
+    () => () => {
+      client.clear()
+      clearTransfers()
+    },
+    [client],
+  )
   return (
     <QueryClientProvider client={client}>
       <Console {...props} />
@@ -423,7 +447,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   const [popup, modal] = useState(''),
     [menu, toggle] = useState(false),
     [toast, notice] = useState('')
-  const key = 'harbor-prefs-' + (session.mode === 'live' ? session.url + '-' + session.user : 'demo')
+  const key = 'dsui-prefs-' + (session.mode === 'live' ? session.url + '-' + session.user : 'demo')
   const [prefs, set] = useState<Pref>(() => {
     try {
       return { ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') }
@@ -433,11 +457,12 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   })
   const setPrefs = (patch: Partial<Pref>) => set((p) => ({ ...p, ...patch }))
   const store = useStore(session, prefs.interval)
-  const { data, errors, loading, refresh, last } = store
+  const { data, errors, loading, refresh } = store
   const [seen, mark] = useState(0)
-  const current = nav.find((x) => x[0] === page) || nav[0]
-  const control = page === 'control'
-  const panel = control ? panels.find((p) => p.id === part) : undefined
+  const current = nav.find((x) => x[0] === page + '/' + part) || nav.find((x) => x[0] === page) || nav[0]
+  const denied = !isAdmin(session) && adminPage(page)
+  const control = page === 'control' && !denied
+  const panel = control ? allPanels.find((p) => p.id === part) : undefined
   const title = panel?.title ?? current[1]
   const [back, setBack] = useState('#overview')
   const [filter, setFilter] = useState('')
@@ -454,7 +479,14 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     return () => media.removeEventListener('change', resize)
   }, [])
   const demo = session.mode === 'demo'
-  const user = demo ? 'Alex Morgan' : session.user
+  const [dark, appearance] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    const update = () => appearance(mq.matches)
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(prefs))
@@ -466,7 +498,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     return () => clearTimeout(t)
   }, [toast])
   useEffect(() => {
-    document.title = title + ' · Harbor'
+    document.title = title + ' · DSUI'
   }, [title])
   useEffect(() => {
     const routeChange = (event: HashChangeEvent) => {
@@ -512,7 +544,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
             ? setHideSettings((hidden) => !hidden)
             : set((p) => ({ ...p, rail: !p.rail }))
       if (Date.now() - g < 1200) {
-        const n = nav.find((n) => n[3] === e.key)
+        const n = nav.find((n) => n[3] === e.key && (isAdmin(session) || !adminPage(n[0])))
         if (n) go(n[0])
         g = 0
       }
@@ -525,94 +557,45 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
       window.removeEventListener('keydown', keyboard)
     }
   }, [popup, menu, mobile, control])
-  function links(start: number, end: number) {
-    return nav.slice(start, end).map(([k, t, I]) => (
-      <a
-        key={k}
-        href={'#' + k}
-        onClick={() => toggle(false)}
-        title={t}
-        aria-current={page === k ? 'page' : undefined}
-      >
-        <I />
-        <span>{t}</span>
-      </a>
-    ))
-  }
   const search = { filter, setFilter }
   const sidebar = (
-    <aside>
-      {control ? (
-        <Suspense fallback={<ErrorBox />}>
-          <SettingsNav
-            back={back}
-            close={() => {
-              toggle(false)
-              setFilter('')
-            }}
-            {...search}
-          />
-        </Suspense>
-      ) : (
-        <>
-          <div className="brandRow">
-            <Brand />
-            <button
-              aria-label={mobile ? 'Close navigation' : 'Toggle sidebar'}
-              className="icon"
-              onClick={() => (mobile ? toggle(false) : setPrefs({ rail: !prefs.rail }))}
-            >
-              {mobile ? <X /> : <PanelLeft />}
-            </button>
-          </div>
-          <button
-            className="device"
-            onClick={() => {
-              toggle(false)
-              modal('device')
-            }}
-          >
-            <span className="nasIcon">
-              <Server />
-            </span>
-            <div>
-              <b>{data.system?.name || 'DiskStation'}</b>
-              <small>
-                <i className={errors.system ? 'offline' : ''} />
-                {errors.system ? 'Unavailable' : data.system?.model || 'Connecting…'}
-              </small>
-            </div>
-            <ChevronsUpDown />
-          </button>
-          <nav aria-label="Main navigation">
-            <small>Workspace</small>
-            {links(0, 5)}
-            <small>Management</small>
-            {links(5, 11)}
-          </nav>
-          <div className="asideFoot">
-            <button
-              onClick={() => {
+    <Sidebar
+      mobile={mobile}
+      close={() => toggle(false)}
+      seen={() => mark(Date.now())}
+      unread={(data.logs?.[0]?.time || 0) > seen}
+      control={
+        control ? (
+          <Suspense fallback={<ErrorBox />}>
+            <SettingsNav
+              back={back}
+              close={() => {
                 toggle(false)
-                modal('keys')
+                setFilter('')
               }}
-              title="Keyboard shortcuts"
-            >
-              <Keyboard />
-              <span>Shortcuts</span>
-              <kbd>?</kbd>
-            </button>
-            {links(12, 13)}
-          </div>
-        </>
-      )}
-    </aside>
+              {...search}
+            />
+          </Suspense>
+        ) : null
+      }
+    />
+  )
+  const opener = (
+    <button
+      className="icon mobile"
+      aria-label="Open navigation"
+      aria-expanded={menu}
+      onClick={() => (mobile ? toggle(true) : setHideSettings(false))}
+    >
+      <Menu />
+    </button>
   )
   return (
     <AppContext.Provider value={{ ...store, shell, session, page, part, prefs, setPrefs, modal, notice }}>
       <div
         ref={shell}
         data-theme={prefs.theme}
+        data-mode={prefs.theme === 'Dark' || (prefs.theme === 'System' && dark) ? 'dark' : 'light'}
         data-accent={prefs.accent}
         className={[
           'shell',
@@ -634,59 +617,48 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
           !hideSettings && sidebar
         )}
         <div className="surface">
-          <header className="top">
-            <button
-              className="icon mobile"
-              aria-label="Open navigation"
-              aria-expanded={menu}
-              onClick={() => (mobile ? toggle(true) : setHideSettings(false))}
-            >
-              <Menu />
-            </button>
-            <button className="search" aria-label="Open command palette" onClick={() => modal('search')}>
-              <Search />
-              <span>Search or jump to…</span>
-              <kbd>{shortcut} K</kbd>
-            </button>
-            <div className="spacer" />
-            <button className="mode" onClick={() => modal('device')}>
-              <i />
-              {demo ? 'Demo mode' : 'Connected'}
-            </button>
-            <button
-              className="bell icon"
-              aria-label="Notifications"
-              onClick={() => {
-                mark(data.logs?.[0]?.time || 0)
-                modal('notifications')
-              }}
-            >
-              <Bell />
-              {(data.logs?.[0]?.time || 0) > seen && <i />}
-            </button>
-            <button className="profile" onClick={() => modal('account')}>
-              <span>
-                {user
-                  .split(' ')
-                  .map((s) => s[0])
-                  .join('')
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </span>
-              <b>{user}</b>
-              <ChevronDown />
-            </button>
-          </header>
           <main>
-            {!panel && (
+            {panel ? (
+              <div className="toolRow panelTools">
+                {opener}
+                <PinLink label={panel.title} id={'control/' + panel.id} />
+              </div>
+            ) : (
               <div className="pageHeading">
-                <h1>{title}</h1>
                 <div className="inline">
+                  {opener}
+                  <h1>{denied ? 'Access restricted' : title}</h1>
+                </div>
+                <div className="inline">
+                  {mobile && (
+                    <button
+                      className="icon"
+                      onClick={() => modal('search')}
+                      aria-label="Open command palette"
+                    >
+                      <Search />
+                    </button>
+                  )}
                   {control && <DSMlink label="DSM Control Panel" />}
-                  {page === 'overview' && (
-                    <span className="updated">
-                      {demo ? '' : loading ? 'Refreshing…' : 'Updated ' + ago(last).toLowerCase()}
-                    </span>
+                  {!denied && page === 'activity' && (
+                    <a className="btn" href="#monitor/logs">
+                      All logs
+                    </a>
+                  )}
+                  {page === 'resources' && (
+                    <>
+                      <a className="btn" href="#history">
+                        History
+                      </a>
+                      {isAdmin(session) && (
+                        <a className="btn" href="#monitor/processes">
+                          Processes
+                        </a>
+                      )}
+                    </>
+                  )}
+                  {!denied && page !== 'overview' && page !== 'files' && (
+                    <PinLink id={page + (part ? '/' + part : '')} label={title} />
                   )}
                   <button
                     className="btn square"
@@ -700,9 +672,14 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
                     <RefreshCw className={loading ? 'spin' : ''} />
                   </button>
                   {page === 'overview' && (
-                    <button className="btn customize" onClick={() => modal('customize')}>
+                    <button
+                      className="btn customize"
+                      title="Customize overview"
+                      aria-label="Customize overview"
+                      onClick={() => modal('customize')}
+                    >
                       <SlidersHorizontal />
-                      Customize
+                      <span>Customize</span>
                     </button>
                   )}
                 </div>
@@ -717,7 +694,21 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
               </div>
             )}
             <Suspense fallback={<ErrorBox />}>
-              {current[0] === 'overview' ? (
+              {denied ? (
+                <div className="empty">
+                  Administrator privileges required. <a href="#overview">Go to Overview</a>
+                </div>
+              ) : page === 'monitor' ? (
+                <Monitor />
+              ) : page === 'packages' ? (
+                <Apps />
+              ) : page === 'storage' ? (
+                <Storage />
+              ) : page === 'protection' ? (
+                <Protection />
+              ) : page === 'history' ? (
+                <ResourceHistory />
+              ) : current[0] === 'overview' ? (
                 <Dashboard />
               ) : page === 'preferences' ? (
                 <SettingsView />

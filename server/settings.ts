@@ -261,14 +261,7 @@ export const panels: Panel[] = [
     'enable_ssh ssh_port enable_telnet forbid_console',
     3,
   ),
-  panel(
-    'fan',
-    'Fan speed',
-    hardware,
-    'Hardware.FanSpeed',
-    { dual_fan_speed: 'quietfan' },
-    'dual_fan_speed',
-  ),
+  panel('fan', 'Fan speed', hardware, 'Hardware.FanSpeed', { dual_fan_speed: 'quietfan' }, 'dual_fan_speed'),
   panel(
     'power',
     'Power recovery & Wake on LAN',
@@ -459,14 +452,7 @@ export const panels: Panel[] = [
     { forbid_usb: false, delalloc: true },
     'forbid_usb delalloc',
   ),
-  panel(
-    'reset',
-    'Reset button',
-    sys,
-    'System.ResetButton',
-    { retain_admin_pwd: false },
-    'retain_admin_pwd',
-  ),
+  panel('reset', 'Reset button', sys, 'System.ResetButton', { retain_admin_pwd: false }, 'retain_admin_pwd'),
   panel(
     'formats',
     'Date & time formats',
@@ -514,7 +500,7 @@ export function cleanSettings(x: any): any {
         .filter(
           ([k, v]) =>
             typeof v === 'boolean' ||
-            !/password|passwd|^pwd$|token|credential|private|secret|(^|_)key$|cookie|^sid$|script|snmp_community|req_header|req_body|url$|^command$|^extra$|^smtp_auth$|^auth$/i.test(
+            !/password|passwd|^pwd$|token|credential|private|secret|(^|_)key$|cookie|^sid$|script|snmp_community|custom(?:ize)?_headers|req_header|req_body|url$|^command$|^extra$|^smtp_auth$|^auth$/i.test(
               k,
             ),
         )

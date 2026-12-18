@@ -1,3 +1,4 @@
+import { groups } from './navigation'
 import { createContext, useContext, useState, useRef, type RefObject, type ReactNode } from 'react'
 import { Dialog as Modal } from '@base-ui/react/dialog'
 import { Select } from '@base-ui/react/select'
@@ -14,6 +15,7 @@ export const widgets = [
   'System resources',
   'Recent activity',
   'Quick access',
+  'Shared folders',
 ]
 export type ListPreference = {
   sort: string
@@ -23,12 +25,14 @@ export type ListPreference = {
 }
 export const defaults = {
   views: {} as Record<string, ListPreference>,
-  theme: 'Light',
-  accent: 'Teal',
+  theme: 'Dark',
+  accent: 'Orange',
+  groups,
+  pinOrder: [] as string[],
   compact: false,
   rail: false,
-  widgets,
-  pins: ['Media', 'Documents', 'Backups', 'Projects'],
+  widgets: ['Storage', 'Network traffic', 'System resources', 'Shared folders'],
+  pins: ['Media', 'Backups'],
   interval: 5,
 }
 export type Pref = typeof defaults

@@ -1,5 +1,5 @@
 {
-  "name": "harbor-nas",
+  "name": "dsui",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
     "dev": "node --watch server/index.ts --dev",
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.ts",
-    "test:ui": "playwright test tests/ui.spec.ts --workers=1 --output=.qa/results"
+    "test:ui": "playwright test 'tests/.*[.]spec[.]ts' --workers=1 --output=.qa/results"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

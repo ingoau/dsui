@@ -1,3 +1,4 @@
+import { PinLink } from './Sidebar'
 import './monitor.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
@@ -211,18 +212,13 @@ function Pages({
   return (
     <div className="mo-pagination">
       <small>
-        {page * step >= total ? 'No entries' : page * step + 1 + '–' + Math.min(total, (page + 1) * step)}{' '}
-        of {total.toLocaleString()}
+        {page * step >= total ? 'No entries' : page * step + 1 + '–' + Math.min(total, (page + 1) * step)} of{' '}
+        {total.toLocaleString()}
       </small>
       <button className="icon" aria-label="Previous page" disabled={!page} onClick={() => change(page - 1)}>
         <ChevronLeft />
       </button>
-      <button
-        className="icon"
-        aria-label="Next page"
-        disabled={page >= end}
-        onClick={() => change(page + 1)}
-      >
+      <button className="icon" aria-label="Next page" disabled={page >= end} onClick={() => change(page + 1)}>
         <ChevronRight />
       </button>
     </div>
@@ -435,7 +431,8 @@ function Logs({ container }: { container?: string }) {
 }
 
 function Docker() {
-  const [q, set] = useState(''),
+  const { part } = useApp()
+  const [q, set] = useState(part.startsWith('docker/') ? part.slice(7) : ''),
     [view, choose] = useState('containers'),
     [logs, show] = useState('')
   const containers = useRead<Unit[]>('containers', {}, 15000)
@@ -495,6 +492,7 @@ function Docker() {
                         </div>
                       )}
                       <div className="inline">
+                        <PinLink id={'monitor/docker/' + unit.name} label={unit.name} />
                         <button className="btn" onClick={() => show(unit.name)}>
                           Logs
                         </button>
@@ -684,16 +682,94 @@ export function Monitor() {
         )}
       </div>
       {page === 'docker' ? (
-        <Docker />
+        <Docker key={part} />
       ) : page === 'logs' ? (
         <Logs />
       ) : page === 'processes' ? (
         <Processes />
       ) : (
-        <a className="btn" href="#control/tasks">
-          View scheduled tasks
-        </a>
+        <Scheduler />
       )}
     </article>
+  )
+}
+
+function Scheduler() {
+  const tasks = useRead<Task[]>('tasks', {}, 30000)
+  const [task, select] = useState<Task>()
+  const change = useWrite('taskAction')
+  return (
+    <>
+      <div className="toolbar">
+        <h2>Scheduled tasks</h2>
+        <a className="btn" href="#control/powerSchedule">
+          Power schedule
+        </a>
+      </div>
+      <Read query={tasks}>
+        {(items) => (
+          <>
+            {!items.length && <p>No tasks found.</p>}
+            {items.map((t) => (
+              <div className="row" key={t.realOwner + t.id}>
+                <div className="rowTitle">
+                  <b>{t.name}</b>
+                  <small>
+                    {t.owner} · {t.type}
+                  </small>
+                  <small>{t.enabled ? 'Next run ' + (t.next || 'not scheduled') : 'Disabled'}</small>
+                </div>
+                <div className="inline">
+                  <button className="btn" onClick={() => select(t)}>
+                    History
+                  </button>
+                  {t.canEdit && (
+                    <Action
+                      title={(t.enabled ? 'Disable ' : 'Enable ') + t.name + '?'}
+                      label={t.enabled ? 'Disable' : 'Enable'}
+                      act={() => change({ ...t, action: t.enabled ? 'disable' : 'enable' })}
+                    />
+                  )}
+                  {t.canRun && (
+                    <Action
+                      title={'Run ' + t.name + '?'}
+                      label="Run now"
+                      act={() => change({ ...t, action: 'run' })}
+                    >
+                      <p>This will execute the configured task as {t.owner}.</p>
+                    </Action>
+                  )}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </Read>
+      {task && <TaskHistory task={task} close={() => select(undefined)} />}
+    </>
+  )
+}
+function TaskHistory({ task, close }: { task: Task; close: () => void }) {
+  const history = useRead<Run[]>('history', { id: task.id })
+  return (
+    <Dialog title={task.name + ' history'} close={close}>
+      <Read query={history}>
+        {(runs) => (
+          <>
+            {!runs.length && <p>No runs recorded.</p>}
+            {runs.map((r, i) => (
+              <div className="setting" key={i}>
+                <span>
+                  {r.start} – {r.stop || 'Running'}
+                </span>
+                <small>
+                  {r.type} {r.code}
+                </small>
+              </div>
+            ))}
+          </>
+        )}
+      </Read>
+    </Dialog>
   )
 }

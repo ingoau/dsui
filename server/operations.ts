@@ -1,3 +1,4 @@
+import { resourceHistory } from './history.ts'
 import { catalog, installPackage, installedPackages } from './apps.ts'
 import { monitor } from './monitor.ts'
 import { admin } from './admin.ts'
@@ -67,6 +68,7 @@ export async function operation(c: DSM, op: string, b: any) {
   if (op.startsWith('monitor/')) return monitor(c, op.slice(8), b)
   if (op === 'admin') return admin(c, b)
   if (op === 'protection') return protection(c, b.action, b)
+  if (op === 'resourceHistory') return resourceHistory(c, b.range)
   if (op === 'catalog') return catalog(c)
   if (op === 'installPackage') return installPackage(c, b)
   if (op === 'packages') return installedPackages(c)
