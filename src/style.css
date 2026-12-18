@@ -72,7 +72,7 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 29px;
+  font-size: 26px;
   font-weight: 670;
   letter-spacing: -1.05px;
   line-height: 1.22;
@@ -116,9 +116,9 @@ body,
   --mint: #ebfaf4;
   --shadow: 0 2px 4px #1c304005, 0 1px 2px #1c304004;
   --sidebar: 222px;
-  --gutter: 26px;
-  --pad: 19px;
-  --gap: 15px;
+  --gutter: 21px;
+  --pad: 16px;
+  --gap: 12px;
   background: var(--bg);
   color: var(--ink);
   letter-spacing: -0.16px;
@@ -173,9 +173,9 @@ body,
   min-height: 100dvh;
 }
 .shell.compact {
-  --pad: 16px;
-  --gap: 13px;
-  --gutter: 22px;
+  --pad: 12px;
+  --gap: 9px;
+  --gutter: 16px;
 }
 .spacer {
   flex: 1;
@@ -211,7 +211,7 @@ footer {
 }
 .brandRow,
 .top {
-  height: 64px;
+  height: 56px;
   flex-shrink: 0;
 }
 .brandRow {
@@ -251,7 +251,7 @@ nav a:hover,
   border-radius: 7px;
   background: var(--card);
   text-align: left;
-  margin: 11px 1px 3px;
+  margin: 6px 1px 1px;
   gap: 11px;
   box-shadow: var(--shadow);
 }
@@ -313,7 +313,7 @@ i.offline {
 }
 nav {
   flex: 1;
-  padding-bottom: 28px;
+  padding-bottom: 16px;
 }
 nav small {
   display: block;
@@ -321,14 +321,14 @@ nav small {
   font-weight: 655;
   letter-spacing: 1.18px;
   text-transform: uppercase;
-  margin: 20px 12px 7px;
+  margin: 15px 12px 5px;
   color: var(--muted);
 }
 nav a,
 .asideFoot a,
 .asideFoot button {
-  height: 37px;
-  margin-top: 3px;
+  height: 35px;
+  margin-top: 2px;
   display: flex;
   gap: 12px;
   padding: 0 12px;
@@ -361,7 +361,7 @@ a[aria-current] svg {
   margin-left: auto;
 }
 .compact nav a {
-  height: 35px;
+  height: 31px;
 }
 .surface {
   margin-left: var(--sidebar);
@@ -459,10 +459,10 @@ kbd {
 main {
   margin: auto;
   max-width: 1500px;
-  padding: 22px var(--gutter) 48px;
+  padding: 15px var(--gutter) 30px;
 }
 .pageHeading {
-  margin-bottom: 17px;
+  margin-bottom: 12px;
 }
 .updated {
   font-size: 12px;
@@ -823,7 +823,7 @@ select:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 11px 0;
+  padding: 8px 0;
   font-size: 13px;
 }
 .activityRow > div {
@@ -968,8 +968,7 @@ label input {
 .dialog.wide {
   width: min(600px, 95vw);
 }
-.backdrop,
-.scrim {
+.backdrop {
   background: #121d3357;
   backdrop-filter: blur(3px);
 }
@@ -989,7 +988,7 @@ label input {
 }
 .searchField {
   width: 100%;
-  height: 44px;
+  height: 38px;
 }
 .searchField input:not([type='checkbox']) {
   background: none;
@@ -1145,8 +1144,8 @@ label input {
 }
 .setting {
   border-bottom: 1px solid var(--line);
-  padding: 14px 0;
-  min-height: 53px;
+  padding: 9px 0;
+  min-height: 45px;
   font-size: 13px;
 }
 .setting b {
@@ -1287,10 +1286,10 @@ footer {
 }
 @media (max-width: 1220px) {
   .shell {
-    --gutter: 23px;
+    --gutter: 18px;
     --sidebar: 213px;
     --pad: 16px;
-    --gap: 15px;
+    --gap: 12px;
   }
   .specs div {
     grid-template-columns: 14px 82px auto;
@@ -1323,30 +1322,31 @@ footer {
     --sidebar: 233px;
     --gutter: 18px;
     --pad: 16px;
-    --gap: 15px;
+    --gap: 12px;
   }
   .surface {
     margin: 0;
   }
-  aside {
-    transform: translateX(-101%);
-    visibility: hidden;
-  }
   .mobile {
     display: inline-flex;
   }
-  .menuOpen aside {
-    transform: none;
-    visibility: visible;
-  }
-  .scrim {
-    display: block;
+  .drawer {
     position: fixed;
-    inset: 0;
-    z-index: 5;
+    inset: 0 auto 0 0;
+    width: var(--sidebar);
+    z-index: 11;
+    outline: 0;
+  }
+  .drawer aside {
+    position: absolute;
+    overscroll-behavior: contain;
+  }
+  .drawer nav a,
+  .drawer .asideFoot :is(a, button) {
+    min-height: 44px;
   }
   .top {
-    height: 60px;
+    height: 54px;
     gap: 12px;
   }
   .profile {
@@ -1381,10 +1381,10 @@ footer {
     min-height: 210px;
   }
   .pageHeading {
-    margin-bottom: 17px;
+    margin-bottom: 12px;
   }
   main {
-    padding-top: 21px;
+    padding-top: 14px;
   }
   h1 {
     font-size: 25px;
@@ -1408,9 +1408,9 @@ footer {
 @media (max-width: 560px) {
   .shell,
   .shell.compact {
-    --gutter: 14px;
-    --gap: 12px;
-    --pad: 16px;
+    --gutter: 12px;
+    --gap: 10px;
+    --pad: 13px;
   }
   .top {
     gap: 9px;
@@ -1570,7 +1570,7 @@ footer {
   }
 }
 .toolbar {
-  margin-bottom: 17px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 .toolbar > .searchField {
@@ -1593,7 +1593,7 @@ footer {
   gap: 15px;
   align-items: center;
   border-bottom: 1px solid var(--line);
-  padding: 16px 0;
+  padding: 10px 0;
   font-size: 13.5px;
 }
 .row:last-child,
@@ -1627,7 +1627,7 @@ footer {
 .topLinks {
   display: flex;
   gap: 10px;
-  margin-bottom: 19px;
+  margin-bottom: 12px;
 }
 .tabs {
   gap: 20px;
@@ -1685,7 +1685,7 @@ progress::-webkit-progress-value {
 .section {
   break-inside: avoid;
   margin-bottom: var(--gap);
-  padding: 18px 19px 11px;
+  padding: 13px 15px 6px;
 }
 .section h2 {
   display: flex;
@@ -1696,25 +1696,25 @@ progress::-webkit-progress-value {
 .section h2 svg {
   color: var(--accent);
 }
-.section > button {
+.section > a {
   display: flex;
   width: 100%;
   text-align: left;
-  padding: 11px 0;
+  padding: 8px 0;
   color: var(--text);
   font-size: 13px;
   gap: 7px;
   border-top: 1px solid var(--line);
 }
-.section > button span {
+.section > a span {
   flex: 1;
 }
-.section button svg {
+.section a svg {
   width: 13px;
   height: 14px;
   color: var(--muted);
 }
-.section button:hover,
+.section a:hover,
 .fileRow button:hover,
 .crumb button:hover,
 .pinned {
@@ -1761,7 +1761,7 @@ summary {
   font-size: 13px;
 }
 .compact :is(.setting, .row, .fileRow) {
-  padding-block: 9px;
+  padding-block: 5px;
   min-height: 37px;
 }
 .crumb {
@@ -1784,7 +1784,7 @@ summary {
   width: 15px;
 }
 .fileRow {
-  padding: 11px 0;
+  padding: 8px 0;
 }
 .fileRow > button {
   flex: 1;
@@ -2024,5 +2024,104 @@ summary {
   }
   .top .search {
     max-width: 375px;
+  }
+}
+
+.shell.settings {
+  --sidebar: min(260px, 88vw);
+}
+.hideSettings .surface {
+  margin: 0;
+}
+.hideSettings .mobile {
+  display: inline-flex;
+}
+.settings aside {
+  padding: 0 12px;
+  overflow: hidden;
+}
+.returnLink {
+  font-weight: 600;
+}
+.returnLink:hover,
+.settingTitle a:hover {
+  color: var(--accent);
+}
+.settings aside .searchField {
+  flex: none;
+  background: var(--card);
+  margin-bottom: 9px;
+}
+.settings nav {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scroll-padding: 12px;
+}
+.settings nav a {
+  height: auto;
+  min-height: 32px;
+  margin: 1px 0;
+  padding: 5px 10px;
+  font-size: 13px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.settings nav a:focus-visible {
+  outline-offset: -2px;
+}
+.settings nav small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 10px 4px;
+  letter-spacing: 0.7px;
+}
+.settings nav svg {
+  width: 14px;
+  height: 14px;
+}
+.settings nav a span {
+  font-size: 11px;
+}
+.settingTitle a {
+  color: var(--muted);
+  font-size: 12px;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.settingTitle svg {
+  width: 13px;
+  height: 13px;
+}
+@media (max-width: 680px) {
+  .settings .pageHeading {
+    flex-wrap: wrap;
+  }
+  .section > a,
+  .tabs button,
+  .fileRow > button,
+  .results button,
+  .btn,
+  .toolbar .icon {
+    min-height: 44px;
+  }
+  .row .btn,
+  .topLinks .btn {
+    min-height: 40px;
+  }
+  .fileRow {
+    padding-block: 3px;
+  }
+  .fileRow .icon {
+    width: 38px;
+    height: 44px;
+  }
+  .fileRow .inline {
+    width: auto;
+  }
+  .toolbar .searchField,
+  .settings .searchField {
+    height: 44px;
   }
 }

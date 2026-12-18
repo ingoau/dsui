@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import {
   Plus,
   ChevronRight,
@@ -13,6 +13,8 @@ import {
   Search,
   Bell,
   ArrowLeft,
+  RefreshCw,
+  X,
   Box,
   PlugZap,
   UserRound,
@@ -130,134 +132,218 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
     change(next)
   }
   return (
-    <article className="card panel">
-      <div className="toolbar">
-        <button className="textLink" onClick={() => go('control')}>
-          <ArrowLeft />
-          All settings
-        </button>
-        <DSMlink />
+    <>
+      <div className="pageHeading">
+        <div className="settingTitle">
+          <a href="#control">
+            Control panel <ChevronRight /> {p.group}
+          </a>
+          <h1>{p.title}</h1>
+        </div>
+        <div className="inline">
+          <DSMlink />
+          <button
+            className="btn square"
+            aria-label="Reload settings"
+            title="Reload settings"
+            onClick={() => {
+              change({})
+              retry(reload + 1)
+            }}
+          >
+            <RefreshCw />
+          </button>
+        </div>
       </div>
-      <div className="toolbar">
-        <h2>{p.title}</h2>
-        <button
-          className="btn"
-          onClick={() => {
-            change({})
-            retry(reload + 1)
-          }}
-        >
-          Reload
-        </button>
-      </div>
-      {!saved || error ? (
-        <ErrorBox error={error} retry={() => retry(reload + 1)} />
-      ) : (
-        <>
-          {fields.map((k) => {
-            const x = changes[k] ?? saved[k]
-            return (
-              <div className="setting" key={k}>
-                <b>{fieldLabel(k)}</b>
-                {options[k] ? (
-                  <Choice
-                    label={fieldLabel(k)}
-                    value={String(x)}
-                    change={(v) => update(k, typeof x === 'number' ? Number(v) : v)}
-                    options={Object.entries(options[k])}
-                  />
-                ) : typeof x === 'boolean' ? (
-                  <Switch label={fieldLabel(k)} checked={x} change={(value) => update(k, value)} />
+      <article className="card panel">
+        {!saved || error ? (
+          <ErrorBox error={error} retry={() => retry(reload + 1)} />
+        ) : (
+          <>
+            {fields.map((k) => {
+              const x = changes[k] ?? saved[k]
+              return (
+                <div className="setting" key={k}>
+                  <b>{fieldLabel(k)}</b>
+                  {options[k] ? (
+                    <Choice
+                      label={fieldLabel(k)}
+                      value={String(x)}
+                      change={(v) => update(k, typeof x === 'number' ? Number(v) : v)}
+                      options={Object.entries(options[k])}
+                    />
+                  ) : typeof x === 'boolean' ? (
+                    <Switch label={fieldLabel(k)} checked={x} change={(value) => update(k, value)} />
+                  ) : (
+                    <input
+                      aria-label={fieldLabel(k)}
+                      type={typeof saved[k] === 'number' ? 'number' : 'text'}
+                      value={x}
+                      onChange={(e) =>
+                        update(
+                          k,
+                          typeof saved[k] === 'number' && e.target.value !== ''
+                            ? Number(e.target.value)
+                            : e.target.value,
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              )
+            })}
+            {Object.keys(changes).length > 0 && (
+              <footer className="saveBar">
+                <button className="btn" onClick={() => change({})}>
+                  Discard
+                </button>
+                <Action
+                  label="Apply changes"
+                  title={'Review ' + p.title}
+                  act={async () => {
+                    const result = await run('save', {
+                      id: p.id,
+                      changes,
+                      previous: Object.fromEntries(Object.keys(changes).map((k) => [k, saved[k]])),
+                    })
+                    load(result)
+                    change({})
+                  }}
+                >
+                  {['lan', 'web', 'firewall', 'proxy', 'quick'].includes(p.id) && (
+                    <p className="danger">Changing network access can interrupt your connection.</p>
+                  )}
+                  <Fields values={changes} />
+                </Action>
+              </footer>
+            )}
+            {Object.keys(other).length > 0 && (
+              <div className="other">
+                {fields.length ? (
+                  <details>
+                    <summary>Additional DSM values · read only</summary>
+                    <Fields values={other} />
+                  </details>
                 ) : (
-                  <input
-                    aria-label={fieldLabel(k)}
-                    type={typeof saved[k] === 'number' ? 'number' : 'text'}
-                    value={x}
-                    onChange={(e) =>
-                      update(
-                        k,
-                        typeof saved[k] === 'number' && e.target.value !== ''
-                          ? Number(e.target.value)
-                          : e.target.value,
-                      )
-                    }
-                  />
+                  <>
+                    <p>Read only{session.mode === 'live' ? ' · Use DSM for changes.' : ''}</p>
+                    <Fields values={Array.isArray(saved) ? saved : other} />
+                  </>
                 )}
               </div>
-            )
-          })}
-          {Object.keys(changes).length > 0 && (
-            <footer className="saveBar">
-              <button className="btn" onClick={() => change({})}>
-                Discard
-              </button>
-              <Action
-                label="Apply changes"
-                title={'Review ' + p.title}
-                act={async () => {
-                  const result = await run('save', {
-                    id: p.id,
-                    changes,
-                    previous: Object.fromEntries(Object.keys(changes).map((k) => [k, saved[k]])),
-                  })
-                  load(result)
-                  change({})
-                }}
-              >
-                {['lan', 'web', 'firewall', 'proxy', 'quick'].includes(p.id) && (
-                  <p className="danger">Changing network access can interrupt your connection.</p>
-                )}
-                <Fields values={changes} />
-              </Action>
-            </footer>
-          )}
-          {Object.keys(other).length > 0 && (
-            <div className="other">
-              {fields.length ? (
-                <details>
-                  <summary>Additional DSM values · read only</summary>
-                  <Fields values={other} />
-                </details>
-              ) : (
-                <>
-                  <p>Read only{session.mode === 'live' ? ' · Use DSM for changes.' : ''}</p>
-                  <Fields values={Array.isArray(saved) ? saved : other} />
-                </>
-              )}
-            </div>
-          )}
-          {!Object.keys(saved).length && <div className="empty">No entries</div>}
-        </>
-      )}
-    </article>
+            )}
+            {!Object.keys(saved).length && <div className="empty">No entries</div>}
+          </>
+        )}
+      </article>
+    </>
   )
 }
 const groups = [...new Set(panels.map((p) => p.group))]
 const groupIcons = [FolderCog, Users, Network, ShieldCheck, PlugZap, Settings2, Bell, Box]
-function PanelIndex({ group }: { group?: string }) {
-  const { session } = useApp()
-  const [filter, set] = useState('')
-  const q = filter.toLowerCase().trim()
-  const list = panels.filter(
-    (p) =>
-      (!group || p.group === group) &&
-      [p.title, p.group, p.api, ...p.edit.map(fieldLabel)].join(' ').toLowerCase().includes(q),
+function matchingPanels(filter: string, group?: string) {
+  const words = filter.toLowerCase().trim().split(/\s+/)
+  return panels.filter((p) => {
+    if (group && p.group !== group) return false
+    const text = [p.title, p.group, p.api, ...p.edit.map(fieldLabel)].join(' ').toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+}
+
+type SettingsFilter = { filter: string; setFilter: (value: string) => void }
+
+function SettingsSearch({ filter, setFilter }: SettingsFilter) {
+  return (
+    <div className="searchField">
+      <Search />
+      <input
+        type="search"
+        aria-label="Search settings"
+        placeholder="Find a setting…"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+    </div>
   )
+}
+
+export function SettingsNav({
+  back,
+  close,
+  filter,
+  setFilter,
+}: SettingsFilter & { back: string; close: () => void }) {
+  const { part, session } = useApp()
+  const nav = useRef<HTMLElement>(null)
+  const list = matchingPanels(filter)
+  useEffect(() => {
+    const current = nav.current!
+    if (filter) current.scrollTop = 0
+    else current.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [part, filter])
   return (
     <>
-      <div className="toolbar">
-        <div className="searchField">
-          <Search />
-          <input
-            aria-label="Search settings"
-            placeholder="Find a setting…"
-            value={filter}
-            onChange={(e) => set(e.target.value)}
-          />
-        </div>
-        <DSMlink label="DSM Control Panel" />
+      <div className="brandRow">
+        <a href={back} className="returnLink" onClick={close}>
+          <ArrowLeft /> Main navigation
+        </a>
+        <button className="mobile icon" aria-label="Close navigation" onClick={close}>
+          <X />
+        </button>
       </div>
-      {!group && !q && (
+      <SettingsSearch filter={filter} setFilter={setFilter} />
+      <nav ref={nav} aria-label="Control panel">
+        <a href="#control" aria-current={!part ? 'page' : undefined} onClick={close}>
+          All settings
+        </a>
+        {groups.map((name, i) => {
+          const entries = list.filter((p) => p.group === name)
+          if (!entries.length) return null
+          const Icon = groupIcons[i]
+          return (
+            <div key={name}>
+              <small>
+                <Icon />
+                {name}
+              </small>
+              {entries.map((p) => (
+                <a
+                  key={p.id}
+                  href={'#control/' + p.id}
+                  aria-current={part === p.id ? 'page' : undefined}
+                  onClick={close}
+                >
+                  {p.title}
+                  {session.mode === 'live' && !session.apis?.includes(p.api) ? (
+                    <span className="muted">Unavailable</span>
+                  ) : (
+                    !p.edit.length && <Lock aria-label="Read only" />
+                  )}
+                </a>
+              ))}
+            </div>
+          )
+        })}
+        {!list.length && <p role="status">No settings found</p>}
+      </nav>
+    </>
+  )
+}
+
+function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter }) {
+  const [local, setLocal] = useState('')
+  const { filter, setFilter } = search ?? { filter: local, setFilter: setLocal }
+  const { session } = useApp()
+  const list = matchingPanels(filter, group)
+  return (
+    <>
+      {group && (
+        <div className="toolbar">
+          <SettingsSearch filter={filter} setFilter={setFilter} />
+          <DSMlink label="DSM Control Panel" />
+        </div>
+      )}
+      {!group && !filter.trim() && (
         <div className="topLinks">
           {[
             ['System information', 'system'],
@@ -286,7 +372,7 @@ function PanelIndex({ group }: { group?: string }) {
                 {name}
               </h2>
               {entries.map((p) => (
-                <button key={p.id} onClick={() => go('control', p.id)}>
+                <a key={p.id} href={'#control/' + p.id}>
                   <span>{p.title}</span>
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <small>Unavailable</small>
@@ -294,7 +380,7 @@ function PanelIndex({ group }: { group?: string }) {
                     !p.edit.length && <Lock />
                   )}
                   <ChevronRight />
-                </button>
+                </a>
               ))}
             </article>
           )
@@ -304,10 +390,10 @@ function PanelIndex({ group }: { group?: string }) {
     </>
   )
 }
-export function ControlPanel() {
+export function ControlPanel({ search }: { search: SettingsFilter }) {
   const { part } = useApp()
   const current = panels.find((p) => p.id === part)
-  return current ? <SettingsPanel key={part} panel={current} /> : <PanelIndex />
+  return current ? <SettingsPanel key={part} panel={current} /> : <PanelIndex search={search} />
 }
 function Detail({ op, name, close }: { op: string; name: string; close: () => void }) {
   const { run, data } = useApp()
