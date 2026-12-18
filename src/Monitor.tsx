@@ -1,0 +1,699 @@
+import './monitor.css'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight, Download, Search } from 'lucide-react'
+import type {
+  ContainerImage,
+  LogLine,
+  LogPage,
+  Power,
+  ProcessRow,
+  Run,
+  Task,
+  Unit,
+  Usage,
+} from '../server/monitor.ts'
+import { Action, Choice, Dialog, DSMlink, ErrorBox, Status, useApp } from './ui'
+import { api, bytes } from './format'
+
+const pct = (n?: number | null) => (n == null ? '—' : Number(n.toFixed(2)) + '%')
+const size = (n?: number | null) => (n == null ? '—' : bytes(n))
+const dockerApp = 'SYNO.SDS.Docker.Application'
+const logApp = 'SYNO.SDS.LogCenter.Instance'
+
+function createSample() {
+  const units: Unit[] = ['homepage', 'postgres', 'archiver'].map((name, i) => ({
+    name,
+    id: 'demo' + i,
+    image: ['nginx:stable', 'postgres:17', 'busybox:1.37'][i],
+    running: i !== 2,
+    status: i === 2 ? 'exited' : 'running',
+    up: i === 2 ? '' : 'Up 3 hours',
+  }))
+  const scheduled: Task[] = ['Recycle bin cleanup', 'Back up shared folders'].map((name, id) => ({
+    id,
+    name,
+    owner: 'admin',
+    realOwner: 'admin',
+    type: id ? 'backup' : 'cleanup',
+    enabled: !id,
+    next: 'Tomorrow at 01:00',
+    canRun: true,
+    canEdit: true,
+  }))
+  const history = new Map<number, Run[]>([
+    [0, [{ start: 'Yesterday 01:00', stop: 'Yesterday 01:06', code: '0', type: 'normal' }]],
+  ])
+  let power: Power[] = [{ action: 'start', hour: 7, min: 30, enabled: true, weekdays: '1,2,3,4,5' }]
+  const now = Date.now()
+  return (op: string, b: any): unknown => {
+    switch (op) {
+      case 'containers':
+        return units.map((u) => ({ ...u }))
+      case 'resources':
+        return units
+          .filter((u) => u.running)
+          .map((u, i) => ({ name: u.name, cpu: 1.25 + i * 2, memory: (72 + i * 123) * 1024 ** 2 }))
+      case 'images':
+        return units.map((u, i) => ({
+          id: u.id,
+          repository: u.image.split(':')[0],
+          tags: [u.image.split(':')[1]],
+          size: (145 + i * 210) * 1e6,
+          created: '2026-05-09',
+          update: i === 1,
+        }))
+      case 'containerAction': {
+        const u = units.find((x) => x.id === b.id)!
+        u.running = b.action !== 'stop'
+        u.status = u.running ? 'running' : 'exited'
+        u.up = u.running ? 'Up a few seconds' : ''
+        return
+      }
+      case 'processes':
+        return ['synoscgi', 'postgres', 'nginx', 'synoindexd', 'smbd', 'journald', 'systemd'].map(
+          (command, i) => ({
+            pid: 271 + i,
+            command,
+            cpu: (9 - i) ** 2 / 10,
+            memory: 23e6 * (i + 1),
+            shared: 1e6 * (i + 2),
+            status: i === 0 ? 'R' : 'S',
+          }),
+        )
+      case 'tasks':
+        return scheduled.map((t) => ({ ...t }))
+      case 'history':
+        return [...(history.get(b.id) ?? [])]
+      case 'taskAction': {
+        const t = scheduled.find((x) => x.id === b.id)!
+        if (b.action === 'run') {
+          const time = new Date().toLocaleString()
+          history.set(b.id, [
+            { start: time, stop: time, type: 'normal', code: '0' },
+            ...(history.get(b.id) ?? []),
+          ])
+        } else t.enabled = b.action === 'enable'
+        return
+      }
+      case 'power':
+        return power
+      case 'savePower':
+        power = b.next
+        return power
+      case 'logs': {
+        const sample: LogLine[] = []
+        for (let i = 0; i < 128; i++) {
+          const date = new Date(now - i * 3_600_000),
+            ts = date.getTime() / 1000
+          const message = (
+            {
+              connection: i % 5 ? 'Connected via SMB' : 'Signed out of DSM',
+              filetransfer: i % 2 ? 'Read · /Media/Notes.txt' : 'Write · /Documents/Budget.csv',
+              container: b.name + ' · Health check passed',
+              system: i % 9 ? 'Drive health check complete' : 'Review pending package updates',
+            } as Record<string, string>
+          )[b.source]
+          const time = date.toLocaleString(),
+            user = b.source === 'container' ? 'stdout' : i % 2 ? 'Jamie' : 'System'
+          const level =
+            b.source === 'filetransfer' ? 'SMB' : b.source === 'system' && i % 9 === 0 ? 'warn' : 'info'
+          if (
+            ![message, user].join(' ').toLowerCase().includes(b.keyword.toLowerCase()) ||
+            b.from > ts ||
+            b.to < ts ||
+            (b.level && b.level !== level)
+          )
+            continue
+          sample.push({ time, user, message, level })
+        }
+        return { items: sample.slice(b.offset, b.offset + b.limit), total: sample.length }
+      }
+      default:
+        throw Error('Operation unavailable.')
+    }
+  }
+}
+
+const demos = new WeakMap<object, ReturnType<typeof createSample>>()
+function useRequest() {
+  const { session } = useApp()
+  return async function request<T>(op: string, b: unknown = {}, signal?: AbortSignal): Promise<T> {
+    if (session.mode === 'live') return api<T>('monitor/' + op, b, signal)
+    if (session.mode !== 'demo') throw Error('Sign in to continue.')
+    let model = demos.get(session)
+    if (!model) {
+      model = createSample()
+      demos.set(session, model)
+    }
+    return model(op, b) as T
+  }
+}
+function useRead<T>(op: string, body: unknown = {}, poll = 0) {
+  const request = useRequest()
+  return useQuery({
+    queryKey: ['monitor', op, body],
+    queryFn: ({ signal }) => request<T>(op, body, signal),
+    refetchInterval: poll || false,
+  })
+}
+function useWrite(op: string) {
+  const request = useRequest(),
+    client = useQueryClient()
+  return useMutation({
+    mutationFn: (b: unknown) => request(op, b),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['monitor'] }),
+  }).mutateAsync
+}
+function Read<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+  return query.error || !query.data ? (
+    <ErrorBox error={query.error?.message} retry={() => void query.refetch()} />
+  ) : (
+    children(query.data)
+  )
+}
+function SearchBar({
+  value,
+  set,
+  placeholder,
+}: {
+  value: string
+  set: (v: string) => void
+  placeholder: string
+}) {
+  return (
+    <div className="searchField">
+      <Search />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        maxLength={256}
+      />
+    </div>
+  )
+}
+function Pages({
+  page,
+  total,
+  step,
+  change,
+}: {
+  page: number
+  total: number
+  step: number
+  change: (p: number) => void
+}) {
+  const end = Math.max(0, Math.ceil(total / step) - 1)
+  if (!total && !page) return null
+  return (
+    <div className="mo-pagination">
+      <small>
+        {page * step >= total ? 'No entries' : page * step + 1 + '–' + Math.min(total, (page + 1) * step)}{' '}
+        of {total.toLocaleString()}
+      </small>
+      <button className="icon" aria-label="Previous page" disabled={!page} onClick={() => change(page - 1)}>
+        <ChevronLeft />
+      </button>
+      <button
+        className="icon"
+        aria-label="Next page"
+        disabled={page >= end}
+        onClick={() => change(page + 1)}
+      >
+        <ChevronRight />
+      </button>
+    </div>
+  )
+}
+function Empty({ children = 'No matching entries' }: { children?: ReactNode }) {
+  return <div className="empty">{children}</div>
+}
+
+function exportLogs(lines: LogLine[], source: string) {
+  // Neutralize untrusted names and messages when a spreadsheet opens the CSV.
+  function cell(value: string) {
+    return '"' + (/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value) ? "'" : '') + value.replaceAll('"', '""') + '"'
+  }
+  const content = [
+    'Time,Level,User,Message',
+    ...lines.map((row) => [row.time, row.level, row.user, row.message].map(cell).join(',')),
+  ]
+  const url = URL.createObjectURL(new Blob([content.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'harbor-' + source + '-' + new Date().toISOString().slice(0, 10) + '.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+function Logs({ container }: { container?: string }) {
+  const [source, select] = useState(container ? 'container' : 'system')
+  const [draft, edit] = useState(''),
+    [keyword, search] = useState('')
+  const [level, setLevel] = useState(''),
+    [page, jump] = useState(0)
+  const [from, setFrom] = useState(''),
+    [to, setTo] = useState('')
+  const [progress, update] = useState<number | null>(null),
+    [failure, fail] = useState('')
+  const abort = useRef<AbortController | null>(null)
+  const request = useRequest()
+  useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => {
+    const id = setTimeout(() => {
+      search(draft.trim())
+      jump(0)
+    }, 275)
+    return () => clearTimeout(id)
+  }, [draft])
+  const limit = 50
+  const filter = {
+    source,
+    name: container,
+    keyword,
+    level,
+    from: from ? new Date(from + 'T00:00:00').getTime() / 1000 : undefined,
+    to: to ? new Date(to + 'T23:59:59').getTime() / 1000 : undefined,
+  }
+  const query = useRead<LogPage>('logs', { ...filter, limit, offset: page * limit })
+  const exporting = progress !== null
+  async function download() {
+    const controller = new AbortController()
+    abort.current = controller
+    fail('')
+    update(0)
+    try {
+      const rows: LogLine[] = []
+      let target = Infinity
+      while (rows.length < target) {
+        const block = await request<LogPage>(
+          'logs',
+          { ...filter, offset: rows.length, limit: 500 },
+          controller.signal,
+        )
+        target = Math.min(target, block.total)
+        if (!block.items.length && rows.length < target)
+          throw Error('The log changed during export. Refresh and try again.')
+        rows.push(...block.items)
+        update(rows.length)
+        controller.signal.throwIfAborted()
+      }
+      exportLogs(rows, source)
+    } catch (e) {
+      if (!controller.signal.aborted) fail((e as Error).message)
+    } finally {
+      if (!controller.signal.aborted || abort.current === controller) update(null)
+    }
+  }
+  return (
+    <section className="mo-logs">
+      <div className="toolbar">
+        {!container && (
+          <Choice
+            label="Log source"
+            value={source}
+            options={[
+              ['system', 'System'],
+              ['connection', 'Connections'],
+              ['filetransfer', 'File transfers'],
+            ]}
+            change={(s) => {
+              select(s)
+              jump(0)
+              setLevel('')
+            }}
+          />
+        )}
+        <SearchBar value={draft} set={edit} placeholder="Search log entries" />
+        {exporting ? (
+          <button className="btn" onClick={() => abort.current?.abort()}>
+            Cancel export ({progress})
+          </button>
+        ) : (
+          <button
+            className="btn"
+            disabled={!query.data?.total || !!query.error || draft.trim() !== keyword}
+            onClick={download}
+          >
+            <Download />
+            Export CSV
+          </button>
+        )}
+      </div>
+      {!container && (
+        <div className="toolbar mo-filter">
+          {source !== 'filetransfer' && (
+            <Choice
+              label="Log level"
+              value={level || 'all'}
+              options={[
+                ['all', 'All levels'],
+                ['info', 'Information'],
+                ['warn', 'Warnings'],
+                ['err', 'Errors'],
+              ]}
+              change={(s) => {
+                jump(0)
+                setLevel(s === 'all' ? '' : s)
+              }}
+            />
+          )}
+          <label>
+            From
+            <input
+              type="date"
+              value={from}
+              max={to}
+              onChange={(e) => {
+                jump(0)
+                setFrom(e.target.value)
+              }}
+            />
+          </label>
+          <label>
+            To
+            <input
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => {
+                jump(0)
+                setTo(e.target.value)
+              }}
+            />
+          </label>
+          {(from || to || level || draft) && (
+            <button
+              className="textLink"
+              onClick={() => {
+                setFrom('')
+                setTo('')
+                edit('')
+                search('')
+                setLevel('')
+                jump(0)
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+      {failure && <ErrorBox error={failure} />}
+      <Read query={query}>
+        {(data) => (
+          <>
+            <Pages page={page} total={data.total} step={limit} change={jump} />
+            {!data.items.length && (
+              <Empty>
+                {source === 'filetransfer'
+                  ? 'No matching transfers. Review File transfer logs in Control Panel if logging is off.'
+                  : 'No entries found.'}
+              </Empty>
+            )}
+            {data.items.map((l, i) => (
+              <div className="mo-entry" key={i}>
+                <div>
+                  <span className={'mo-level ' + (/warn|err/i.test(l.level) ? 'mo-alert' : '')}>
+                    {l.level}
+                  </span>
+                  <time>{l.time}</time>
+                  <span>{l.user}</span>
+                </div>
+                <div>{l.message}</div>
+              </div>
+            ))}
+            {data.items.length > 10 && <Pages page={page} total={data.total} step={limit} change={jump} />}
+          </>
+        )}
+      </Read>
+    </section>
+  )
+}
+
+function Docker() {
+  const [q, set] = useState(''),
+    [view, choose] = useState('containers'),
+    [logs, show] = useState('')
+  const containers = useRead<Unit[]>('containers', {}, 15000)
+  const images = useRead<ContainerImage[]>('images')
+  const usage = useRead<Usage[]>('resources', {}, 10000)
+  const change = useWrite('containerAction')
+  const matches = (s: string) => s.toLowerCase().includes(q.toLowerCase())
+  return (
+    <>
+      <div className="toolbar">
+        <Choice
+          value={view}
+          change={choose}
+          label="Docker view"
+          options={[
+            ['containers', 'Containers'],
+            ['images', 'Images'],
+          ]}
+        />
+        <SearchBar value={q} set={set} placeholder="Filter by name or image" />
+      </div>
+      {view === 'containers' ? (
+        <Read query={containers}>
+          {(items) => {
+            const found = items.filter((u) => matches(u.name + ' ' + u.image))
+            return (
+              <>
+                {found.length > 0 && usage.error && (
+                  <ErrorBox
+                    error={'Usage metrics unavailable. ' + usage.error.message}
+                    retry={() => void usage.refetch()}
+                  />
+                )}
+                {!found.length && (
+                  <Empty>
+                    {items.length
+                      ? 'No matching containers'
+                      : 'No containers. Open Docker in DSM to create one.'}
+                  </Empty>
+                )}
+                {found.map((unit) => {
+                  const sample = usage.data?.find((u) => u.name === unit.name)
+                  const control = (action: string) =>
+                    change({ name: unit.name, id: unit.id, status: unit.status, action })
+                  return (
+                    <div key={unit.id || unit.name} className="row">
+                      <div className="rowTitle">
+                        <b>{unit.name}</b>
+                        <small>{unit.image}</small>
+                        <small>{unit.up}</small>
+                      </div>
+                      <Status value={unit.status} />
+                      {unit.running && (
+                        <div className="mo-metrics">
+                          <span>{pct(sample?.cpu)} CPU</span>
+                          <span>{size(sample?.memory)} RAM</span>
+                        </div>
+                      )}
+                      <div className="inline">
+                        <button className="btn" onClick={() => show(unit.name)}>
+                          Logs
+                        </button>
+                        {unit.id &&
+                          (unit.running ? (
+                            <>
+                              <Action
+                                label="Restart"
+                                title={'Restart ' + unit.name + '?'}
+                                act={() => control('restart')}
+                              >
+                                <p>The service will be temporarily interrupted.</p>
+                              </Action>
+                              <Action
+                                danger
+                                label="Stop"
+                                title={'Stop ' + unit.name + '?'}
+                                act={() => control('stop')}
+                              >
+                                <p>The container and its services will go offline.</p>
+                              </Action>
+                            </>
+                          ) : (
+                            <Action
+                              label="Start"
+                              title={'Start ' + unit.name + '?'}
+                              act={() => control('start')}
+                            />
+                          ))}
+                      </div>
+                    </div>
+                  )
+                })}
+              </>
+            )
+          }}
+        </Read>
+      ) : (
+        <Read query={images}>
+          {(data) => {
+            const items = data.filter((x) => matches(x.repository + ' ' + x.tags.join(' ') + ' ' + x.id))
+            return items.length ? (
+              items.map((x, i) => (
+                <div key={x.id + i} className="row">
+                  <div className="rowTitle">
+                    <b>{x.repository || x.id}</b>
+                    <small>{x.tags.join(', ')}</small>
+                  </div>
+                  <small>{x.created}</small>
+                  {x.update && <span>Update available</span>}
+                  <b>{size(x.size)}</b>
+                </div>
+              ))
+            ) : (
+              <Empty />
+            )
+          }}
+        </Read>
+      )}
+      {logs && (
+        <Dialog wide title={logs + ' logs'} close={() => show('')}>
+          <div className="monitor">
+            <Logs container={logs} />
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function Processes() {
+  const { prefs } = useApp()
+  const [sort, order] = useState('cpu'),
+    [q, set] = useState(''),
+    [paused, pause] = useState(false),
+    [page, jump] = useState(0)
+  const rows = useRead<ProcessRow[]>('processes', {}, paused ? 0 : prefs.interval * 1000)
+  return (
+    <>
+      <div className="toolbar">
+        <SearchBar
+          placeholder="Process name or PID"
+          value={q}
+          set={(v) => {
+            set(v)
+            jump(0)
+          }}
+        />
+        <div className="inline">
+          <Choice
+            label="Sort processes by"
+            value={sort}
+            change={(v) => {
+              order(v)
+              jump(0)
+            }}
+            options={[
+              ['cpu', 'CPU usage'],
+              ['memory', 'Private memory'],
+              ['shared', 'Shared memory'],
+              ['pid', 'PID'],
+              ['command', 'Name'],
+            ]}
+          />
+          <button className="btn" onClick={() => pause(!paused)}>
+            {paused ? 'Resume refresh' : 'Pause refresh'}
+          </button>
+        </div>
+      </div>
+      <Read query={rows}>
+        {(list) => {
+          const items = list
+            .filter((p) => (p.pid + ' ' + p.command).toLowerCase().includes(q.toLowerCase()))
+            .sort((a, b) => {
+              if (sort === 'command') return a.command.localeCompare(b.command)
+              if (sort === 'pid') return a.pid - b.pid
+              const key = sort as 'cpu' | 'memory' | 'shared'
+              return (b[key] ?? -1) - (a[key] ?? -1)
+            })
+          const limit = 50
+          return (
+            <>
+              <Pages page={page} total={items.length} step={limit} change={jump} />
+              <div className="mo-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Process</th>
+                      <th>PID</th>
+                      <th>State</th>
+                      <th>CPU</th>
+                      <th>Private</th>
+                      <th>Shared</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.slice(page * limit, (page + 1) * limit).map((p) => (
+                      <tr key={p.pid}>
+                        <td>{p.command}</td>
+                        <td>{p.pid}</td>
+                        <td>{p.status}</td>
+                        <td>{pct(p.cpu)}</td>
+                        <td>{size(p.memory)}</td>
+                        <td>{size(p.shared)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!items.length && <Empty />}
+              {items.length > 10 && <Pages page={page} total={items.length} step={limit} change={jump} />}
+            </>
+          )
+        }}
+      </Read>
+    </>
+  )
+}
+
+export function Monitor() {
+  const { part } = useApp()
+  const pages = [
+    ['docker', 'Docker'],
+    ['processes', 'Processes'],
+    ['logs', 'Logs'],
+    ['scheduler', 'Scheduler'],
+  ]
+  const page = pages.some(([id]) => part === id) ? part : 'docker'
+  return (
+    <article className="card monitor">
+      <div className="toolbar">
+        <div className="inline">
+          {pages.map(([id, label]) => (
+            <a key={id} className={id === page ? 'textLink' : 'btn'} href={'#monitor/' + id}>
+              {label}
+            </a>
+          ))}
+        </div>
+        {page === 'docker' ? (
+          <DSMlink app={dockerApp} label="Open Docker" />
+        ) : page === 'logs' ? (
+          <DSMlink app={logApp} label="Log Center" />
+        ) : page === 'processes' ? (
+          <DSMlink app="SYNO.SDS.ResourceMonitor.Instance" label="Resource Monitor" />
+        ) : (
+          <DSMlink />
+        )}
+      </div>
+      {page === 'docker' ? (
+        <Docker />
+      ) : page === 'logs' ? (
+        <Logs />
+      ) : page === 'processes' ? (
+        <Processes />
+      ) : (
+        <a className="btn" href="#control/tasks">
+          View scheduled tasks
+        </a>
+      )}
+    </article>
+  )
+}

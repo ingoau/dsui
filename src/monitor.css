@@ -1,0 +1,81 @@
+.monitor .inline,
+.monitor .toolbar,
+.monitor .row {
+  flex-wrap: wrap;
+}
+.monitor .toolbar {
+  gap: 10px;
+}
+.monitor .rowTitle {
+  min-width: 120px;
+}
+.monitor .mo-metrics,
+.mo-entry > div:first-child,
+.mo-pagination,
+.monitor .mo-filter label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.monitor .mo-filter {
+  justify-content: flex-start;
+}
+.monitor .mo-filter label input {
+  margin: 0;
+  width: auto;
+}
+.mo-entry {
+  padding: 11px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.mo-entry > div:first-child {
+  margin-bottom: 4px;
+}
+.mo-entry > div + div {
+  white-space: pre-wrap;
+}
+.mo-level {
+  color: var(--accent);
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+}
+.mo-alert {
+  color: #c97923;
+}
+.mo-pagination {
+  justify-content: flex-end;
+  gap: 5px;
+}
+.mo-pagination small {
+  margin-right: auto;
+}
+.mo-table {
+  overflow: auto;
+  max-width: 100%;
+  margin-block: 8px;
+}
+.mo-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.mo-table :is(td, th) {
+  text-align: right;
+  padding: 9px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.mo-table :is(td, th):first-child {
+  text-align: left;
+}
+.mo-table th {
+  color: var(--muted);
+  font-weight: 550;
+}
