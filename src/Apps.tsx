@@ -2,7 +2,8 @@ import ExtraApps from './ExtraApps'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Box, Search } from 'lucide-react'
-import { Action, Choice, DSMlink, ErrorBox, Status, Wait, useApp } from './ui'
+import { Tabs } from '@base-ui/react/tabs'
+import { Action, DSMlink, ErrorBox, Status, Wait, useApp } from './ui'
 import { bytes, go } from './format'
 import { launchTargets } from './appRuntime'
 import { PinLink } from './Sidebar'
@@ -208,16 +209,25 @@ export default function Apps() {
   const installed = data.packages?.filter((p) => matches(p.name + ' ' + p.id))
   return (
     <article className="card panel">
+      <Tabs.Root value={tab} onValueChange={(v) => choose(String(v))}>
+        <Tabs.List className="tabs" aria-label="Packages">
+          {['Installed', 'Available', 'Updates'].map((t) => (
+            <Tabs.Tab key={t} value={t}>
+              {t}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs.Root>
       <div className="toolbar">
-        <Choice
-          label="Packages"
-          options={['Installed', 'Available', 'Updates']}
-          value={tab}
-          change={choose}
-        />
         <div className="searchField">
           <Search />
-          <input placeholder="Find a package" value={q} onChange={(e) => filter(e.target.value)} />
+          <input
+            type="search"
+            aria-label="Find a package"
+            placeholder="Find a package…"
+            value={q}
+            onChange={(e) => filter(e.target.value)}
+          />
         </div>
         <DSMlink app={center} label="Package Center" />
       </div>
@@ -268,6 +278,7 @@ export default function Apps() {
           )}
           {offers.map((o) => (
             <div key={o.id} className="row pkgLine">
+              <Box />
               <div className="rowTitle">
                 <b>{o.name}</b>
                 <small>

@@ -143,7 +143,7 @@ export function useList<T extends Record<string, unknown>>(
     </div>
   )
   const resetKey = JSON.stringify([kind, part, filter, sort, desc])
-  return { rows: table.getRowModel().rows, visible, grid, update, controls, resetKey }
+  return { rows: table.getRowModel().rows, visible, grid, sort, desc, update, controls, resetKey }
 }
 
 type RowsProps<T> = {

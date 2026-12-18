@@ -92,6 +92,8 @@ type SubmitProps = {
   disabled?: boolean
   danger?: boolean
   submitted?: string
+  // Reversible actions skip the type-the-name step; the server still receives the expected value.
+  lowRisk?: boolean
 }
 export function Submit({
   title,
@@ -104,10 +106,12 @@ export function Submit({
   disabled,
   danger,
   submitted,
+  lowRisk,
 }: SubmitProps) {
   const { run, notice, session } = useApp()
   const cache = useQueryClient()
-  const [typed, setTyped] = useState('')
+  const [entered, setTyped] = useState('')
+  const typed = lowRisk ? confirm : entered
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return (
@@ -148,20 +152,22 @@ export function Submit({
           }
         }}
       >
-        {children}
+        {typeof children === 'string' ? <p>{children}</p> : children}
         {session.mode === 'demo' && <small>Demo only. This will not change your NAS.</small>}
-        <label>
-          Type <strong>{confirm}</strong> to confirm
-          <input
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            required
-            disabled={busy}
-          />
-        </label>
+        {!lowRisk && (
+          <label>
+            Type <strong>{confirm}</strong> to confirm
+            <input
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={entered}
+              onChange={(e) => setTyped(e.target.value)}
+              required
+              disabled={busy}
+            />
+          </label>
+        )}
         {error && (
           <p role="alert">
             <CircleAlert />

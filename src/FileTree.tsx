@@ -68,21 +68,23 @@ function TreeNode({ item, depth }: { item: Entry; depth: number }) {
 }
 
 export function FileTree() {
-  const { part, session, data: resources } = useApp()
+  const { page, part, session, data: resources } = useApp()
   // On the root screen Files owns the request. A second active observer
   // mounted before the lazy screen would silently retry a failed listing.
-  const { data } = useDirectory('', !!part && !part.startsWith('?q='))
+  // Sharing links keeps this tree, and there nothing else lists the shares.
+  const sharing = page === 'sharing'
+  const { data } = useDirectory('', sharing || (!!part && !part.startsWith('?q=')))
   return (
     <div className="fmTree" aria-label="File navigation">
-      <div className={'fmTreeLine' + (!part ? ' active' : '')}>
+      <div className={'fmTreeLine' + (!part && !sharing ? ' active' : '')}>
         <a href="#files" onClick={() => window.dispatchEvent(new Event('dsui:leave-search'))}>
           <HardDrive />
           All shares
         </a>
       </div>
       {(session.mode === 'demo' || session.apis?.includes('SYNO.FileStation.Sharing')) && (
-        <div className="fmTreeLine">
-          <button onClick={() => go('sharing')}>
+        <div className={'fmTreeLine' + (sharing ? ' active' : '')}>
+          <button onClick={() => go('sharing')} aria-current={sharing ? 'page' : undefined}>
             <Link2 />
             Sharing links
           </button>

@@ -49,6 +49,10 @@ body,
   --pad: 18px;
   font-size: 13.5px;
   letter-spacing: -0.018em;
+}
+/* Inter's tabular figures also widen hyphens, colons and full stops, so only
+   live-updating numbers use them; everything else keeps proportional text. */
+.shell :is(.trafficLegend b, .dsSystem b, .updated, progress + span) {
   font-variant-numeric: tabular-nums;
 }
 .shell
@@ -326,9 +330,20 @@ body,
   align-items: center;
   gap: 22px;
 }
-.capacityMatrix a {
-  font-weight: 610;
-  font-size: 1.08em;
+/* Section headings that open the full page carry a small arrow, as on Capacity. */
+.stoneHome h2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22em;
+}
+.stoneHome h2 a svg {
+  width: 0.72em;
+  height: 0.72em;
+  color: var(--muted);
+  transition: color 0.12s;
+}
+.stoneHome h2 a:hover svg {
+  color: var(--accent);
 }
 .capacityMatrix strong {
   display: block;
@@ -472,6 +487,31 @@ body,
   }
   .rail .dsNav nav {
     margin-top: 0;
+  }
+  /* Section names do not fit the rail; the divider between groups remains. */
+  .rail .dsNav nav small {
+    display: none;
+  }
+  /* Keep unread and running-transfer indicators visible on the icons. */
+  .rail .dsNav .asideFoot > button {
+    position: relative;
+  }
+  .rail .dsNav .asideFoot > button > i {
+    display: block;
+    position: absolute;
+    top: 7px;
+    right: calc(50% - 12px);
+    margin: 0;
+    box-shadow: 0 0 0 2px var(--side);
+  }
+  .rail .dsNav .asideFoot > button > strong {
+    display: block;
+    position: absolute;
+    top: 1px;
+    right: 6px;
+    margin: 0;
+    font-size: 10px;
+    line-height: 1;
   }
   .rail .dsNav nav > div + div {
     padding-top: 6px;

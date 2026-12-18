@@ -194,6 +194,9 @@
 .protectStart {
   justify-content: flex-start;
 }
+.protectEnd {
+  justify-content: flex-end;
+}
 
 /* Links, names and paths */
 .protectPage .protectLink,
@@ -419,8 +422,12 @@
   text-decoration: none;
   font-size: 13.5px;
 }
-.jobRow:last-of-type {
+/* Rows mix <button> and <a>, so :last-of-type misses; drop only the final row's rule. */
+.jobRow:not(:has(~ .jobRow)) {
   border-bottom: 0;
+}
+.jobsPage > .toolbar {
+  justify-content: flex-end;
 }
 .jobRow > svg {
   width: 16px;
@@ -464,4 +471,31 @@
 .jobsPage .toolbar .btn svg {
   width: 15px;
   height: 15px;
+}
+
+/* Drive details dialog: health first, then the S.M.A.R.T. test controls. */
+.driveTest {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.driveTest h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.protectDetails dd .pill {
+  vertical-align: middle;
+}
+
+/* Folder tasks inside an expanded Cloud Sync connection line up under its name. */
+.protectPage .syncTask {
+  margin-left: 52px;
+  min-height: 46px;
+}
+@media (max-width: 650px) {
+  .protectPage .syncTask {
+    flex-wrap: nowrap;
+  }
 }

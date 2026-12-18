@@ -45,6 +45,7 @@ test.beforeEach(async ({ page }) => {
         },
       })
     if (op === 'fileLinks') return route.fulfill({ json: links })
+    if (op === 'files') return route.fulfill({ json: [] })
     if (op === 'fileUnshare') {
       expect(req.postDataJSON()).toEqual({ id: request.id })
       links = links.filter((l) => l.id !== request.id)

@@ -27,10 +27,6 @@
 .extraLine {
   justify-content: space-between;
 }
-.extraHead {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
-}
 .extraSub {
   min-height: 36px;
   padding-bottom: 6px;
@@ -294,6 +290,9 @@
 .extraApp label.btn {
   position: relative;
   overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
 }
 .extraApp input[type='file'].srOnly {
   position: absolute;
@@ -338,5 +337,20 @@
   .photoView + .extraLine small {
     flex: 1;
     text-align: center;
+  }
+}
+
+/* Package rows: fixed-width status and action so pins and buttons line up in columns. */
+.installedPackage > .btn {
+  min-width: 66px;
+  justify-content: center;
+}
+@media (min-width: 671px) {
+  .installedPackage > .pill {
+    min-width: 84px;
+    justify-content: center;
+  }
+  .installedPackage > .btn {
+    min-width: 76px;
   }
 }

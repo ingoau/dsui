@@ -150,9 +150,12 @@ export default function Sharing() {
                     {link.request ? <Upload /> : <Link2 />}
                     <span>
                       <b>{link.path}</b>
-                      <small>
-                        {link.temporary ? 'Temporary DSUI link' : link.publicURL ? 'DSUI' : 'File Station'} ·{' '}
-                        {link.id}
+                      <small title={'Link ID ' + link.id}>
+                        {link.temporary
+                          ? 'Temporary DSUI link'
+                          : link.publicURL
+                            ? 'DSUI link'
+                            : 'File Station link'}
                       </small>
                     </span>
                   </button>
@@ -184,6 +187,21 @@ export default function Sharing() {
         ) : (
           <Dialog title="Link details" close={() => select(undefined)}>
             <LinkDetails link={selection.link} manual={selection.action === 'manual'} />
+            <footer>
+              <a
+                className="btn"
+                href={
+                  '#files/' +
+                  encodeURIComponent(selection.link.path.slice(0, selection.link.path.lastIndexOf('/')))
+                }
+              >
+                <FolderOpen />
+                Show in Files
+              </a>
+              <button className="btn primary" onClick={() => select(undefined)}>
+                Done
+              </button>
+            </footer>
           </Dialog>
         ))}
     </section>

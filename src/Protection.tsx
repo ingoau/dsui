@@ -202,7 +202,7 @@ function TaskInfo({ task, restoring }: { task: BackupTask; restoring: boolean })
             items={[
               ['Last successful backup', when(s.success || (/^success$/i.test(s.result) ? s.last : ''))],
               ['Next backup', when(s.next)],
-              ['Integrity check', when(s.check)],
+              ['Last integrity check', when(s.check)],
               ['Encryption', task.encrypted ? 'Enabled' : 'Off'],
             ]}
           />
@@ -222,21 +222,23 @@ function TaskInfo({ task, restoring }: { task: BackupTask; restoring: boolean })
         <Confirm
           action="run"
           label="Back up now"
-          title={'Run ' + task.name + '?'}
+          title={'Back up ' + task.name + ' now?'}
           confirm={task.name}
           body={idOf(task)}
           disabled={restoring}
           submitted="Backup requested"
+          lowRisk
         >
           Use this task’s current source, destination and retention policy.
         </Confirm>
         <Confirm
           action="verify"
           label="Check integrity"
-          title={'Check ' + task.name + '?'}
+          title={'Check integrity of ' + task.name + '?'}
           body={idOf(task)}
           confirm={task.name}
           disabled={restoring}
+          lowRisk
         >
           This may take several hours and affect NAS performance.
         </Confirm>
@@ -328,6 +330,7 @@ function EditSchedule({ plan, share, close }: { plan: SharePlan; share: string; 
       body={{ share, enabled, time, days: day, previous: plan }}
       submitted="Snapshot schedule saved"
       disabled={!time}
+      lowRisk
     >
       <div className="protectToggle">
         <Switch checked={enabled} change={toggle} label="Enable snapshot schedule" />
@@ -394,6 +397,7 @@ function EditSnapshot({ share, item, close }: { share: string; item: SnapshotInf
       close={close}
       disabled={!deleting && note === item.description && locked === item.locked}
       confirm={deleting ? 'DELETE ' + share : share}
+      lowRisk={!deleting}
       body={{ share, time: item.time, description: item.description, wasLocked: item.locked, note, locked }}
     >
       <strong>{when(item.time)}</strong>
@@ -447,7 +451,8 @@ function History({ share }: { share: string }) {
                 action="setVisibility"
                 confirm={share}
                 label={enabled ? 'Hide copies' : 'Show copies'}
-                title={'Snapshot visibility · ' + share}
+                title={(enabled ? 'Hide' : 'Show') + ' snapshots of ' + share + '?'}
+                lowRisk
               >
                 {enabled
                   ? 'Hide snapshots from the file manager.'
@@ -505,8 +510,8 @@ function History({ share }: { share: string }) {
                       danger
                       action="rollback"
                       body={{ share, time: s.time, description: s.description }}
-                      label="Rollback"
-                      title={'Restore all of ' + share + '?'}
+                      label="Roll back"
+                      title={'Roll back ' + share + '?'}
                       confirm={'RESTORE ' + share}
                       submitted="Share recovery requested"
                     >
@@ -538,6 +543,7 @@ function History({ share }: { share: string }) {
             body={{ share, note }}
             close={() => setCapture(false)}
             submitted="Snapshot requested"
+            lowRisk
           >
             <label>
               Description (optional)
@@ -587,11 +593,11 @@ function SyncTasks({ connection }: { connection: SyncConnection }) {
       {(tasks) =>
         tasks.length ? (
           tasks.map((row) => (
-            <div key={row.id} className="protectLine">
+            <div key={row.id} className="protectLine syncTask">
               <div>
                 <strong>{row.local}</strong>
                 <small>
-                  {nice(row.direction.toLowerCase())} · {row.remote || '/'}
+                  {direction(row.direction)} · Cloud folder {row.remote || '/'}
                 </small>
               </div>
               {row.error ? (
@@ -607,6 +613,16 @@ function SyncTasks({ connection }: { connection: SyncConnection }) {
       }
     </Read>
   )
+}
+function direction(value: string) {
+  const key = value.toLowerCase().replace(/[^a-z]/g, '')
+  return key === 'onlyupload' || key === 'uploadonly'
+    ? 'Upload only'
+    : key === 'onlydownload' || key === 'downloadonly'
+      ? 'Download only'
+      : key === 'bidirection' || key === 'bidirectional' || key === 'both'
+        ? 'Two-way sync'
+        : nice(value.toLowerCase())
 }
 function syncStatus(value: string) {
   return value === 'uptodate' ? 'Up to date' : nice(value || 'Unknown')
@@ -642,7 +658,7 @@ function Sync() {
                         <strong>{item.name}</strong>
                         <small>
                           {syncStatus(item.status)}
-                          {item.pending !== null ? ' · ' + item.pending + ' pending' : ''}
+                          {item.pending ? ' · ' + item.pending + ' pending' : ''}
                         </small>
                       </span>
                     </button>
@@ -654,10 +670,11 @@ function Sync() {
                         body={{ ...idOf(item), status: item.status }}
                         disabled={!item.name || item.id === null}
                         action={paused ? 'resume' : 'pause'}
+                        lowRisk={!paused}
                       >
                         {paused
-                          ? 'Resume synchronisation for all folders in this connection. Pending changes may include deletions.'
-                          : 'Pause all tasks in this connection. Other connections will keep syncing.'}
+                          ? 'Syncing restarts for all folders in this connection, including any pending deletions.'
+                          : 'All tasks in this connection stop syncing until you resume. Other connections keep syncing.'}
                       </Confirm>
                     </span>
                   </div>

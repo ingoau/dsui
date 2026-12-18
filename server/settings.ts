@@ -39,7 +39,7 @@ const files = 'File services',
 export const panels: Panel[] = [
   panel(
     'smb',
-    'SMB',
+    'SMB sharing',
     files,
     'FileServ.SMB',
     {
@@ -66,7 +66,7 @@ export const panels: Panel[] = [
   ),
   panel(
     'afp',
-    'AFP',
+    'AFP sharing',
     files,
     'FileServ.AFP',
     { enable_afp: false, enable_disconnect_quick: false },
@@ -74,7 +74,7 @@ export const panels: Panel[] = [
   ),
   panel(
     'nfs',
-    'NFS',
+    'NFS sharing',
     files,
     'FileServ.NFS',
     { enable_nfs: true, enable_nfs_v4: true, nfs_v4_domain: 'localdomain' },
@@ -82,7 +82,7 @@ export const panels: Panel[] = [
   ),
   panel(
     'ftp',
-    'FTP & FTPS',
+    'FTP & FTPS access',
     files,
     'FileServ.FTP',
     {
@@ -95,7 +95,7 @@ export const panels: Panel[] = [
     },
     'enable_ftp enable_ftps portnum timeout max_conn_per_ip enable_ascii',
   ),
-  panel('sftp', 'SFTP', files, 'FileServ.FTP.SFTP', { enable: false, portnum: 22 }, 'enable portnum'),
+  panel('sftp', 'SFTP access', files, 'FileServ.FTP.SFTP', { enable: false, portnum: 22 }, 'enable portnum'),
   panel(
     'bonjour',
     'Bonjour & Time Machine',

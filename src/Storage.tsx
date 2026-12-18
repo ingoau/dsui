@@ -8,6 +8,15 @@ import type { DriveInfo, PoolInfo, ProtectionStorage, TestLog, TestPlan } from '
 
 const storageApp = 'SYNO.SDS.StorageManager.Instance'
 
+// DSM reports test durations in minutes; long extended tests read better in hours.
+function minutes(value?: number | null) {
+  if (!value) return '—'
+  if (value < 60) return 'About ' + value + ' min'
+  const hours = Math.floor(value / 60),
+    rest = value % 60
+  return 'About ' + hours + ' h' + (rest ? ' ' + rest + ' min' : '')
+}
+
 function DriveTest({ drive }: { drive: DriveInfo }) {
   const body = { id: drive.id, revision: drive.revision }
   const log = useProtection<TestLog>('testLog', body, drive.testable, 15000)
@@ -25,7 +34,7 @@ function DriveTest({ drive }: { drive: DriveInfo }) {
         <>
           <Details
             items={[
-              ['Latest result', nice(test.result)],
+              ['Last test result', nice(test.result)],
               [
                 'Test status',
                 test.testing
@@ -34,8 +43,8 @@ function DriveTest({ drive }: { drive: DriveInfo }) {
                     : test.remaining + '% remaining'
                   : 'Idle',
               ],
-              ['Quick test', test.quick ? test.quick + ' min' : '—'],
-              ['Extended test', test.extended ? test.extended + ' min' : '—'],
+              ['Quick test takes', minutes(test.quick)],
+              ['Extended test takes', minutes(test.extended)],
             ]}
           />
           <div className="protectActions">
@@ -45,13 +54,22 @@ function DriveTest({ drive }: { drive: DriveInfo }) {
                 <Confirm
                   key={kind}
                   label={label}
-                  title={label + ' · ' + drive.name}
+                  title={
+                    kind === 'stop'
+                      ? 'Stop the S.M.A.R.T. test on ' + drive.name + '?'
+                      : 'Start ' +
+                        (kind === 'quick' ? 'a quick' : 'an extended') +
+                        ' test on ' +
+                        drive.name +
+                        '?'
+                  }
                   action="test"
                   body={{ ...body, kind }}
                   confirm={drive.name}
+                  lowRisk
                 >
                   {kind === 'stop'
-                    ? 'Stop the current S.M.A.R.T. test?'
+                    ? 'The running test ends without a result. You can start a new one at any time.'
                     : 'Drive performance may be reduced while this S.M.A.R.T. test runs.'}
                 </Confirm>
               )
@@ -91,9 +109,10 @@ function ScheduledTests() {
                     <Confirm
                       action="toggleTest"
                       label={plan.enabled ? 'Disable' : 'Enable'}
-                      title={'Change schedule · ' + plan.name}
+                      title={(plan.enabled ? 'Disable ' : 'Enable ') + plan.name + '?'}
                       confirm={plan.name}
                       body={{ id: plan.id, name: plan.name, enabled: !plan.enabled }}
+                      lowRisk
                     >
                       {plan.enabled
                         ? 'Disable future scheduled runs. This leaves any current test running.'
@@ -107,6 +126,7 @@ function ScheduledTests() {
                       title={'Run ' + plan.name + ' now?'}
                       confirm={plan.name}
                       body={{ id: plan.id, name: plan.name }}
+                      lowRisk
                     >
                       This starts the configured test on every drive in the task.
                     </Confirm>
@@ -169,7 +189,7 @@ function DriveChange({
             For other configurations, use Storage Manager → Storage → {pool.name} →{' '}
             {repair ? 'Repair' : 'Replace Drive'}.
           </p>
-          <div className="protectActions">
+          <div className="protectActions protectEnd">
             <DSMlink app={storageApp} label="Storage Manager" />
             <button className="btn" onClick={close}>
               Close
@@ -254,8 +274,9 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
       action="scrub"
       body={{ kind, id: pool.id, revision: pool.revision, status: pool.scrubbing }}
       label={label}
-      title={label + ' · ' + pool.name}
+      title={label + ' on ' + pool.name + '?'}
       confirm={pool.name}
+      lowRisk
     >
       {kind === 'start' || kind === 'resume'
         ? 'Check data consistency on this pool. Performance may be reduced during the check.'
@@ -288,15 +309,18 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
           <button className="btn" onClick={() => setMode('replace')}>
             Replace drive
           </button>
-          <button className="btn" onClick={() => setMode('repair')}>
-            Repair RAID
-          </button>
+          {(pool.canRepair || !/^normal$/i.test(pool.status)) && (
+            <button className="btn" onClick={() => setMode('repair')}>
+              Repair RAID
+            </button>
+          )}
         </div>
         {mode && <DriveChange pool={pool} drives={drives} mode={mode} close={() => setMode(undefined)} />}
       </div>
       <div className="protectLine">
         <div>
           <h3>Data scrubbing</h3>
+          <small>Checks the pool for silent data errors and repairs them where possible.</small>
           <small>
             {nice(pool.scrubbing) || 'Unknown'}
             {pool.last ? ' · Last run ' + when(pool.last) : ''}
@@ -368,7 +392,9 @@ export default function Storage() {
                   {v.name}
                 </button>
                 <small>
-                  {v.fs} · {bytes(v.used)} used of {bytes(v.total)} · {bytes(v.total - v.used)} free
+                  {v.fs} · {bytes(v.used)} used of {bytes(v.total)}
+                  {v.total > 0 ? ' (' + Math.round((v.used / v.total) * 100) + '%)' : ''} ·{' '}
+                  {bytes(v.total - v.used)} free
                 </small>
                 {v.total > 0 && (
                   <progress value={v.used} max={v.total} aria-label={'Storage used on ' + v.name} />
@@ -443,16 +469,19 @@ export default function Storage() {
           <div className="protectStack">
             <Details
               items={[
-                ['Model', drive.model],
-                ['Size', drive.size ? bytes(drive.size) : '—'],
-                ['Temperature', drive.temp ? drive.temp + '°C' : '—'],
+                ['Status', <Status value={drive.status} />],
                 ['S.M.A.R.T.', drive.smart],
                 ['Bad sectors', state?.drives[selected]?.bad],
-                ['Status', nice(drive.status)],
+                ['Temperature', drive.temp ? drive.temp + '°C' : '—'],
+                ['Model', drive.model],
+                ['Size', drive.size ? bytes(drive.size) : '—'],
               ]}
             />
             {state?.drives[selected] && (
-              <DriveTest key={state.drives[selected].revision} drive={state.drives[selected]} />
+              <section className="driveTest" aria-label="S.M.A.R.T. test">
+                <h3>S.M.A.R.T. test</h3>
+                <DriveTest key={state.drives[selected].revision} drive={state.drives[selected]} />
+              </section>
             )}
             {admin && (
               <div className="protectActions">

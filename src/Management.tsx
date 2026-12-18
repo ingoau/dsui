@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Folder,
   Network,
+  PanelsTopLeft,
   Users,
   Settings2,
   Lock,
@@ -48,8 +49,44 @@ import { go, nice, bytes } from './format'
 import { canonicalAccount, sameAccount, type Data } from '../server/model.ts'
 import './settings.css'
 const panels = [...settings, ...adminPanels]
+// Friendly names for DSM codes that the server accepts as free text.
+const displayChoices: Record<string, Record<string, string>> = {
+  language: {
+    def: 'Same as browser',
+    enu: 'English',
+    ger: 'Deutsch',
+    fre: 'Français',
+    ita: 'Italiano',
+    spn: 'Español',
+    nld: 'Nederlands',
+    dan: 'Dansk',
+    nor: 'Norsk',
+    sve: 'Svenska',
+    plk: 'Polski',
+    csy: 'Čeština',
+    hun: 'Magyar',
+    rus: 'Русский',
+    trk: 'Türkçe',
+    ptb: 'Português (Brasil)',
+    ptg: 'Português (Europeu)',
+    jpn: '日本語',
+    krn: '한국어',
+    chs: '简体中文',
+    cht: '繁體中文',
+    tha: 'ไทย',
+  },
+}
 const writeScreens = new Set(['powerSchedule', 'cert', 'reverse', 'ethernet', 'bonds'])
 const adminScreens = new Set([...writeScreens, 'rules', 'webhooks'])
+// DSUI lists these settings without editing them; DSM still can.
+const readOnlyHint = 'Read only in DSUI. Change it in DSM.'
+function ReadOnlyLock() {
+  return (
+    <Lock className="readOnlyLock" role="img" aria-label={readOnlyHint}>
+      <title>{readOnlyHint}</title>
+    </Lock>
+  )
+}
 const names: Record<string, string> = {
   enable_samba: 'Enable SMB file service',
   enable_nfs: 'Enable NFS',
@@ -410,7 +447,8 @@ const plural = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 
 function show(v: unknown, k?: string): string {
   if (v == null || v === '') return 'Not set'
   if (typeof v === 'boolean') return v ? 'On' : 'Off'
-  if (k && options[k]) return options[k][String(v)] ?? String(v)
+  const choices = k ? (options[k] ?? displayChoices[k]) : undefined
+  if (choices) return choices[String(v)] ?? String(v)
   if (Array.isArray(v)) return v.length ? v.map((x) => show(x)).join(', ') : 'None'
   return String(v)
 }
@@ -531,16 +569,21 @@ function PanelHeader({
         {opener}
         <h1>{p.title}</h1>
         {readOnly && (
-          <span className="readOnlyTag" title="DSUI shows this setting without editing">
+          <span className="readOnlyTag" title={readOnlyHint}>
             <Lock aria-hidden />
             Read only
           </span>
         )}
         <div className="inline headActions">
-          <button className="icon mobile" aria-label="Open command palette" onClick={() => modal('search')}>
+          <button
+            className="btn square mobile"
+            title="Search"
+            aria-label="Open command palette"
+            onClick={() => modal('search')}
+          >
             <Search />
           </button>
-          <PinLink label={p.title} id={'control/' + p.id} />
+          <PinLink label={p.title} id={'control/' + p.id} className="btn square" />
           {children}
         </div>
       </div>
@@ -583,15 +626,20 @@ function SettingControl({
   update: (k: string, v: unknown) => void
 }) {
   const label = labelFor(p, k)
-  if (options[k])
+  const choices = options[k] ?? displayChoices[k]
+  if (choices) {
+    const entries = Object.entries(choices)
+    // Keep a value DSM reports that this list does not know about selectable as-is.
+    if (!Object.hasOwn(choices, String(value))) entries.push([String(value), String(value)])
     return (
       <Choice
         label={label}
         value={String(value)}
         change={(v) => update(k, typeof value === 'number' ? Number(v) : v)}
-        options={Object.entries(options[k])}
+        options={entries}
       />
     )
+  }
   if (typeof value === 'boolean') return <Switch label={label} checked={value} change={(v) => update(k, v)} />
   const number = typeof saved === 'number'
   return (
@@ -689,6 +737,7 @@ function GenericSettings({ panel: p, opener }: { panel: Panel; opener?: ReactNod
                 Discard
               </button>
               <Action
+                primary
                 label="Apply changes"
                 title={'Review ' + p.title}
                 act={async () => {
@@ -840,7 +889,7 @@ export function SettingsNav({
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <span className="muted">Unavailable</span>
                   ) : (
-                    !writeScreens.has(p.id) && !p.edit.length && <Lock aria-label="Read only" />
+                    !writeScreens.has(p.id) && !p.edit.length && <ReadOnlyLock />
                   )}
                 </a>
               ))}
@@ -853,6 +902,11 @@ export function SettingsNav({
   )
 }
 
+const relatedPages = [
+  ['System information', 'system'],
+  ['Shared folders', 'shares'],
+  ['Network interfaces', 'network'],
+]
 function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter }) {
   const [local, setLocal] = useState('')
   const { filter, setFilter } = search ?? { filter: local, setFilter: setLocal }
@@ -860,29 +914,10 @@ function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter
   const list = matchingPanels(filter, group)
   return (
     <div className={group ? 'cpIndex groupIndex' : 'cpIndex'}>
-      {group && (
-        <div className="toolbar">
-          <SettingsSearch filter={filter} setFilter={setFilter} />
-          <AdminLink id={group.toLowerCase()} label="DSM Control Panel" />
-        </div>
-      )}
-      {!group && !filter.trim() && (
-        <div className="topLinks">
-          {[
-            ['System information', 'system'],
-            ['Shared folders', 'shares'],
-            ['Users & groups', 'users'],
-            ['Network interfaces', 'network'],
-            ['Storage Manager', 'storage'],
-            ['Packages', 'packages'],
-          ].map(([t, k]) => (
-            <button key={k} className="btn" onClick={() => go(k)}>
-              {t}
-              <ChevronRight />
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="toolbar">
+        <SettingsSearch filter={filter} setFilter={setFilter} />
+        {group && <AdminLink id={group.toLowerCase()} label="DSM Control Panel" />}
+      </div>
       <div className="panels">
         {groups.map((name, i) => {
           const entries = list.filter((p) => p.group === name)
@@ -890,11 +925,17 @@ function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter
           const Icon = groupIcons[i]
           return (
             <section className="section" key={name}>
-              <h2>
-                <Icon aria-hidden />
-                {name}
-              </h2>
-              {!group && groupAbout[name] && <p className="groupLede">{groupAbout[name]}</p>}
+              {group ? (
+                <h2 className="srOnly">{name} settings</h2>
+              ) : (
+                <>
+                  <h2>
+                    <Icon aria-hidden />
+                    {name}
+                  </h2>
+                  {groupAbout[name] && <p className="groupLede">{groupAbout[name]}</p>}
+                </>
+              )}
               {entries.map((p) => (
                 <a key={p.id} href={'#control/' + p.id}>
                   <span>
@@ -904,7 +945,7 @@ function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <small>Unavailable</small>
                   ) : (
-                    !writeScreens.has(p.id) && !p.edit.length && <Lock aria-label="Read only" />
+                    !writeScreens.has(p.id) && !p.edit.length && <ReadOnlyLock />
                   )}
                   <ChevronRight aria-hidden />
                 </a>
@@ -912,6 +953,21 @@ function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter
             </section>
           )
         })}
+        {!group && !filter.trim() && (
+          <section className="section">
+            <h2>
+              <PanelsTopLeft aria-hidden />
+              Related pages
+            </h2>
+            <p className="groupLede">Pages that manage the NAS outside these settings.</p>
+            {relatedPages.map(([title, key]) => (
+              <a key={key} href={'#' + key}>
+                <span>{title}</span>
+                <ChevronRight aria-hidden />
+              </a>
+            ))}
+          </section>
+        )}
       </div>
       {!list.length && (
         <EmptyState
@@ -1243,7 +1299,10 @@ export function Management() {
             ))}
           </Wait>
         </article>
-        <PanelIndex group="Network" />
+        <article className="card">
+          <CardHead title="Network settings" />
+          <PanelIndex group="Network" />
+        </article>
       </div>
     )
   if (page === 'system')

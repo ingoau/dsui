@@ -188,6 +188,9 @@ function Charts() {
                       strokeLinejoin="round"
                     />
                   </svg>
+                  <span className="rmScale" aria-hidden="true">
+                    {format(field, scale)}
+                  </span>
                   {cursor !== undefined && (
                     <span className="rmCursor" style={{ left }}>
                       {Number.isFinite(point[field]) && (
@@ -286,32 +289,35 @@ function Connections() {
       </header>
       <Wait forKey="interfaces">
         {data.interfaces?.length ? (
-          data.interfaces.map((n, i) => (
-            <div className="rmClient" key={i}>
-              <b>{n.name}</b>
-              <span>{n.ip || n.mac}</span>
-              <span>{n.speed}</span>
-              <Status value={n.status} />
-            </div>
-          ))
+          <div className="rmList">
+            {data.interfaces.map((n, i) => (
+              <div className="rmClient" key={i}>
+                <b>{n.name}</b>
+                <span title={n.ip ? undefined : 'MAC address'}>{n.ip || n.mac}</span>
+                <span>{n.speed}</span>
+                <Status value={n.status} />
+              </div>
+            ))}
+          </div>
         ) : (
           <p>No interfaces reported.</p>
         )}
       </Wait>
       <header>
-        <h2>Connected clients</h2>
-        <span>{data.connections?.length}</span>
+        <h2>Connected clients {!!data.connections?.length && <small>· {data.connections.length}</small>}</h2>
       </header>
       <Wait forKey="connections">
         {data.connections?.length ? (
-          data.connections.map((c, i) => (
-            <div className="rmClient" key={i}>
-              <b>{c.user}</b>
-              <span>{c.ip}</span>
-              <span>{c.protocol}</span>
-              <span>{c.time}</span>
-            </div>
-          ))
+          <div className="rmList">
+            {data.connections.map((c, i) => (
+              <div className="rmClient" key={i}>
+                <b>{c.user}</b>
+                <span>{c.ip}</span>
+                <span>{c.protocol}</span>
+                <span title="Connected since">{c.time}</span>
+              </div>
+            ))}
+          </div>
         ) : (
           <p>No active connections.</p>
         )}

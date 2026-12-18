@@ -529,9 +529,12 @@ function Capacity() {
         {total ? (
           <>
             <div>
-              <a href="#storage">
-                Capacity <ArrowUpRight />
-              </a>
+              <h2>
+                <a href="#storage">
+                  Capacity
+                  <ArrowUpRight aria-hidden="true" />
+                </a>
+              </h2>
               <strong>
                 {(ratio * 100).toFixed(1)}
                 <span>%</span>
@@ -568,7 +571,10 @@ function TrafficBars() {
     <section className="dsTraffic">
       <div className="toolRow">
         <h2>
-          <a href="#history">Traffic</a>
+          <a href="#history">
+            Traffic
+            <ArrowUpRight aria-hidden="true" />
+          </a>
         </h2>
         <Choice
           mini
@@ -661,10 +667,12 @@ function Readings() {
   return (
     <section className="dsSystem">
       <div className="toolRow">
-        <h2>System</h2>
-        <a aria-label="System information" href="#system">
-          <ArrowUpRight />
-        </a>
+        <h2>
+          <a href="#system">
+            System
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+        </h2>
       </div>
       {rows.map(([k, v]) => (
         <div className="toolRow" key={k}>

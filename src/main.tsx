@@ -1,7 +1,7 @@
 import { appDestination } from './appRuntime'
 import Jobs, { Notifications } from './Jobs'
 import { PublicShare } from './PublicShare'
-import { lazy, Suspense, useState, useEffect, useRef, type FormEvent } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { Command } from 'cmdk'
 import { Dialog as Modal } from '@base-ui/react/dialog'
 import { createRoot } from 'react-dom/client'
@@ -9,7 +9,7 @@ import '@fontsource-variable/inter/index.css'
 import './style.css'
 import './stone.css'
 import './workspace.css'
-import { nav, isAdmin, adminPage, destination } from './navigation'
+import { nav, isAdmin, adminPage, destination, appPages } from './navigation'
 import { Brand, Sidebar, Transfers, PinLink } from './Sidebar'
 import { clearTransfers } from './fileTransfers'
 import { adminPanels } from './AdminFields'
@@ -27,7 +27,12 @@ import {
   ArrowDown,
   CheckCircle2,
   Moon,
+  Sun,
+  Bell,
+  ArrowDownUp,
+  PanelLeft,
   ArrowRight,
+  ArrowLeft,
   type LucideIcon,
 } from 'lucide-react'
 import { packageFingerprint, type Session } from '../server/model.ts'
@@ -192,76 +197,134 @@ function Welcome({ session, onSession }: { session: Session; onSession: (s: Sess
     </main>
   )
 }
+type PaletteItem = {
+  name: string
+  icon: LucideIcon
+  meta?: string
+  keys?: string
+  terms?: string
+  run: () => void
+}
+// Exact and prefix matches on the visible name rank above matches that only
+// hit a group name or a setting field, so "smb" puts SMB before Bonjour.
+function rank(search: string, terms: string[] = []) {
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return 1
+  const name = (terms[0] ?? '').toLowerCase()
+  const text = terms.join(' ').toLowerCase()
+  if (!words.every((word) => text.includes(word))) return 0
+  const phrase = words.join(' ')
+  if (name === phrase) return 1
+  if (name.startsWith(phrase)) return 0.9
+  if (name.split(/[\s&/-]+/).some((part) => part.startsWith(words[0]))) return 0.75
+  if (words.every((word) => name.includes(word))) return 0.6
+  return 0.3
+}
 function Palette({ close }: { close: () => void }) {
-  const { data, modal, prefs, setPrefs, session } = useApp()
+  const { data, modal, setPrefs, session, shell } = useApp()
   const [phrase, query] = useState('')
+  const list = useRef<HTMLDivElement>(null)
+  // The best match is selected after each keystroke; show it with its group heading.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
+    return () => cancelAnimationFrame(frame)
+  }, [phrase])
   const findFiles = () => {
     close()
     go('files', '?q=' + phrase.trim())
   }
   const canSearch =
     phrase.trim() && (session.mode === 'demo' || session.apis?.includes('SYNO.FileStation.Search'))
-  const items: [string, LucideIcon, string, () => void][] = [
-    ...nav
-      .filter(([k]) => !k.startsWith('control/') && (isAdmin(session) || !adminPage(k)))
-      .map(
-        ([k, t, I]) =>
-          [
-            t,
-            I,
-            'Go to',
-            () => {
-              location.hash = destination(k)
-            },
-          ] as [string, LucideIcon, string, () => void],
-      ),
-    ['Customize overview', SlidersHorizontal, 'Action', () => modal('customize')],
+  const admin = isAdmin(session)
+  const dark = shell.current?.dataset.mode === 'dark'
+  const open = (hash: string) => () => {
+    location.hash = destination(hash)
+  }
+  const groups: [string, PaletteItem[]][] = [
     [
-      'Switch to ' + (prefs.theme === 'Dark' ? 'light' : 'dark') + ' theme',
-      Moon,
-      'Action',
-      () => setPrefs({ theme: prefs.theme === 'Dark' ? 'Light' : 'Dark' }),
+      'Pages',
+      nav
+        .filter(([k]) => !k.startsWith('control/') && (admin || !adminPage(k)))
+        .map(([k, name, icon, key]) => ({
+          name,
+          icon,
+          keys: key ? 'G ' + key.toUpperCase() : undefined,
+          run: open(k),
+        })),
     ],
-    ['Keyboard shortcuts', Keyboard, 'Help', () => modal('keys')],
-    ['Customize sidebar', SlidersHorizontal, 'Action', () => modal('sidebar')],
-    ['Transfers', ArrowDown, 'Action', () => modal('transfers')],
-    ...(isAdmin(session) ? data.packages || [] : []).map(
-      (p) =>
-        [
-          p.name,
-          Boxes,
-          'App',
-          () => {
-            location.hash = destination(appDestination('apps/' + p.id, session, data))
+    [
+      'Actions',
+      [
+        {
+          name: 'Switch to ' + (dark ? 'light' : 'dark') + ' theme',
+          icon: dark ? Sun : Moon,
+          terms: 'dark light mode appearance colour color',
+          run: () => setPrefs({ theme: dark ? 'Light' : 'Dark' }),
+        },
+        {
+          name: 'Customize overview',
+          icon: SlidersHorizontal,
+          terms: 'dashboard widgets',
+          run: () => modal('customize'),
+        },
+        {
+          name: 'Customize sidebar',
+          icon: PanelLeft,
+          terms: 'navigation pins edit',
+          run: () => modal('sidebar'),
+        },
+        {
+          name: 'Show transfers',
+          icon: ArrowDownUp,
+          terms: 'uploads downloads',
+          run: () => modal('transfers'),
+        },
+        {
+          name: 'Show notifications',
+          icon: Bell,
+          terms: 'alerts',
+          run: () => {
+            setPrefs({ notificationsSeen: Date.now() })
+            modal('notifications')
           },
-        ] as [string, LucideIcon, string, () => void],
-    ),
-    ...(session.apps ?? [])
-      .filter((a) => !isAdmin(session) || !data.packages?.some((p) => p.launch === a.launch || p.id === a.id))
-      .map(
-        (a) =>
-          [
-            a.title,
-            Boxes,
-            'App',
-            () => {
-              location.hash = destination(appDestination('apps/' + a.id, session, data))
-            },
-          ] as [string, LucideIcon, string, () => void],
-      ),
-    ...(isAdmin(session) ? allPanels : []).map(
-      (p) =>
-        [p.title, Settings, p.group, () => go('control', p.id)] as [string, LucideIcon, string, () => void],
-    ),
-    ...(data.shares || []).map(
-      (s) =>
-        [s.name, FolderClosed, 'Folder', () => go('files', '/' + s.name)] as [
-          string,
-          LucideIcon,
-          string,
-          () => void,
-        ],
-    ),
+        },
+        { name: 'Keyboard shortcuts', icon: Keyboard, keys: '?', run: () => modal('keys') },
+      ],
+    ],
+    [
+      'Applications',
+      [
+        ...(admin ? data.packages || [] : []).map((p) => ({
+          name: p.name,
+          icon: Boxes,
+          run: open(appDestination('apps/' + p.id, session, data)),
+        })),
+        ...(session.apps ?? [])
+          .filter((a) => !admin || !data.packages?.some((p) => p.launch === a.launch || p.id === a.id))
+          .map((a) => ({
+            name: a.title,
+            icon: Boxes,
+            run: open(appDestination('apps/' + a.id, session, data)),
+          })),
+      ],
+    ],
+    [
+      'Settings',
+      (admin ? allPanels : []).map((p) => ({
+        name: p.title,
+        icon: Settings,
+        meta: p.group,
+        run: () => go('control', p.id),
+      })),
+    ],
+    [
+      'Shared folders',
+      (data.shares || []).map((s) => ({
+        name: s.name,
+        icon: FolderClosed,
+        run: () => go('files', '/' + s.name),
+      })),
+    ],
   ]
   const keywords = new Map(panels.map((p) => [p.title, p.edit.join(' ').replaceAll('_', ' ')]))
   return (
@@ -270,23 +333,14 @@ function Palette({ close }: { close: () => void }) {
         label="Search pages, settings, folders and actions"
         className="palette"
         loop
-        filter={(_, search, terms) => {
-          const text = terms?.join(' ').toLowerCase() ?? ''
-          return Number(
-            search
-              .trim()
-              .toLowerCase()
-              .split(/\s+/)
-              .every((word) => text.includes(word)),
-          )
-        }}
+        filter={(_, search, terms) => rank(search, terms)}
       >
         <div className="searchField">
           <Search />
           <Command.Input
             value={phrase}
             onValueChange={query}
-            placeholder="Search DSUI…"
+            placeholder="Search pages, settings, apps and folders…"
             onKeyDown={(e) => {
               if (canSearch && e.key === 'Enter' && (e.shiftKey || !document.querySelector('[cmdk-item]'))) {
                 e.preventDefault()
@@ -305,106 +359,212 @@ function Palette({ close }: { close: () => void }) {
             <X />
           </Modal.Close>
         </div>
-        <Command.List label="Commands">
-          <Command.Empty className="empty">No matches found</Command.Empty>
-          {items.map(([name, Icon, group, choose], i) => (
-            <Command.Item
-              key={group + ':' + name + ':' + i}
-              value={group + ':' + name + ':' + i}
-              keywords={[name, group, keywords.get(name) ?? '']}
-              onSelect={() => {
-                close()
-                choose()
-              }}
-            >
-              <Icon />
-              {name}
-              <small>{group}</small>
-            </Command.Item>
-          ))}
+        <Command.List label="Commands" ref={list}>
+          <Command.Empty className="empty">
+            No pages, settings or folders match “{phrase.trim().slice(0, 50)}”
+          </Command.Empty>
+          {groups.map(([heading, items]) =>
+            items.length ? (
+              <Command.Group key={heading} heading={heading}>
+                {items.map(({ name, icon: Icon, meta, keys, terms, run }, i) => (
+                  <Command.Item
+                    key={heading + ':' + name + ':' + i}
+                    value={heading + ':' + name + ':' + i}
+                    keywords={[name, meta ?? '', heading, terms ?? keywords.get(name) ?? '']}
+                    onSelect={() => {
+                      close()
+                      run()
+                    }}
+                  >
+                    <Icon />
+                    <span>{name}</span>
+                    {keys ? <kbd>{keys}</kbd> : meta && <small>{meta}</small>}
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            ) : null,
+          )}
         </Command.List>
         {canSearch && (
           <button className="sidebarAction" onClick={findFiles}>
             <Search />
-            Search files for “{phrase.trim().slice(0, 50)}”<kbd>⇧ Enter</kbd>
+            Search files for “{phrase.trim().slice(0, 50)}”<kbd>Shift Enter</kbd>
           </button>
         )}
-        <div className="hint">↑ ↓ to navigate · Enter to select · Esc to close</div>
+        <div className="hint">
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> to move
+          </span>
+          <span>
+            <kbd>Enter</kbd> to open
+          </span>
+          <span>
+            <kbd>Esc</kbd> to close
+          </span>
+        </div>
       </Command>
     </Dialog>
   )
 }
 function SettingsView() {
-  const { prefs, setPrefs, modal } = useApp()
+  const { prefs, setPrefs, modal, notice } = useApp()
+  const [resetting, setResetting] = useState(false)
+  const row = (label: string, hint: string, control: ReactNode) => (
+    <div className="setting">
+      <div className="settingText">
+        <b>{label}</b>
+        <small>{hint}</small>
+      </div>
+      {control}
+    </div>
+  )
   return (
-    <article className="card panel">
-      <h2>Appearance</h2>
-      <div className="setting">
-        <b>Theme</b>
-        <Choice
-          label="Theme"
-          value={prefs.theme}
-          change={(theme) => setPrefs({ theme })}
-          options={['Light', 'Dark', 'System']}
-        />
+    <div className="settingsPage">
+      <div className="settingsForm">
+        <section className="settingsGroup">
+          <h2>Appearance</h2>
+          {row(
+            'Theme',
+            'System follows your device’s light or dark setting.',
+            <Choice
+              label="Theme"
+              value={prefs.theme}
+              change={(theme) => setPrefs({ theme })}
+              options={['Light', 'Dark', 'System']}
+            />,
+          )}
+          {row(
+            'Accent color',
+            'Used for highlights, selections and charts.',
+            <Choice
+              label="Accent color"
+              value={prefs.accent}
+              change={(accent) => setPrefs({ accent })}
+              options={['Orange', 'Teal', 'Blue', 'Violet', 'Amber']}
+            />,
+          )}
+          {row(
+            'Compact layout',
+            'Tighter rows and spacing to fit more on screen.',
+            <Switch
+              label="Compact layout"
+              checked={prefs.compact}
+              change={(compact) => setPrefs({ compact })}
+            />,
+          )}
+        </section>
+        <section className="settingsGroup">
+          <h2>Overview</h2>
+          {row(
+            'Refresh interval',
+            'How often live resource and traffic figures update.',
+            <Choice
+              label="Refresh interval"
+              value={String(prefs.interval)}
+              change={(v) => setPrefs({ interval: Number(v) })}
+              options={[5, 10, 30, 60].map((n) => [String(n), 'Every ' + n + ' seconds'])}
+            />,
+          )}
+          {row(
+            'Widgets',
+            'Choose and order the sections on the Overview page.',
+            <button className="btn" onClick={() => modal('customize')}>
+              Customize
+            </button>,
+          )}
+        </section>
+        <section className="settingsGroup">
+          <h2>Reset</h2>
+          {row(
+            'Restore defaults',
+            'Resets theme, layout, list views, sidebar pins and Overview widgets in this browser.',
+            resetting ? (
+              <div className="inline resetConfirm">
+                <button className="btn" onClick={() => setResetting(false)}>
+                  Cancel
+                </button>
+                <button
+                  className="btn destructive"
+                  onClick={() => {
+                    // Keep read notifications read.
+                    setPrefs({ ...defaults, notificationsSeen: prefs.notificationsSeen })
+                    setResetting(false)
+                    notice('Preferences reset')
+                  }}
+                >
+                  Reset preferences
+                </button>
+              </div>
+            ) : (
+              <button className="btn" onClick={() => setResetting(true)}>
+                Reset preferences…
+              </button>
+            ),
+          )}
+        </section>
       </div>
-      <div className="setting">
-        <b>Accent color</b>
-        <Choice
-          label="Accent color"
-          value={prefs.accent}
-          change={(accent) => setPrefs({ accent })}
-          options={['Orange', 'Teal', 'Blue', 'Violet', 'Amber']}
-        />
-      </div>
-      <div className="setting">
-        <b>Compact layout</b>
-        <Switch label="Compact layout" checked={prefs.compact} change={(compact) => setPrefs({ compact })} />
-      </div>
-      <div className="setting">
-        <b>Resource refresh interval</b>
-        <Choice
-          label="Refresh interval"
-          value={String(prefs.interval)}
-          change={(v) => setPrefs({ interval: Number(v) })}
-          options={[5, 10, 30, 60].map((n) => [String(n), n + ' seconds'])}
-        />
-      </div>
-      <div className="setting">
-        <b>Overview widgets</b>
-        <button className="btn" onClick={() => modal('customize')}>
-          Customize
-        </button>
-      </div>
-      <button className="btn" onClick={() => setPrefs(defaults)}>
-        Reset preferences
-      </button>
-    </article>
+    </div>
   )
 }
-function Popup({ type, close }: { type: string; close: () => void }) {
+// Saved preferences keep the original widget keys; show the headings used on the page.
+const widgetLabels: Record<string, [string, string]> = {
+  Storage: ['Capacity', 'Used and total space across volumes'],
+  'Network traffic': ['Traffic', 'Live download and upload speed'],
+  'System resources': ['System', 'CPU, memory, temperature, drives and uptime'],
+  'Shared folders': ['Shared folders', 'Your shared folders and their size'],
+  'System health': ['System health', 'Model, DSM version and drive status'],
+  'Recent activity': ['Recent activity', 'Latest events from the system log'],
+  'Quick access': ['Quick access', 'Shortcuts to pinned folders'],
+}
+function Popup({ type, close, anchored }: { type: string; close: () => void; anchored: boolean }) {
   const { prefs, setPrefs } = useApp()
 
+  // On desktop the sidebar footer shows these as popovers next to their buttons.
+  if (anchored && (type === 'transfers' || type === 'notifications')) return null
   if (type === 'transfers') return <Transfers close={close} />
   if (type === 'search') return <Palette close={close} />
-  if (type === 'keys')
+  if (type === 'keys') {
+    const general: [string, string[][]][] = [
+      ['Search and commands', [[shortcut, 'K'], ['/']]],
+      ['Show or hide the sidebar', [['[']]],
+      ['Show keyboard shortcuts', [['?']]],
+      ['Close a dialog or menu', [['Esc']]],
+    ]
+    const pages = nav
+      .filter((n) => n[3])
+      .map((n): [string, string[][]] => [n[1], [['G', n[3]!.toUpperCase()]]])
     return (
       <Dialog title="Keyboard shortcuts" close={close}>
-        {[
-          ['Command palette', shortcut + ' K'],
-          ['Find a page', '/'],
-          ['Show shortcuts', '?'],
-          ['Toggle sidebar', '['],
-          ['Close dialog', 'Esc'],
-          ...nav.filter((n) => n[3]).map((n) => [n[1], 'G ' + n[3]?.toUpperCase()]),
-        ].map(([n, k]) => (
-          <div className="setting" key={n}>
-            <b>{n}</b>
-            <kbd>{k}</kbd>
-          </div>
+        {(
+          [
+            ['General', general],
+            ['Go to a page — press G, then the letter', pages],
+          ] as const
+        ).map(([heading, rows]) => (
+          <section className="shortcuts" key={heading}>
+            <h3>{heading}</h3>
+            <dl>
+              {rows.map(([name, combos]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>
+                    {combos.map((combo, i) => (
+                      <span key={i}>
+                        {i > 0 && <small>or</small>}
+                        {combo.map((k) => (
+                          <kbd key={k}>{k}</kbd>
+                        ))}
+                      </span>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         ))}
       </Dialog>
     )
+  }
   if (type === 'notifications') return <Notifications close={close} />
   const active = prefs.widgets
   const all = widgets
@@ -416,40 +576,48 @@ function Popup({ type, close }: { type: string; close: () => void }) {
   }
   return (
     <Dialog title="Customize overview" close={close}>
-      <p>Choose which widgets to show and arrange them in order.</p>
-      {entries.map((n, i) => (
-        <div className="setting" key={n}>
-          <b>{n}</b>
-          {active.includes(n) && (
-            <div className="inline">
-              <button
-                className="icon"
-                disabled={!i}
-                aria-label={'Move ' + n + ' up'}
-                onClick={() => move(i, -1)}
-              >
-                <ArrowUp />
-              </button>
-              <button
-                className="icon"
-                aria-label={'Move ' + n + ' down'}
-                disabled={!active.includes(entries[i + 1])}
-                onClick={() => move(i, 1)}
-              >
-                <ArrowDown />
-              </button>
+      <p>Choose which sections the Overview shows, and in what order.</p>
+      {entries.map((n, i) => {
+        const [label, hint] = widgetLabels[n] ?? [n, '']
+        const on = active.includes(n)
+        return (
+          <div className="setting" key={n}>
+            <div className="settingText">
+              <b>{label}</b>
+              {hint && <small>{hint}</small>}
             </div>
-          )}
-          <Switch
-            label={n}
-            checked={active.includes(n)}
-            change={(v) => {
-              if (v || active.length > 1)
-                setPrefs({ widgets: v ? [...active, n] : active.filter((x) => x !== n) })
-            }}
-          />
-        </div>
-      ))}
+            {on && (
+              <div className="inline">
+                <button
+                  className="icon"
+                  disabled={!i}
+                  aria-label={'Move ' + label + ' up'}
+                  title="Move up"
+                  onClick={() => move(i, -1)}
+                >
+                  <ArrowUp />
+                </button>
+                <button
+                  className="icon"
+                  aria-label={'Move ' + label + ' down'}
+                  title="Move down"
+                  disabled={!active.includes(entries[i + 1])}
+                  onClick={() => move(i, 1)}
+                >
+                  <ArrowDown />
+                </button>
+              </div>
+            )}
+            <Switch
+              label={'Show ' + label}
+              checked={on}
+              // At least one section stays visible.
+              disabled={on && active.length === 1}
+              change={(v) => setPrefs({ widgets: v ? [...active, n] : active.filter((x) => x !== n) })}
+            />
+          </div>
+        )
+      })}
       <footer>
         <button className="btn" onClick={() => setPrefs({ widgets })}>
           Reset layout
@@ -481,6 +649,7 @@ function SessionConsole(props: { session: Session; logout: () => void }) {
 function Console({ session: initial, logout }: { session: Session; logout: () => void }) {
   const [session, updateSession] = useState(initial)
   const shell = useRef<HTMLDivElement>(null)
+  const drawer = useRef<HTMLDivElement>(null)
   const [{ page, part }, navigate] = useState(route)
   const [popup, modal] = useState(''),
     [menu, toggle] = useState(false),
@@ -517,9 +686,13 @@ function Console({ session: initial, logout }: { session: Session; logout: () =>
   const tool = page !== 'overview'
   const current = nav.find((x) => x[0] === page + '/' + part) || nav.find((x) => x[0] === page) || nav[0]
   const denied = !isAdmin(session) && adminPage(page)
-  const control = page === 'control' && !denied
-  const panel = control ? allPanels.find((p) => p.id === part) : undefined
-  const title = panel?.title ?? current[1]
+  // The settings list replaces the main navigation only inside a settings panel; the
+  // control panel index is itself that list, so it keeps the main navigation.
+  const panel = page === 'control' && !denied ? allPanels.find((p) => p.id === part) : undefined
+  const control = !!panel
+  const app = page === 'packages' && !denied ? appPages['packages/' + part] : undefined
+  const appPackage = app && store.data.packages?.find((p) => p.id === app[1])
+  const title = panel?.title ?? app?.[0] ?? current[1]
   const [back, setBack] = useState('#overview')
   const [filter, setFilter] = useState('')
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1060px)').matches)
@@ -651,7 +824,7 @@ function Console({ session: initial, logout }: { session: Session; logout: () =>
   )
   return (
     <AppContext.Provider
-      value={{ ...store, shell, session, page, part, prefs, setPrefs, modal, notice, sidebarEditor }}
+      value={{ ...store, shell, session, page, part, prefs, setPrefs, popup, modal, notice, sidebarEditor }}
     >
       <div
         ref={shell}
@@ -667,6 +840,14 @@ function Console({ session: initial, logout }: { session: Session; logout: () =>
           hideSettings && !sidebarEditor ? 'hideSettings' : '',
         ].join(' ')}
       >
+        {/* Hash routes rule out an #id link, so move focus directly. */}
+        <button
+          type="button"
+          className="skipLink"
+          onClick={() => shell.current?.querySelector<HTMLElement>('main')?.focus()}
+        >
+          Skip to content
+        </button>
         {mobile ? (
           <Modal.Root
             open={showDrawer}
@@ -677,7 +858,13 @@ function Console({ session: initial, logout }: { session: Session; logout: () =>
           >
             <Modal.Portal container={shell}>
               <Modal.Backdrop className="backdrop" />
-              <Modal.Popup className="drawer" aria-label={control ? 'Control panel' : 'Main navigation'}>
+              {/* Like dialogs, the drawer takes focus itself so its close button shows no ring on open. */}
+              <Modal.Popup
+                ref={drawer}
+                initialFocus={drawer}
+                className="drawer"
+                aria-label={control ? 'Control panel' : 'Main navigation'}
+              >
                 {sidebar}
               </Modal.Popup>
             </Modal.Portal>
@@ -686,24 +873,38 @@ function Console({ session: initial, logout }: { session: Session; logout: () =>
           (!hideSettings || sidebarEditor) && sidebar
         )}
         <div className="surface">
-          <main data-page={page}>
+          <main data-page={page} tabIndex={-1}>
             {!panel && page !== 'files' && (
               <div className="pageHeading">
                 <div className="inline">
                   {opener}
-                  <h1>{denied ? 'Access restricted' : title}</h1>
+                  {app ? (
+                    <div className="appTitle">
+                      <a href="#packages">
+                        <ArrowLeft aria-hidden="true" />
+                        Packages
+                      </a>
+                      <h1>{title}</h1>
+                    </div>
+                  ) : (
+                    <h1>{denied ? 'Access restricted' : title}</h1>
+                  )}
                 </div>
                 <div className="inline">
                   {mobile && (
                     <button
-                      className="icon"
+                      className="btn square"
                       onClick={() => modal('search')}
+                      title="Search"
                       aria-label="Open command palette"
                     >
                       <Search />
                     </button>
                   )}
-                  {control && <DSMlink label="DSM Control Panel" />}
+                  {page === 'control' && !denied && <DSMlink label="DSM Control Panel" />}
+                  {appPackage?.launch && /^SYNO(?:\.[\w$]+)+$/.test(appPackage.launch) && (
+                    <DSMlink app={appPackage.launch} />
+                  )}
                   {!denied && page === 'activity' && (
                     <a className="btn" href="#monitor/logs">
                       All logs
@@ -715,19 +916,21 @@ function Console({ session: initial, logout }: { session: Session; logout: () =>
                     </a>
                   )}
                   {!denied && page !== 'overview' && (
-                    <PinLink id={page + (part ? '/' + part : '')} label={title} />
+                    <PinLink id={page + (part ? '/' + part : '')} label={title} className="btn square" />
                   )}
-                  <button
-                    className="btn square"
-                    title="Refresh"
-                    aria-label="Refresh"
-                    onClick={() => {
-                      void refresh()
-                      if (demo) notice('Demo refreshed')
-                    }}
-                  >
-                    <RefreshCw className={loading ? 'spin' : ''} />
-                  </button>
+                  {page !== 'preferences' && (
+                    <button
+                      className="btn square"
+                      title="Refresh"
+                      aria-label="Refresh"
+                      onClick={() => {
+                        void refresh()
+                        if (demo) notice('Demo refreshed')
+                      }}
+                    >
+                      <RefreshCw className={loading ? 'spin' : ''} />
+                    </button>
+                  )}
                   {page === 'overview' && (
                     <button
                       className="btn customize"
@@ -808,7 +1011,9 @@ function Console({ session: initial, logout }: { session: Session; logout: () =>
             </Suspense>
           </main>
         </div>
-        {popup && !sidebarEditor && <Popup type={popup} key={popup} close={() => modal('')} />}
+        {popup && !sidebarEditor && (
+          <Popup type={popup} key={popup} close={() => modal('')} anchored={!mobile && !control} />
+        )}
         {toast && (
           <div className="toast" role="status">
             <CheckCircle2 />

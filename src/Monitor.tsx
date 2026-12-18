@@ -37,6 +37,24 @@ import { api, bytes, nice } from './format'
 
 const pct = (n?: number | null) => (n == null ? '—' : Number(n.toFixed(2)) + '%')
 const size = (n?: number | null) => (n == null ? '—' : bytes(n))
+// Linux process state codes, spelled out.
+const states: Record<string, string> = {
+  R: 'Running',
+  S: 'Sleeping',
+  D: 'Waiting on disk',
+  I: 'Idle',
+  T: 'Stopped',
+  t: 'Stopped',
+  Z: 'Zombie',
+  X: 'Exited',
+}
+const processState = (code: string) => states[code?.trim()[0]] ?? code
+const levels: [RegExp, string, string][] = [
+  [/err|crit|emerg|alert/i, 'Error', ' mo-error'],
+  [/warn/i, 'Warning', ' mo-alert'],
+  [/info|notice/i, 'Info', ''],
+  [/debug/i, 'Debug', ''],
+]
 const dockerApp = 'SYNO.SDS.Docker.Application'
 const logApp = 'SYNO.SDS.LogCenter.Instance'
 
@@ -458,14 +476,7 @@ function Logs({ container }: { container?: string }) {
             {data.items.map((l, i) => (
               <div className="mo-entry" key={i}>
                 <div>
-                  <span
-                    className={
-                      'mo-level' +
-                      (/err|crit/i.test(l.level) ? ' mo-error' : /warn/i.test(l.level) ? ' mo-alert' : '')
-                    }
-                  >
-                    {l.level}
-                  </span>
+                  <Level value={l.level} />
                   <time>{l.time}</time>
                   <span>{l.user}</span>
                 </div>
@@ -478,6 +489,11 @@ function Logs({ container }: { container?: string }) {
       </Read>
     </section>
   )
+}
+
+function Level({ value }: { value: string }) {
+  const [, label, tone] = levels.find(([test]) => test.test(value)) ?? [null, nice(value || 'Info'), '']
+  return <span className={'mo-level' + tone}>{label}</span>
 }
 
 function ContainerActions({
@@ -688,10 +704,10 @@ function Processes() {
                     <tr>
                       <th>Process</th>
                       <th>PID</th>
-                      <th>State</th>
+                      <th className="mo-text">State</th>
                       <th>CPU</th>
-                      <th>Private</th>
-                      <th>Shared</th>
+                      <th title="Memory used only by this process">Memory</th>
+                      <th title="Memory shared with other processes">Shared</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -699,7 +715,9 @@ function Processes() {
                       <tr key={p.pid}>
                         <td>{p.command}</td>
                         <td>{p.pid}</td>
-                        <td>{p.status}</td>
+                        <td className="mo-text" title={p.status}>
+                          {processState(p.status)}
+                        </td>
                         <td>{pct(p.cpu)}</td>
                         <td>{size(p.memory)}</td>
                         <td>{size(p.shared)}</td>
@@ -726,7 +744,7 @@ export function Monitor() {
     ['docker', 'Docker'],
     ['processes', 'Processes'],
     ['logs', 'Logs'],
-    ['scheduler', 'Scheduler'],
+    ['scheduler', 'Task scheduler'],
   ]
   const page =
     top === 'control' && part === 'tasks' ? 'scheduler' : pages.some(([id]) => part === id) ? part : 'docker'
@@ -785,10 +803,11 @@ function Scheduler() {
                 <div className="rowTitle">
                   <b>{t.name}</b>
                   <small>
-                    {t.owner} · {t.type} ·{' '}
-                    {t.enabled ? 'Next run ' + (t.next || 'not scheduled') : 'Disabled'}
+                    {t.owner} · {nice(t.type || 'task')}
+                    {t.enabled ? ' · Next run ' + (t.next || 'not scheduled') : ''}
                   </small>
                 </div>
+                {!t.enabled && <span className="pill neutral">Disabled</span>}
                 <div className="inline">
                   <button className="btn" onClick={() => select(t)}>
                     History

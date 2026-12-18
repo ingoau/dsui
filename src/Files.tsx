@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -8,13 +9,14 @@ import {
   type MouseEvent,
 } from 'react'
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  CheckSquare,
   ChevronRight,
   ClipboardPaste,
   Copy,
+  CopyPlus,
   Download,
   Ellipsis,
   FileArchive,
@@ -39,10 +41,11 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { Menu } from '@base-ui/react/menu'
 import type { Entry } from '../server/model.ts'
 import { Rows, useList } from './List'
 import { useDirectory } from './store'
-import { bytes, go, shortcut } from './format'
+import { bytes, go, nice, shortcut } from './format'
 import { useApp, Dialog, ErrorBox, DSMlink } from './ui'
 import { chooseRange, parent, inBin, protectedPath } from './filePlan'
 import { dismissTransfer, downloadFile, useTransfers } from './fileTransfers'
@@ -72,7 +75,7 @@ function Progress() {
             {t.error ? ' · ' + t.error : ''}
           </span>
           {t.status === 'running' && <progress value={t.progress} max={100} />}
-          <small>{t.status === 'running' ? t.progress + '%' : t.status}</small>
+          <small>{t.status === 'running' ? t.progress + '%' : nice(t.status)}</small>
           <button
             className="icon"
             aria-label={(t.cancel ? 'Cancel ' : 'Dismiss ') + t.label}
@@ -89,7 +92,7 @@ function Progress() {
 type Clipboard = { job: 'copy' | 'move'; items: Entry[] }
 type Menu = { x: number; y: number; items: Entry[] }
 export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }) {
-  const { part: route, read, session, prefs, setPrefs, notice, data } = useApp()
+  const { part: route, read, session, prefs, setPrefs, notice, data, shell } = useApp()
   const query = route.startsWith('?q=') ? route.slice(3).trim() : ''
   const part = route.startsWith('?q=') ? '' : route
   const demo = session.mode === 'demo'
@@ -98,7 +101,7 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
   const [search, filter] = useState('')
   const remote = useFileSearch()
   const current = useDirectory(part)
-  const { rows, grid, visible, controls, update, resetKey } = useList(
+  const { rows, grid, visible, sort, desc, controls, update, resetKey } = useList(
     'files',
     remote.results?.files ?? current.data,
     remote.results ? '' : search,
@@ -127,6 +130,13 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
   const all = entries.filter((f) => !protectedPath(f.path))
   const canChange = selected.length > 0 && selected.every((f) => !protectedPath(f.path))
   const bin = part && data.shares?.find((s) => s.name === chain[0])?.bin
+  const canOpenBin = !!bin && !inBin(part)
+  const allChosen = all.length > 0 && all.every((f) => selection.has(f.path))
+  const selectAllId = useId()
+  function sortBy(id: string) {
+    // Names read naturally A to Z; sizes and dates are usually wanted largest or newest first.
+    update(sort === id ? { desc: !desc } : { sort: id, desc: id !== 'name' })
+  }
   function clear() {
     select(new Set())
     cursor.current = -1
@@ -312,7 +322,8 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
         e.defaultPrevented ||
         (e.target instanceof HTMLElement &&
           e.target.closest(
-            'input,textarea,select,[contenteditable=true],[role=dialog],[role=menu],[role=listbox]',
+            // Selection checkboxes keep file shortcuts such as copy, cut and delete working.
+            'input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=dialog],[role=menu],[role=listbox]',
           )) ||
         document.querySelector('[role=dialog],[aria-haspopup][aria-expanded=true]')
       )
@@ -332,8 +343,9 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
       else if (key === 'delete' && canChange) review({ job: 'delete', items: selected })
       else if (key === 'f2' && canChange && selected.length === 1) openEdit(selected[0])
       else if (key === 'escape') {
-        clear()
-        copy(undefined)
+        // Esc clears the selection first, so a pending cut or copy survives deselecting.
+        if (selection.size) clear()
+        else copy(undefined)
         if (remote.results) reset()
       } else if ((key === 'backspace' || (e.altKey && key === 'arrowup')) && part) goTo(parent(part))
       else if (!cmd && !e.altKey && (!onButton || onButton.closest('.fileRow')) && entries.length) {
@@ -367,6 +379,114 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
     showMenu(undefined)
     fn()
   }
+  const hint = (keys: string) => <kbd aria-hidden>{keys}</kbd>
+  const menuGroups = [
+    [
+      one?.folder && (
+        <button key="open" onClick={action(() => goTo(one.path))}>
+          <FolderOpen />
+          Open
+        </button>
+      ),
+      one && !one.folder && (
+        <button key="download" onClick={action(() => download(one))}>
+          <Download />
+          Download
+        </button>
+      ),
+      one && remote.results && (
+        <button key="reveal" onClick={action(() => goTo(parent(one.path)))}>
+          <FolderOpen />
+          Show in folder
+        </button>
+      ),
+    ],
+    [
+      one && one.folder && !inBin(one.path) && (
+        <button key="pin" onClick={action(() => pin(one))}>
+          <Pin />
+          {pinned(one) ? 'Unpin from sidebar' : 'Pin to sidebar'}
+        </button>
+      ),
+      one && canEdit && !inBin(one.path) && (
+        <button key="rename" aria-keyshortcuts="F2" onClick={action(() => openEdit(one))}>
+          <PenLine />
+          Rename
+          {hint('F2')}
+        </button>
+      ),
+      one && canEdit && !inBin(one.path) && sharing && (
+        <button key="share" onClick={action(() => share(one))}>
+          <Link2 />
+          Share link…
+        </button>
+      ),
+      one && restore && (
+        <button key="restore" onClick={action(() => review({ job: 'move', items: [one], target: restore }))}>
+          <RotateCcw />
+          Restore…
+        </button>
+      ),
+    ],
+    [
+      canEdit && (
+        <button key="copy" onClick={action(() => save('copy', picked))}>
+          <Copy />
+          Copy
+          {hint(shortcut + ' C')}
+        </button>
+      ),
+      canEdit && (
+        <button key="cut" onClick={action(() => save('move', picked))}>
+          <Scissors />
+          Cut
+          {hint(shortcut + ' X')}
+        </button>
+      ),
+      clipboard && destination && !inBin(destination) && (
+        <button key="paste" onClick={action(() => paste(destination))}>
+          <ClipboardPaste />
+          {one?.folder ? 'Paste into folder' : 'Paste here'}
+          {!one?.folder && hint(shortcut + ' V')}
+        </button>
+      ),
+      canEdit && (
+        <button key="copyTo" onClick={action(() => review({ job: 'copy', items: picked }))}>
+          <CopyPlus />
+          Copy to…
+        </button>
+      ),
+      canEdit && (
+        <button key="moveTo" onClick={action(() => review({ job: 'move', items: picked }))}>
+          <MoveRight />
+          Move to…
+        </button>
+      ),
+    ],
+    [
+      one && (
+        <button key="properties" onClick={action(() => inspect(one))}>
+          <Info />
+          Properties
+        </button>
+      ),
+    ],
+    [
+      canEdit && (
+        <button
+          key="delete"
+          className="danger"
+          onClick={action(() => review({ job: 'delete', items: picked }))}
+        >
+          <Trash2 />
+          Delete…
+          {hint('Del')}
+        </button>
+      ),
+    ],
+  ]
+    .map((group) => group.filter(Boolean))
+    .filter((group) => group.length)
   return (
     <article
       ref={panel}
@@ -428,9 +548,35 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
         </div>
         <div className="inline fmNavActions">
           {tools}
+          {clipboard && (
+            <span className="inline fmClipboard">
+              <button
+                className="btn"
+                disabled={!part || inBin(part)}
+                aria-label={'Paste ' + clipboard.items.length + ' (' + clipboard.job + ')'}
+                title={
+                  !part || inBin(part) ? 'Open a folder to paste here' : 'Paste here (' + shortcut + ' V)'
+                }
+                onClick={() => paste()}
+              >
+                <ClipboardPaste />
+                <span>
+                  Paste {clipboard.items.length} ({clipboard.job})
+                </span>
+              </button>
+              <button
+                className="icon"
+                aria-label="Clear clipboard"
+                title="Clear clipboard"
+                onClick={() => copy(undefined)}
+              >
+                <X />
+              </button>
+            </span>
+          )}
           {sharing && (
             <button
-              className="icon"
+              className="icon fmWide"
               title="Sharing links"
               aria-label="Manage sharing links"
               onClick={() => go('sharing')}
@@ -440,13 +586,56 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
           )}
           {bin && !inBin(part) && (
             <button
-              className="icon"
+              className="icon fmWide"
               title="Recycle bin"
               aria-label="Open recycle bin"
               onClick={() => goTo('/' + chain[0] + '/#recycle')}
             >
               <Trash2 />
             </button>
+          )}
+          {/* Very narrow screens fold the secondary controls into one menu so the bar stays on one row. */}
+          {(sharing || canOpenBin || (!part && (session.admin !== false || session.mode === 'live'))) && (
+            <Menu.Root modal={false}>
+              <Menu.Trigger className="icon fmMore" title="More" aria-label="More folder actions">
+                <Ellipsis />
+              </Menu.Trigger>
+              <Menu.Portal container={shell}>
+                <Menu.Positioner className="positioner" align="end" sideOffset={4} collisionPadding={8}>
+                  <Menu.Popup className="options" aria-label="More folder actions">
+                    {sharing && (
+                      <Menu.Item className="option" onClick={() => go('sharing')}>
+                        Sharing links
+                      </Menu.Item>
+                    )}
+                    {canOpenBin && (
+                      <Menu.Item className="option" onClick={() => goTo('/' + chain[0] + '/#recycle')}>
+                        Recycle bin
+                      </Menu.Item>
+                    )}
+                    {!part && session.admin !== false && (
+                      <Menu.Item className="option" onClick={() => go('shares')}>
+                        Manage shares
+                      </Menu.Item>
+                    )}
+                    {!part && session.mode === 'live' && (
+                      <Menu.Item
+                        className="option"
+                        render={
+                          <a
+                            href={session.url + '/index.cgi?launchApp=SYNO.SDS.App.FileStation3.Instance'}
+                            target="_blank"
+                            rel="noreferrer"
+                          />
+                        }
+                      >
+                        File Station
+                      </Menu.Item>
+                    )}
+                  </Menu.Popup>
+                </Menu.Positioner>
+              </Menu.Portal>
+            </Menu.Root>
           )}
           {part ? (
             !inBin(part) && (
@@ -485,11 +674,13 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
           ) : (
             <>
               {session.admin !== false && (
-                <button className="btn" onClick={() => go('shares')}>
+                <button className="btn fmWide" onClick={() => go('shares')}>
                   Manage shares
                 </button>
               )}
-              <DSMlink label="File Station" app="SYNO.SDS.App.FileStation3.Instance" />
+              <span className="fmWide">
+                <DSMlink label="File Station" app="SYNO.SDS.App.FileStation3.Instance" />
+              </span>
             </>
           )}
         </div>
@@ -524,6 +715,11 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
           )}
         </form>
         <div className="inline">
+          {current.data && !remote.results && !error && entries.length > 0 && (
+            <small className="fmCount" role="status">
+              {entries.length} {entries.length === 1 ? 'item' : 'items'}
+            </small>
+          )}
           {controls}
           <button
             className="icon"
@@ -555,70 +751,134 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
         </div>
       )}
       <Progress />
-      {(all.length > 0 || clipboard) && (
-        <div className="fmBar">
+      {entries.length > 0 && !error && (
+        <div
+          className={
+            'fmBar' +
+            (selected.length ? ' fmSelecting' : ' fmHead') +
+            (!all.length && !selected.length ? ' fmNothingToSelect' : '')
+          }
+        >
           {all.length > 0 && (
-            <button
-              className="btn"
-              aria-label={
-                selected.length && all.every((f) => selection.has(f.path)) ? 'Clear selection' : 'Select all'
-              }
-              onClick={() => (all.every((f) => selection.has(f.path)) ? clear() : selectAll())}
-            >
-              <CheckSquare />
-              {selected.length ? selected.length + ' selected' : 'Select all'}
-            </button>
+            <input
+              id={selectAllId}
+              className="fmCheck"
+              type="checkbox"
+              aria-label={allChosen ? 'Clear selection' : 'Select all'}
+              title={allChosen ? 'Clear selection' : 'Select all (' + shortcut + ' A)'}
+              checked={allChosen}
+              ref={(box) => {
+                if (box) box.indeterminate = selected.length > 0 && !allChosen
+              }}
+              onChange={() => (allChosen ? clear() : selectAll())}
+            />
           )}
-          {canChange && (
+          {selected.length ? (
             <>
+              <b className="fmSelectedCount">{selected.length} selected</b>
+              {selected.length === 1 && !selected[0].folder && (
+                <button
+                  className="icon"
+                  aria-label={'Download ' + selected[0].name}
+                  title="Download"
+                  onClick={() => download(selected[0])}
+                >
+                  <Download />
+                </button>
+              )}
+              {canChange && (
+                <>
+                  <button
+                    className="icon fmWide"
+                    aria-label="Copy"
+                    title={'Copy (' + shortcut + ' C)'}
+                    onClick={() => save('copy', selected)}
+                  >
+                    <Copy />
+                  </button>
+                  <button
+                    className="icon fmWide"
+                    aria-label="Cut"
+                    title={'Cut (' + shortcut + ' X)'}
+                    onClick={() => save('move', selected)}
+                  >
+                    <Scissors />
+                  </button>
+                  <button className="btn fmWide" onClick={() => review({ items: selected, job: 'copy' })}>
+                    Copy to…
+                  </button>
+                  <button className="btn fmWide" onClick={() => review({ items: selected, job: 'move' })}>
+                    Move to…
+                  </button>
+                  <button
+                    className="icon danger"
+                    aria-label="Delete selected"
+                    title="Delete (Del)"
+                    onClick={() => review({ items: selected, job: 'delete' })}
+                  >
+                    <Trash2 />
+                  </button>
+                </>
+              )}
               <button
                 className="icon"
-                aria-label="Copy"
-                title={'Copy (' + shortcut + ' C)'}
-                onClick={() => save('copy', selected)}
+                aria-label="More actions for selection"
+                title="More actions"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  showMenu({ items: selected, x: rect.left, y: rect.bottom + 4 })
+                }}
               >
-                <Copy />
+                <Ellipsis />
               </button>
               <button
-                className="icon"
-                aria-label="Cut"
-                title={'Cut (' + shortcut + ' X)'}
-                onClick={() => save('move', selected)}
+                className="icon fmDeselect"
+                aria-label="Deselect"
+                title="Clear selection (Esc)"
+                onClick={clear}
               >
-                <Scissors />
-              </button>
-              <button className="btn" onClick={() => review({ items: selected, job: 'copy' })}>
-                Copy to…
-              </button>
-              <button className="btn" onClick={() => review({ items: selected, job: 'move' })}>
-                Move to…
-              </button>
-              <button
-                className="icon danger"
-                aria-label="Delete selected"
-                title="Delete selected"
-                onClick={() => review({ items: selected, job: 'delete' })}
-              >
-                <Trash2 />
-              </button>
-              <button className="icon" aria-label="Deselect" onClick={clear}>
                 <X />
               </button>
             </>
-          )}
-          {clipboard && (
+          ) : (
             <>
-              <button className="btn" disabled={!part || inBin(part)} onClick={() => paste()}>
-                <ClipboardPaste />
-                Paste {clipboard.items.length} ({clipboard.job})
-              </button>
-              <button className="icon" aria-label="Clear clipboard" onClick={() => copy(undefined)}>
-                <X />
-              </button>
+              {!grid && (
+                <div className="fmColumns">
+                  {(
+                    [
+                      ['name', 'Name', true],
+                      ['size', 'Size', visible('size')],
+                      ['modified', 'Modified', visible('modified')],
+                    ] as const
+                  ).map(
+                    ([id, label, shown]) =>
+                      shown && (
+                        <button
+                          key={id}
+                          className={'fmColumn' + (sort === id ? ' active' : '')}
+                          aria-label={
+                            'Sort by ' +
+                            label.toLowerCase() +
+                            (sort === id ? (desc ? ', descending' : ', ascending') : '')
+                          }
+                          title={sort === id ? 'Reverse order' : 'Sort by ' + label.toLowerCase()}
+                          onClick={() => sortBy(id)}
+                        >
+                          {id !== 'name' && sort === id && (desc ? <ArrowDown /> : <ArrowUp />)}
+                          {label}
+                          {id === 'name' && sort === id && (desc ? <ArrowDown /> : <ArrowUp />)}
+                        </button>
+                      ),
+                  )}
+                  <span className="fmColumnActions" />
+                </div>
+              )}
+              {all.length > 0 && (
+                <label htmlFor={selectAllId} className={'fmSelectAll' + (grid ? '' : ' fmNarrowOnly')}>
+                  Select all
+                </label>
+              )}
             </>
-          )}
-          {!selected.length && !clipboard && (current.data || remote.results) && (
-            <small>{entries.length} items</small>
           )}
         </div>
       )}
@@ -638,6 +898,9 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
                   'fileRow' +
                   (!grid && (visible('size') || visible('modified')) ? ' hasMeta' : '') +
                   (chosen ? ' fmSelected' : '') +
+                  (clipboard?.job === 'move' && clipboard.items.some((item) => item.path === f.path)
+                    ? ' fmCut'
+                    : '') +
                   (dropTarget === f.path ? ' fmOver' : '')
                 }
                 draggable={!locked}
@@ -660,6 +923,7 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
                   if (!e.shiftKey && !e.ctrlKey && !e.metaKey) activate(f)
                 }}
               >
+                {locked && all.length > 0 && <span className="fmCheck" aria-hidden />}
                 {!locked && (
                   <input
                     className="fmCheck"
@@ -745,14 +1009,19 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
           }}
         </Rows>
       ) : (
-        <div className="empty">
-          {remote.results?.working
-            ? 'Searching…'
-            : search
-              ? 'No matching items'
-              : inBin(part)
-                ? 'The recycle bin is empty'
-                : 'This folder is empty'}
+        <div className="empty fmEmpty">
+          <b>
+            {remote.results?.working
+              ? 'Searching…'
+              : search
+                ? 'No matching items'
+                : inBin(part)
+                  ? 'The recycle bin is empty'
+                  : 'This folder is empty'}
+          </b>
+          {!search && !remote.results && part && !inBin(part) && (
+            <small>Drop files here or choose Upload.</small>
+          )}
         </div>
       )}
       {!!menu && (
@@ -771,105 +1040,39 @@ export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }
             }
           }}
         >
-          <strong>{one ? one.name : picked.length + ' selected'}</strong>
-          {one?.folder && (
-            <button onClick={action(() => goTo(one.path))}>
-              <FolderOpen />
-              Open
-            </button>
-          )}
-          {one && !one.folder && (
-            <button onClick={action(() => download(one))}>
-              <Download />
-              Download
-            </button>
-          )}
-          {one && remote.results && (
-            <button onClick={action(() => goTo(parent(one.path)))}>
-              <FolderOpen />
-              Show in folder
-            </button>
-          )}
-          {one && one.folder && !inBin(one.path) && (
-            <button onClick={action(() => pin(one))}>
-              <Pin />
-              {pinned(one) ? 'Unpin' : 'Pin to sidebar'}
-            </button>
-          )}
-          {one && canEdit && !inBin(one.path) && (
-            <button onClick={action(() => openEdit(one))}>
-              <PenLine />
-              Rename
-            </button>
-          )}
-          {one && canEdit && !inBin(one.path) && sharing && (
-            <button onClick={action(() => share(one))}>
-              <Link2 />
-              Share link…
-            </button>
-          )}
-          {one && restore && (
-            <button onClick={action(() => review({ job: 'move', items: [one], target: restore }))}>
-              <RotateCcw />
-              Restore…
-            </button>
-          )}
-          {canEdit && (
-            <>
-              <button onClick={action(() => save('copy', picked))}>
-                <Copy />
-                Copy
-              </button>
-              <button onClick={action(() => save('move', picked))}>
-                <Scissors />
-                Cut
-              </button>
-            </>
-          )}
-          {clipboard && destination && !inBin(destination) && (
-            <button onClick={action(() => paste(destination))}>
-              <ClipboardPaste />
-              Paste here
-            </button>
-          )}
-          {canEdit && (
-            <>
-              <button onClick={action(() => review({ job: 'copy', items: picked }))}>
-                <Copy />
-                Copy to…
-              </button>
-              <button onClick={action(() => review({ job: 'move', items: picked }))}>
-                <MoveRight />
-                Move to…
-              </button>
-              <button className="danger" onClick={action(() => review({ job: 'delete', items: picked }))}>
-                <Trash2 />
-                Delete…
-              </button>
-            </>
-          )}
-          {one && (
-            <button onClick={action(() => inspect(one))}>
-              <Info />
-              Properties
-            </button>
-          )}
+          <strong>
+            {one ? (one.name === '#recycle' ? 'Recycle bin' : one.name) : picked.length + ' selected'}
+          </strong>
+          {menuGroups.map((group, i) => (
+            <div key={i} className="fmMenuGroup">
+              {group}
+            </div>
+          ))}
         </div>
       )}
       {edit && <NameDialog entry={edit} close={() => openEdit(undefined)} renamed={reset} />}
       {details && (
         <Dialog title="Properties" close={() => inspect(undefined)}>
-          <div className="fmDetails">
-            <b>{details.name}</b>
-            <p>{details.path}</p>
-            <p>{details.folder ? 'Folder' : bytes(details.size)}</p>
-            <p>Modified {details.modified ? new Date(details.modified).toLocaleString() : '—'}</p>
-          </div>
+          <dl className="fmDetails">
+            <dt>Name</dt>
+            <dd>{details.name === '#recycle' ? 'Recycle bin' : details.name}</dd>
+            <dt>Location</dt>
+            <dd>{parent(details.path) || '/'}</dd>
+            <dt>{details.folder ? 'Type' : 'Size'}</dt>
+            <dd>{details.folder ? 'Folder' : bytes(details.size)}</dd>
+            <dt>Modified</dt>
+            <dd>{details.modified ? new Date(details.modified).toLocaleString() : '—'}</dd>
+          </dl>
           <footer>
             <button className="btn" onClick={() => inspect(undefined)}>
               Close
             </button>
-            {!details.folder && (
+            {details.folder ? (
+              <button className="btn primary" onClick={() => goTo(details.path)}>
+                <FolderOpen />
+                Open
+              </button>
+            ) : (
               <button className="btn primary" onClick={() => download(details)}>
                 <Download />
                 Download

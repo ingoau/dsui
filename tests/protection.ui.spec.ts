@@ -28,17 +28,27 @@ async function confirm(page: Page, action: string, name: string) {
   await expect(form).toHaveCount(0)
 }
 
-test('inspect a drive and confirm a S.M.A.R.T. test, then start and pause a scrub', async ({ page }) => {
+// Reversible actions use a plain confirmation without the typed-name step.
+async function proceed(page: Page, action: string) {
+  const form = page.locator('.protectForm')
+  await expect(form.getByLabel(/to confirm/)).toHaveCount(0)
+  await form.getByRole('button', { name: action, exact: true }).click()
+  await expect(form).toHaveCount(0)
+}
+
+test('inspect a drive and start a S.M.A.R.T. test, then start and pause a scrub without typing names', async ({
+  page,
+}) => {
   await demo(page, 'storage')
   await press(page, 'Drive 1')
   await press(page, 'Quick test')
-  await confirm(page, 'Quick test', 'Drive 1')
+  await proceed(page, 'Quick test')
   await expect(page.getByRole('button', { name: 'Stop test' })).toBeVisible()
   await page.keyboard.press('Escape')
   await press(page, 'Run scrub')
-  await confirm(page, 'Run scrub', 'Storage pool 1')
+  await proceed(page, 'Run scrub')
   await press(page, 'Pause scrub')
-  await confirm(page, 'Pause scrub', 'Storage pool 1')
+  await proceed(page, 'Pause scrub')
   await expect(page.locator('.protectPage')).toContainText('Paused')
 })
 
@@ -66,10 +76,10 @@ test('capture a share snapshot, keep a safety copy before a rollback and resume 
   await demo(page, 'protection/snapshots%2FMedia')
   await press(page, 'Take snapshot')
   await page.getByLabel('Description (optional)').fill('Before edits')
-  await confirm(page, 'Take snapshot', 'Media')
+  await proceed(page, 'Take snapshot')
   await expect(page.locator('.protectPage')).toContainText('Before edits')
-  await press(page, 'Rollback')
-  await confirm(page, 'Rollback', 'RESTORE Media')
+  await press(page, 'Roll back')
+  await confirm(page, 'Roll back', 'RESTORE Media')
   await expect(page.locator('.protectPage')).toContainText('Safety copy before restore')
   await page.locator('.protectTabs').getByText('Cloud Sync').click()
   await press(page, 'Resume')
@@ -84,11 +94,11 @@ test('edit snapshot metadata, adjust a schedule and delete a single unlocked res
   await demo(page, 'protection/snapshots%2FMedia')
   await press(page, 'Edit schedule')
   await page.getByLabel('NAS local time').fill('08:20')
-  await confirm(page, 'Save schedule', 'Media')
+  await proceed(page, 'Save schedule')
   await expect(page.locator('.protectPage')).toContainText('08:20')
   await press(page, 'Edit snapshot')
   await page.getByLabel('Description', { exact: true }).fill('Quarterly')
-  await confirm(page, 'Save snapshot', 'Media')
+  await proceed(page, 'Save snapshot')
   await expect(page.locator('.protectPage')).toContainText('Quarterly')
   await press(page, 'Edit snapshot')
   await press(page, 'Delete snapshot…')

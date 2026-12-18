@@ -38,10 +38,18 @@ export function useNotifications() {
   }
 }
 export function Notifications({ close }: { close: () => void }) {
+  return (
+    <Dialog title="Notifications" close={close}>
+      <NotificationList close={close} />
+    </Dialog>
+  )
+}
+// Shared by the mobile dialog and the sidebar popover.
+export function NotificationList({ close }: { close: () => void }) {
   const { session } = useApp()
   const { items, error } = useNotifications()
   return (
-    <Dialog title="Notifications" close={close}>
+    <>
       {items?.map((e, i) => (
         <ActivityRow key={i} entry={e} />
       ))}
@@ -65,7 +73,7 @@ export function Notifications({ close }: { close: () => void }) {
         )}
         <DSMlink label="DSM notifications" app="SYNO.SDS.DSMNotify.ShowAll.Instance" />
       </footer>
-    </Dialog>
+    </>
   )
 }
 type Job = {

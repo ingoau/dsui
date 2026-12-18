@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Download, Files, Upload } from 'lucide-react'
+import { ArrowUpRight, Download, Files, Link2Off, Upload } from 'lucide-react'
 import { nativeDownload } from './nativeDownload'
 import './publicShare.css'
 
@@ -93,8 +93,13 @@ export function PublicShare() {
               </a>
             </div>
           </>
+        ) : error ? (
+          <h1>
+            <Link2Off />
+            Link unavailable
+          </h1>
         ) : (
-          !error && <p>Opening link…</p>
+          <p>Opening link…</p>
         )}
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}

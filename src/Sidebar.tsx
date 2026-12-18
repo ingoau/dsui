@@ -1,7 +1,15 @@
 import { appDestination, appPinKey } from './appRuntime'
 import { Menu } from '@base-ui/react/menu'
-import { useNotifications } from './Jobs'
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { Popover } from '@base-ui/react/popover'
+import { NotificationList, useNotifications } from './Jobs'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -64,7 +72,16 @@ function useLayout() {
   }
   return { layout, save, canonical }
 }
-export function PinLink({ id: key, label }: { id: string; label: string }) {
+export function PinLink({
+  id: key,
+  label,
+  className = 'icon',
+}: {
+  id: string
+  label: string
+  /** Page headers pass `btn square` so the pin matches the refresh button beside it. */
+  className?: string
+}) {
   const { layout, save, canonical } = useLayout()
   const { notice } = useApp()
   const id = canonical(key)
@@ -73,7 +90,7 @@ export function PinLink({ id: key, label }: { id: string; label: string }) {
   return (
     <button
       type="button"
-      className="icon"
+      className={className}
       title={action}
       aria-pressed={pinned}
       aria-label={action}
@@ -493,7 +510,7 @@ function SidebarEdit({ mode, done }: { mode: SidebarEditorMode; done: () => void
           Done
         </button>
       </div>
-      <p className="sbHint">Drag to reorder, or focus a link and press Alt+↑/↓.</p>
+      <p className="sbHint">Drag to reorder. On a focused link, Alt+↑ and Alt+↓ move it.</p>
       <div className="sbBody">
         {layout.map((g, gi) => (gi === MANAGEMENT ? null : section(g, gi)))}
         {admin && (
@@ -609,17 +626,33 @@ function SidebarEdit({ mode, done }: { mode: SidebarEditorMode; done: () => void
 }
 
 export function Transfers({ close }: { close: () => void }) {
-  const items = useTransfers()
   return (
     <Dialog title="Transfers" close={close}>
+      <TransferList />
+    </Dialog>
+  )
+}
+function TransferList() {
+  const items = useTransfers()
+  return (
+    <>
       {!items.length ? (
-        <p>No transfers this session.</p>
+        <p>No transfers yet. Uploads and downloads you start in Files appear here until you reload.</p>
       ) : (
         items.map((t) => (
           <div key={t.id} className="setting">
             <div>
               <b>{t.label}</b>
-              <p>{t.error || t.status}</p>
+              <p>
+                {t.error ||
+                  (t.status === 'running'
+                    ? Math.round(t.progress) + '% transferred'
+                    : t.status === 'done'
+                      ? 'Completed'
+                      : t.status === 'cancelled'
+                        ? 'Cancelled'
+                        : 'Failed')}
+              </p>
               {t.status === 'running' && <progress max={100} value={t.progress} />}
             </div>
             {t.status === 'running' ? (
@@ -636,7 +669,65 @@ export function Transfers({ close }: { close: () => void }) {
           </div>
         ))
       )}
-    </Dialog>
+    </>
+  )
+}
+// Desktop shows the footer's transfers and notifications next to their buttons; the
+// popup state stays in the shell so command palette actions can open them too.
+function FootPopover({
+  id,
+  title,
+  trigger,
+  opened,
+  children,
+}: {
+  id: string
+  title: string
+  trigger: ReactElement
+  opened?: () => void
+  children: ReactNode
+}) {
+  const { shell, popup, modal } = useApp()
+  const panel = useRef<HTMLDivElement>(null)
+  const anchor = useRef<HTMLButtonElement>(null)
+  // Open clear of the sidebar edge rather than over it, whether it is full width or a rail.
+  const offset = () => {
+    const button = anchor.current?.getBoundingClientRect()
+    const edge = anchor.current?.closest('aside')?.getBoundingClientRect().right
+    return button && edge ? Math.max(8, edge - button.right + 8) : 10
+  }
+  return (
+    <Popover.Root
+      open={popup === id}
+      onOpenChange={(open) => {
+        if (open) opened?.()
+        modal(open ? id : '')
+      }}
+    >
+      <Popover.Trigger ref={anchor} render={trigger} />
+      <Popover.Portal container={shell}>
+        <Popover.Positioner
+          className="positioner"
+          side="right"
+          align="end"
+          sideOffset={offset}
+          collisionPadding={8}
+        >
+          {/* The panel itself takes focus, so opening it by mouse shows no focus ring. */}
+          <Popover.Popup ref={panel} className="footPopover" initialFocus={panel}>
+            <section className="dialogBody">
+              <header>
+                <Popover.Title>{title}</Popover.Title>
+                <Popover.Close className="icon" aria-label="Close">
+                  <X />
+                </Popover.Close>
+              </header>
+              {children}
+            </section>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 export function Sidebar({
@@ -673,8 +764,24 @@ export function Sidebar({
   }
   const admin = isAdmin(session)
   const unread = useNotifications().latest > lastSeen
+  const transferLabel = (
+    <>
+      <ArrowDownUp />
+      <span>Transfers</span>
+      {!!transfers.length && <strong>{transfers.length}</strong>}
+    </>
+  )
+  const notificationLabel = (
+    <>
+      <Bell />
+      <span>Notifications</span>
+      {unread && <i />}
+    </>
+  )
   const user = session.mode === 'demo' ? 'Alex Morgan' : session.user
-  const files = page === 'files' && tree && (mobile || !prefs.rail)
+  // Sharing links is part of Files, so it keeps the folder tree in the sidebar.
+  const fileArea = page === 'files' || page === 'sharing'
+  const files = fileArea && tree && (mobile || !prefs.rail)
   const navItem = (id: string, gi: number) => {
     if (!admin && adminPage(id)) return null
     if (
@@ -793,7 +900,7 @@ export function Sidebar({
                       </div>
                     ),
                   )}
-                  {page === 'files' && (
+                  {fileArea && (
                     <button className="returnLink" onClick={() => setTree(true)}>
                       <FolderClosed />
                       Folder tree
@@ -804,28 +911,45 @@ export function Sidebar({
             </nav>
           )}
           <div className="asideFoot" hidden={!!editing}>
-            <button title="Transfers" onClick={() => open('transfers')}>
-              <ArrowDownUp />
-              <span>Transfers</span>
-              {!!transfers.length && <strong>{transfers.length}</strong>}
-            </button>
+            {mobile ? (
+              <button title="Transfers" onClick={() => open('transfers')}>
+                {transferLabel}
+              </button>
+            ) : (
+              <FootPopover
+                id="transfers"
+                title="Transfers"
+                trigger={<button title="Transfers">{transferLabel}</button>}
+              >
+                <TransferList />
+              </FootPopover>
+            )}
             {admin && (
               <a href="#jobs" title="Background tasks" onClick={close}>
                 <ListChecks />
                 <span>Background tasks</span>
               </a>
             )}
-            <button
-              title="Notifications"
-              onClick={() => {
-                seen()
-                open('notifications')
-              }}
-            >
-              <Bell />
-              <span>Notifications</span>
-              {unread && <i />}
-            </button>
+            {mobile ? (
+              <button
+                title="Notifications"
+                onClick={() => {
+                  seen()
+                  open('notifications')
+                }}
+              >
+                {notificationLabel}
+              </button>
+            ) : (
+              <FootPopover
+                id="notifications"
+                title="Notifications"
+                opened={seen}
+                trigger={<button title="Notifications">{notificationLabel}</button>}
+              >
+                <NotificationList close={() => modal('')} />
+              </FootPopover>
+            )}
             <div className="dsProfile">
               <Menu.Root modal={false}>
                 <Menu.Trigger title={user} aria-label={'Account menu for ' + user}>

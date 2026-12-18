@@ -16,7 +16,9 @@ export function ago(t: number) {
           : new Date(t).toLocaleDateString()
 }
 export function health(s: string) {
-  return /^(healthy|ok|normal|good|initialized|running|connected|active|enable|enabled|online)$/i.test(s)
+  return /^(healthy|ok|normal|good|initialized|running|connected|active|enable|enabled|online|success|successful|succeeded|completed|passed|up to date|uptodate)$/i.test(
+    s,
+  )
 }
 export function go(page: string, part = '') {
   location.hash = page + (part ? '/' + encodeURIComponent(part) : '')

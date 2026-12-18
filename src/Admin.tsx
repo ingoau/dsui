@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Tabs } from '@base-ui/react/tabs'
 import {
   ArrowUpRight,
   Check,
@@ -192,11 +193,13 @@ function Edit({
   change,
   cancel,
   done,
+  actions,
 }: {
   subject: Subject
   change: Change
   cancel: () => void
   done: () => void
+  actions?: ReactNode
 }) {
   const { area } = subject
   const { read, run, notice, session } = useApp()
@@ -260,7 +263,14 @@ function Edit({
   }
   return (
     <form className="adminEdit" onSubmit={submit}>
-      <h3>{heading}</h3>
+      {actions ? (
+        <div className="adminEditHead">
+          <h3>{heading}</h3>
+          <div className="inline">{actions}</div>
+        </div>
+      ) : (
+        <h3>{heading}</h3>
+      )}
       {label && (removing || area === 'cert') && <small>{label}</small>}
       {review ? (
         <>
@@ -345,7 +355,13 @@ function Edit({
   )
 }
 
-export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDeleted?: () => void }) {
+export function AdminTable({
+  area,
+  name,
+  groups,
+  onDeleted,
+  close,
+}: Subject & { onDeleted?: () => void; close?: () => void }) {
   const { read } = useApp()
   const client = useQueryClient()
   const subject = { area, name, groups }
@@ -386,42 +402,92 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
         : summary.join(' ').toLowerCase().includes(filter.trim().toLowerCase()),
     )
   const titled = area === 'firewall' || area === 'users' || area === 'recipients'
-  const count = data.rows.length === 1 ? '1 entry' : data.rows.length + ' entries'
+  // A dialog scoped to one account or folder shows just that row, so a total would mislead.
+  const scoped = !!name && (area === 'users' || area === 'groups' || area === 'shares')
+  const removable = (row: Values) =>
+    !!config.newRow || row.removable === true || area === 'acl' || area === 'bonds'
+  // An account dialog opens straight into its editable profile; password and removal stay one click away.
+  const profile = scoped && rows.length === 1 && !rows[0].row.readOnly ? rows[0] : null
+  if (profile) {
+    const { row, index, summary } = profile
+    return (
+      <div className="adminTable">
+        {error && <StaleError message={error.message} retry={() => void refetch()} />}
+        <Edit
+          key={JSON.stringify(row)}
+          subject={subject}
+          change={{ verb: 'update', index, original: row, revision: data.revision }}
+          cancel={() => close?.()}
+          done={() => {
+            void client.invalidateQueries({ queryKey: ['detail', 'admin'] })
+            close?.()
+          }}
+          actions={
+            <>
+              {area === 'users' && (
+                <button type="button" className="btn" onClick={() => edit('password', index, row)}>
+                  <KeyRound />
+                  Password
+                </button>
+              )}
+              {removable(row) && (
+                <button
+                  type="button"
+                  className="btn square danger"
+                  title="Remove"
+                  aria-label={'Remove ' + summary[0]}
+                  onClick={() => edit('remove', index, row)}
+                >
+                  <Trash2 />
+                </button>
+              )}
+            </>
+          }
+        />
+      </div>
+    )
+  }
+  const count = scoped
+    ? ''
+    : (filter.trim() ? rows.length + ' of ' : '') +
+      (data.rows.length === 1 ? '1 entry' : data.rows.length + ' entries')
   return (
     <div className="adminTable">
-      <div className="toolbar adminHead">
-        <div className="adminTitle">
-          {titled && <h2>{config.title}</h2>}
-          <small>{count}</small>
-        </div>
-        <div className="inline">
-          {(area === 'rules' || data.rows.length > 7 || filter) &&
-            !['users', 'groups', 'shares'].includes(area) && (
-              <input
-                type="search"
-                value={filter}
-                onChange={(e) => find(e.target.value)}
-                aria-label={'Filter ' + config.title}
-                placeholder="Filter…"
-              />
+      {!scoped && (
+        <div className="toolbar adminHead">
+          <div className="adminTitle">
+            {titled && <h2>{config.title}</h2>}
+            {count && <small>{count}</small>}
+          </div>
+          <div className="inline">
+            {(area === 'rules' || data.rows.length > 7 || filter) &&
+              !['users', 'groups', 'shares'].includes(area) && (
+                <input
+                  type="search"
+                  value={filter}
+                  onChange={(e) => find(e.target.value)}
+                  aria-label={'Filter ' + config.title}
+                  placeholder="Filter…"
+                />
+              )}
+            {newEntry && (
+              <button className="btn primary" onClick={() => edit('create', -1, newEntry)}>
+                <Plus />
+                {config.action}
+              </button>
             )}
-          {newEntry && (
-            <button className="btn primary" onClick={() => edit('create', -1, newEntry)}>
-              <Plus />
-              {config.action}
+            <button
+              className="btn square"
+              aria-label={'Reload ' + config.title}
+              title={'Reload ' + config.title}
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className={isFetching ? 'spin' : ''} />
             </button>
-          )}
-          <button
-            className="btn square"
-            aria-label={'Reload ' + config.title}
-            title={'Reload ' + config.title}
-            disabled={isFetching}
-            onClick={() => void refetch()}
-          >
-            <RefreshCw className={isFetching ? 'spin' : ''} />
-          </button>
+          </div>
         </div>
-      </div>
+      )}
       {error && <StaleError message={error.message} retry={() => void refetch()} />}
       {data.message && <p className="adminMessage">{data.message}</p>}
       {!rows.length &&
@@ -469,7 +535,7 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
                     <Pencil />
                     Edit
                   </button>
-                  {(config.newRow || row.removable === true || area === 'acl' || area === 'bonds') && (
+                  {removable(row) && (
                     <button
                       className="btn square danger"
                       title="Remove"
@@ -509,17 +575,18 @@ export function AccessDialog({
     area === 'quotas' && session.mode === 'live' && !session.apis?.includes('SYNO.Core.Share.Quota')
   return (
     <Dialog title={name} close={close} wide>
-      <div
-        className="adminNav"
-        role="group"
-        aria-label={account ? 'Account settings' : 'Shared folder settings'}
-      >
-        {tabs.map((id) => (
-          <button className="btn" key={id} aria-pressed={area === id} onClick={() => show(id)}>
-            {areas[id].title}
-          </button>
-        ))}
-      </div>
+      <Tabs.Root value={area} onValueChange={(id) => show(id as AdminArea)}>
+        <Tabs.List
+          className="tabs adminTabs"
+          aria-label={account ? 'Account settings' : 'Shared folder settings'}
+        >
+          {tabs.map((id) => (
+            <Tabs.Tab key={id} value={id}>
+              {areas[id].title}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs.Root>
       {perAccount ? (
         <p>
           This version of DSM manages quotas per account. In{' '}
@@ -533,7 +600,14 @@ export function AccessDialog({
           <AdminTable key={scope} area={area} name={name} groups={scope === 'groups'} />
         </AccountTabs>
       ) : (
-        <AdminTable key={area} area={area} name={name} groups={initial === 'groups'} onDeleted={close} />
+        <AdminTable
+          key={area}
+          area={area}
+          name={name}
+          groups={initial === 'groups'}
+          onDeleted={close}
+          close={close}
+        />
       )}
       <footer>
         <AdminLink

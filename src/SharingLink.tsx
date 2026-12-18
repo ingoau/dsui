@@ -68,7 +68,11 @@ export function LinkDetails({ link, manual = false }: { link: SharingLink; manua
           aria-label="Sharing link"
           readOnly
           value={sharingURL(link)}
-          onFocus={(e) => e.target.select()}
+          onFocus={(e) => {
+            e.target.select()
+            // Selecting scrolls to the end of the URL; keep its start (the host) in view.
+            e.target.scrollLeft = 0
+          }}
         />
         <CopyLink
           link={link}

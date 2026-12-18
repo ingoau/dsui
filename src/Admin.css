@@ -1,11 +1,9 @@
-.adminNav,
 .adminDays > div {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
   margin: 8px 0 16px;
 }
-.adminNav .btn[aria-pressed='true'],
 .adminDays .btn[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);
@@ -74,6 +72,17 @@
   margin: 12px 0 8px;
   overflow-wrap: anywhere;
 }
+.adminEditHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+.adminEditHead h3 {
+  margin: 0;
+  min-width: 0;
+}
 .adminEdit .setting {
   min-height: 43px;
   overflow-wrap: anywhere;
@@ -117,7 +126,6 @@
     max-width: 100%;
   }
   .adminTable .btn,
-  .adminNav .btn,
   .adminDays .btn {
     min-height: 38px;
   }
@@ -162,4 +170,9 @@
     width: 100%;
     justify-content: flex-end;
   }
+}
+
+/* Section tabs inside account and shared folder dialogs use the shared underline tabs. */
+.dialog .adminTabs {
+  margin: 2px 0 14px;
 }

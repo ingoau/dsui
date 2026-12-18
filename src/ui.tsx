@@ -5,16 +5,7 @@ import { Dialog as Modal } from '@base-ui/react/dialog'
 import { Select } from '@base-ui/react/select'
 import { Switch as Toggle } from '@base-ui/react/switch'
 import { Tabs } from '@base-ui/react/tabs'
-import {
-  Ellipsis,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
-  Check,
-  LoaderCircle,
-  TriangleAlert,
-  X,
-} from 'lucide-react'
+import { Ellipsis, ArrowUpRight, ChevronDown, Check, LoaderCircle, TriangleAlert, X } from 'lucide-react'
 import type { Data, Resource, Session } from '../server/model.ts'
 import { health, nice, go } from './format.ts'
 
@@ -53,6 +44,7 @@ export const AppContext = createContext<{
   prefs: Pref
   setPrefs: (patch: Partial<Pref>) => void
   sidebarEditor?: 'sidebar' | 'addpin'
+  popup?: string
   modal: (type: string) => void
   notice: (msg: string) => void
   run: (op: string, body?: any) => Promise<any>
@@ -61,6 +53,12 @@ export const AppContext = createContext<{
 }>(null!)
 export const useApp = () => useContext(AppContext)
 
+const typingField = [
+  'input:is(:not([type]), [type=text], [type=search], [type=email], [type=password], [type=url], [type=tel], [type=number])',
+  'textarea',
+]
+  .map((field) => field + ':not(:disabled):not([readonly])')
+  .join(', ')
 export function Dialog({
   title,
   close,
@@ -87,10 +85,11 @@ export function Dialog({
         <Modal.Backdrop className="backdrop" />
         <Modal.Popup
           ref={ref}
-          className={'dialog' + (wide ? ' wide' : '')}
-          initialFocus={() =>
-            ref.current?.querySelector<HTMLInputElement>('input:not([type=hidden]):not(:disabled)') ?? true
-          }
+          className={'dialog' + (wide ? ' wide' : '') + (palette ? ' commandDialog' : '')}
+          // Start in the first field people type into. Date pickers, checkboxes and
+          // read-only values are skipped; without a text field the dialog itself
+          // takes focus so no control shows a focus ring or is triggered by Enter.
+          initialFocus={() => ref.current?.querySelector<HTMLElement>(typingField) ?? ref.current ?? true}
         >
           {palette ? (
             <>
@@ -212,7 +211,7 @@ export function CardHead({ title, to, children }: { title: string; to?: string; 
       {to ? (
         <button className="titleLink" onClick={() => go(to)}>
           {title}
-          <ChevronRight />
+          <ArrowUpRight aria-hidden="true" />
         </button>
       ) : (
         <h2>{title}</h2>
@@ -275,6 +274,7 @@ export function Action({
   act,
   done,
   danger = false,
+  primary = false,
   trigger,
 }: {
   trigger?: (open: () => void) => ReactNode
@@ -284,6 +284,8 @@ export function Action({
   act: () => Promise<unknown>
   done?: () => void
   danger?: boolean
+  // Marks the trigger as the main action of its area, such as a save bar.
+  primary?: boolean
 }) {
   const [open, set] = useState(false),
     [busy, working] = useState(false),
@@ -298,7 +300,7 @@ export function Action({
       {trigger ? (
         trigger(begin)
       ) : (
-        <button className={'btn ' + (danger ? 'danger' : '')} onClick={begin}>
+        <button className={'btn' + (danger ? ' danger' : primary ? ' primary' : '')} onClick={begin}>
           {label}
         </button>
       )}
@@ -345,13 +347,21 @@ export function Switch({
   checked,
   change,
   label,
+  disabled,
 }: {
   checked: boolean
   change: (v: boolean) => void
   label: string
+  disabled?: boolean
 }) {
   return (
-    <Toggle.Root aria-label={label} checked={checked} className="switch" onCheckedChange={change}>
+    <Toggle.Root
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      className="switch"
+      onCheckedChange={change}
+    >
       <Toggle.Thumb />
     </Toggle.Root>
   )

@@ -3,6 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Choice, DSMlink, Skeleton, useApp } from './ui'
 import './monitor.css'
 type Sample = { time: number; value: number }
+const stamp = (time: number, days: boolean) =>
+  new Date(time).toLocaleString(
+    undefined,
+    days ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { timeStyle: 'short' },
+  )
+const amount = (value: number, suffix: string) => +value.toFixed(1) + suffix
 function Chart({
   title,
   points,
@@ -17,14 +23,17 @@ function Chart({
   const [at, move] = useState<number>()
   const max = Math.max(suffix === '%' ? 100 : 1, ...points.map((p) => p.value))
   const current = points[at ?? -1] || points.at(-1)
+  // Show dates only when the chart spans more than a day; otherwise the time alone is clearer.
+  const days = points.length > 1 && points.at(-1)!.time - points[0].time > 86400000
+  const peak = Math.max(...points.map((p) => p.value))
+  const average = points.reduce((sum, p) => sum + p.value, 0) / (points.length || 1)
   return (
     <section className="historyPlot">
       <div className="toolRow">
         <h2>{title}</h2>
         {current && !loading && (
           <strong>
-            {current.value.toFixed(1)}
-            {suffix} <small>· {new Date(current.time).toLocaleString()}</small>
+            {amount(current.value, suffix)} <small>· {stamp(current.time, true)}</small>
           </strong>
         )}
       </div>
@@ -34,33 +43,41 @@ function Chart({
         <div className="historyWait">Collecting samples. The chart appears after the next update.</div>
       ) : (
         <>
-          <svg
-            role="img"
-            aria-label={title + ' from ' + new Date(points[0].time).toLocaleString()}
-            viewBox="0 0 800 116"
-            preserveAspectRatio="none"
-            onPointerLeave={() => move(undefined)}
-            onPointerMove={(e) => {
-              const bounds = e.currentTarget.getBoundingClientRect()
-              move(Math.round(((e.clientX - bounds.x) / bounds.width) * (points.length - 1)))
-            }}
-          >
-            <polyline
-              stroke="var(--accent)"
-              strokeWidth="2"
-              fill="none"
-              vectorEffect="non-scaling-stroke"
-              points={points
-                .map((p, i) => [(800 * i) / (points.length - 1), 114 - (p.value * 112) / max].join(','))
-                .join(' ')}
-            />
-            {at !== undefined && (
-              <path stroke="currentColor" d={'M' + (800 * at) / (points.length - 1) + ' 0v116'} />
-            )}
-          </svg>
+          <div className="historyTrack">
+            <span className="historyScale" aria-hidden="true">
+              {amount(max, suffix)}
+            </span>
+            <svg
+              role="img"
+              aria-label={title + ' from ' + new Date(points[0].time).toLocaleString()}
+              viewBox="0 0 800 116"
+              preserveAspectRatio="none"
+              onPointerLeave={() => move(undefined)}
+              onPointerMove={(e) => {
+                const bounds = e.currentTarget.getBoundingClientRect()
+                move(Math.round(((e.clientX - bounds.x) / bounds.width) * (points.length - 1)))
+              }}
+            >
+              <polyline
+                stroke="var(--accent)"
+                strokeWidth="2"
+                fill="none"
+                vectorEffect="non-scaling-stroke"
+                points={points
+                  .map((p, i) => [(800 * i) / (points.length - 1), 114 - (p.value * 112) / max].join(','))
+                  .join(' ')}
+              />
+              {at !== undefined && (
+                <path stroke="currentColor" d={'M' + (800 * at) / (points.length - 1) + ' 0v116'} />
+              )}
+            </svg>
+          </div>
           <div className="toolRow">
-            <small>{new Date(points[0].time).toLocaleString()}</small>
-            <small>{new Date(points.at(-1)!.time).toLocaleString()}</small>
+            <small>{stamp(points[0].time, days)}</small>
+            <small>
+              Avg <b>{amount(average, suffix)}</b> · Peak <b>{amount(peak, suffix)}</b>
+            </small>
+            <small>{stamp(points.at(-1)!.time, days)}</small>
           </div>
         </>
       )}

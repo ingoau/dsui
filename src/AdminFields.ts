@@ -106,7 +106,7 @@ export const areas: Record<AdminArea, Config> = {
   },
   rules: { title: 'Notification rules', fields: [] },
   webhooks: { title: 'Webhook providers', fields: [], empty: 'No webhook providers configured.' },
-  groups: { title: 'Group', fields: [['description', 'Description', 'text', true]] },
+  groups: { title: 'General', fields: [['description', 'Description', 'text', true]] },
   users: {
     title: 'Profile',
     fields: [
@@ -277,6 +277,13 @@ export function dayNames(value: string) {
     .join(', ')
 }
 
+// Reads like “TCP port 445” or “All ports” instead of DSM's raw “ALL · all”.
+function firewallPorts(row: Values) {
+  const protocol = row.protocol && row.protocol !== 'all' ? String(row.protocol).toUpperCase() + ' ' : ''
+  const ports = String(row.ports ?? '').trim()
+  if (!ports || ports === 'all') return protocol ? protocol + 'all ports' : 'All ports'
+  return protocol + (/[,-]/.test(ports) ? 'ports ' : 'port ') + ports
+}
 export function detail(area: AdminArea, row: Values): [string, string] {
   const name = String(row.name || '')
   const join = (...vs: unknown[]) => vs.filter(Boolean).join(' · ')
@@ -369,10 +376,9 @@ export function detail(area: AdminArea, row: Values): [string, string] {
         join(name || row.adapter, row.enabled ? '' : 'Disabled'),
         join(
           row.policy === 'allow' ? 'Allow' : row.policy === 'drop' ? 'Deny' : row.policy,
-          row.source,
-          String(row.protocol).toUpperCase(),
-          row.ports,
-          row.adapter,
+          !row.source || row.source === 'all' ? 'From any address' : 'From ' + row.source,
+          firewallPorts(row),
+          !row.adapter || row.adapter === 'global' ? 'All interfaces' : row.adapter,
         ),
       ]
     case 'ethernet':

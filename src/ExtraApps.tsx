@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
@@ -16,43 +15,11 @@ import {
 } from 'lucide-react'
 import type { Albums, Download, Photos, Queue } from '../server/extraApps.ts'
 import { bytes, nice } from './format'
-import { Choice, Dialog, DSMlink, ErrorBox, Skeleton, useApp } from './ui'
+import { Choice, Dialog, ErrorBox, Skeleton, useApp } from './ui'
 import './extraApps.css'
 
 type Album = Albums['items'][number]
 type Picture = Photos['items'][number] & { src?: string }
-
-function Title({
-  app,
-  refresh,
-  busy,
-}: {
-  app: 'downloads' | 'photos'
-  refresh?: () => void
-  busy?: boolean
-}) {
-  const { data } = useApp()
-  const pkg = data.packages?.find(
-    (p) => p.id === (app === 'downloads' ? 'DownloadStation' : 'SynologyPhotos'),
-  )
-  return (
-    <header className="extraLine extraHead">
-      <a href="#packages" className="btn">
-        <ArrowLeft />
-        Packages
-      </a>
-      <h2>{app === 'downloads' ? 'Download Station' : 'Synology Photos'}</h2>
-      <div className="extraRight">
-        {refresh && (
-          <button className="btn square" onClick={refresh} aria-label="Refresh app" title="Refresh">
-            <RefreshCw className={busy ? 'spin' : ''} />
-          </button>
-        )}
-        {pkg?.launch && /^SYNO(?:\.[\w$]+)+$/.test(pkg.launch) && <DSMlink app={pkg.launch} />}
-      </div>
-    </header>
-  )
-}
 
 function Pages({
   offset,
@@ -205,11 +172,10 @@ function Downloads() {
   )
   return (
     <article className="extraApp">
-      <Title app="downloads" refresh={() => void queue.refetch()} busy={queue.isFetching} />
       <div className="extraLine extraTools">
         <input
           type="search"
-          placeholder="Filter page by name or status"
+          placeholder="Filter by name or status…"
           aria-label="Filter downloads"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -593,11 +559,6 @@ function PhotosApp() {
   }
   return (
     <article className="extraApp">
-      <Title
-        app="photos"
-        refresh={demo || album ? undefined : () => void query.refetch()}
-        busy={query.isFetching}
-      />
       {album ? (
         <Pictures album={album} local={local} back={() => setAlbum(undefined)} />
       ) : (

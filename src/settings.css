@@ -351,9 +351,6 @@
 }
 
 /* ---------- Control panel index ---------- */
-.cpIndex .topLinks {
-  margin-bottom: 26px;
-}
 .cpIndex .panels {
   column-gap: clamp(24px, 3vw, 44px);
 }
@@ -588,18 +585,6 @@
   .shell .btn.rowAction {
     display: none;
   }
-  .cpIndex .topLinks {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    padding-bottom: 8px;
-    margin-bottom: 14px;
-  }
-  .cpIndex .topLinks .btn {
-    flex: none;
-    width: auto;
-    white-space: nowrap;
-  }
 }
 
 @media (min-width: 671px) {
@@ -620,4 +605,9 @@
   height: 12px;
   width: 12px;
   vertical-align: middle;
+}
+
+/* Network page: keep the settings search clear of its heading. */
+.card > .groupIndex {
+  margin-top: 12px;
 }

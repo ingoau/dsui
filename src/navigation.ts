@@ -47,7 +47,7 @@ export const nav: Destination[] = [
   ['monitor', 'Operations', ListTree],
   ['monitor/docker', 'Docker', Container],
   ['monitor/processes', 'Processes', Activity],
-  ['monitor/logs', 'All logs', ScrollText],
+  ['monitor/logs', 'Logs', ScrollText],
   ['monitor/scheduler', 'Task scheduler', Timer],
   ['protection', 'Hyper Backup', DatabaseBackup],
   ['protection/snapshots', 'Snapshots', Camera],
@@ -59,6 +59,11 @@ export const nav: Destination[] = [
   ['control/bonds', 'Link aggregation', Network],
   ['control/ethernet', 'Network interfaces', Network],
 ]
+// Package apps that DSUI shows itself are titled with the app's own name.
+export const appPages: Record<string, [title: string, packageId: string]> = {
+  'packages/downloads': ['Download Station', 'DownloadStation'],
+  'packages/photos': ['Synology Photos', 'SynologyPhotos'],
+}
 export const adminPage = (id: string) =>
   !['overview', 'apps', 'files', 'sharing', 'resources', 'system', 'preferences', 'history'].includes(
     id.split('/')[0],
@@ -69,15 +74,7 @@ export const destination = (key: string) => {
   const part = segments.join('/')
   return '#' + page + (part ? '/' + encodeURIComponent(part) : '')
 }
-const panelLabels = new Map([
-  ['smb', 'SMB sharing'],
-  ['afp', 'AFP sharing'],
-  ['nfs', 'NFS sharing'],
-  ['ftp', 'FTP & FTPS access'],
-  ['sftp', 'SFTP access'],
-  ['ups', 'UPS power'],
-])
-export const sidebarTitle = (panel: { id: string; title: string }) => panelLabels.get(panel.id) ?? panel.title
+export const sidebarTitle = (panel: { id: string; title: string }) => panel.title
 
 export function destinations(data: Partial<Data>, session: Session): Destination[] {
   const admin = isAdmin(session)

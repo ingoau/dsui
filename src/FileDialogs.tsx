@@ -13,7 +13,7 @@ import { batchVerb, transferBatch } from './fileTransfers'
 type Close = { close: () => void }
 export type Batch = { job: Job; items: Source[]; target?: string }
 export function TransferDialog({ request, close, started }: { request: Batch; started: () => void } & Close) {
-  const { read, session, notice } = useApp()
+  const { read, session, notice, data } = useApp()
   const cache = useQueryClient()
   const { job, items } = request
   const [target, pick] = useState(request.target || '')
@@ -99,6 +99,7 @@ export function TransferDialog({ request, close, started }: { request: Batch; st
             )}
             <b>{target || 'All shares'}</b>
           </div>
+          {!target && <small className="fmHint">Open a shared folder to choose the destination.</small>}
           <div className="results">
             {dirs && (
               <Rows rows={dirs} resetKey={target} label="Destination folders">
@@ -119,13 +120,7 @@ export function TransferDialog({ request, close, started }: { request: Batch; st
           {same && <small>Items are already in this folder.</small>}
         </div>
       ) : deleting ? (
-        <p>
-          Delete {who}
-          {items.some((f) => f.folder) ? ' including folder contents' : ''}?{' '}
-          {items.some((f) => inBin(f.path))
-            ? 'Deletion from the recycle bin is permanent.'
-            : 'If the recycle bin is disabled, deletion is permanent.'}
-        </p>
+        <DeleteSummary items={items} who={who} shares={data.shares} admin={session.admin !== false} />
       ) : (
         <>
           <p>
@@ -246,12 +241,14 @@ export function NameDialog({ entry, close, renamed }: { entry: Entry | 'new'; re
   const { run, notice, part } = useApp()
   const [issue, warn] = useState(''),
     [busy, set] = useState(false)
+  const creating = entry === 'new'
   return (
-    <Dialog title={entry === 'new' ? 'New folder' : 'Rename'} close={() => !busy && close()}>
+    <Dialog title={creating ? 'New folder' : 'Rename ' + entry.name} close={() => !busy && close()}>
       <form
         onSubmit={async (e) => {
           e.preventDefault()
           const name = new FormData(e.currentTarget).get('name')
+          if (!creating && name === entry.name) return close()
           set(true)
           try {
             await run(entry === 'new' ? 'mkdir' : 'rename', {
@@ -274,9 +271,15 @@ export function NameDialog({ entry, close, renamed }: { entry: Entry | 'new'; re
             name="name"
             required
             maxLength={255}
-            defaultValue={entry === 'new' ? '' : entry.name}
+            defaultValue={creating ? '' : entry.name}
             autoFocus
-            onFocus={(e) => e.currentTarget.select()}
+            onFocus={(e) => {
+              // Select the name without its extension, as desktop file managers do.
+              const field = e.currentTarget
+              const dot = creating || entry.folder ? -1 : field.value.lastIndexOf('.')
+              if (dot > 0) field.setSelectionRange(0, dot)
+              else field.select()
+            }}
           />
         </label>
         {issue && <ErrorBox error={issue} />}
@@ -285,7 +288,7 @@ export function NameDialog({ entry, close, renamed }: { entry: Entry | 'new'; re
             Cancel
           </button>
           <button className="btn primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save'}
+            {creating ? (busy ? 'Creating…' : 'Create') : busy ? 'Renaming…' : 'Rename'}
           </button>
         </footer>
       </form>
@@ -318,6 +321,7 @@ export function ShareDialog({ entry, close }: { entry: Entry } & Close) {
       {issue && <ErrorBox error={issue} />}
       {!link ? (
         <form
+          className="fmForm"
           onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -337,15 +341,15 @@ export function ShareDialog({ entry, close }: { entry: Entry } & Close) {
                 onChange={(e) => setRequest(e.target.value === 'request')}
               >
                 <option value="read">View and download</option>
-                <option value="request">Request files · Upload only</option>
+                <option value="request">Upload only (file request)</option>
               </select>
             </label>
           )}
           {request ? (
             <>
               <p>
-                Invite people to upload files without seeing the contents of this folder. Uploads open in File
-                Station.
+                People with the link can upload files to this folder without seeing what is in it. Uploads
+                open in File Station.
               </p>
               <label>
                 Message (optional)
@@ -354,7 +358,10 @@ export function ShareDialog({ entry, close }: { entry: Entry } & Close) {
               {issue && <DSMlink label="Open File Station" app="SYNO.SDS.App.FileStation3.Instance" />}
             </>
           ) : (
-            <p>Anyone with this link can access the item until it expires. Set a password to limit access.</p>
+            <p>
+              Anyone with the link can view and download this item until it expires. Add a password to limit
+              access.
+            </p>
           )}
           <label>
             Expiry date
@@ -394,5 +401,52 @@ export function ShareDialog({ entry, close }: { entry: Entry } & Close) {
         </>
       )}
     </Dialog>
+  )
+}
+
+function DeleteSummary({
+  items,
+  who,
+  shares,
+  admin,
+}: {
+  items: Source[]
+  who: string
+  shares?: { name: string; bin: boolean; binAdminOnly?: boolean }[]
+  admin: boolean
+}) {
+  const contents = items.some((f) => f.folder) ? ', including everything inside,' : ''
+  const names = [...new Set(items.map((f) => f.path.split('/')[1]))]
+  const found = names.map((name) => shares?.find((s) => s.name === name))
+  const bins = found.map((share) => share?.bin)
+  const restorable = admin || found.every((share) => !share?.binAdminOnly)
+  const subject = (
+    <>
+      <b>{who}</b>
+      {contents}
+    </>
+  )
+  if (items.some((f) => inBin(f.path)))
+    return <p>{subject} will be deleted permanently. This can’t be undone.</p>
+  if (bins.every((bin) => bin === true))
+    return (
+      <p>
+        {subject} will move to the recycle bin
+        {names.length === 1 ? ' of ' + names[0] : ''}.
+        {restorable && <> You can restore {items.length === 1 ? 'it' : 'them'} from there.</>}
+      </p>
+    )
+  if (bins.every((bin) => bin === false))
+    return (
+      <p>
+        {subject} will be deleted permanently because the recycle bin is turned off
+        {names.length === 1 ? ' for ' + names[0] : ''}. This can’t be undone.
+      </p>
+    )
+  return (
+    <p>
+      Delete <b>{who}</b>
+      {contents && ' and everything inside'}? If the recycle bin is turned off, deletion is permanent.
+    </p>
   )
 }
