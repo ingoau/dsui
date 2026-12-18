@@ -1,0 +1,148 @@
+.sharing {
+  container-type: inline-size;
+}
+.sharing .toolbar {
+  justify-content: flex-start;
+}
+.sharing .toolbar > .searchField {
+  flex: 1 1 180px;
+  max-width: 340px;
+}
+.sharing .toolbar > a {
+  margin-left: auto;
+}
+.sharing small,
+.sharingNote,
+.sharingDetails small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sharingNote {
+  margin: 0 0 12px;
+}
+.sharing table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+.sharing tr {
+  border-bottom: 1px solid var(--line);
+}
+.sharing th,
+.sharing td {
+  padding: 10px;
+  white-space: nowrap;
+}
+.sharing th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.sharing :is(th, td):first-child {
+  padding-left: 0;
+  width: 100%;
+  white-space: normal;
+}
+.sharing .sharingActions {
+  text-align: right;
+  padding-right: 0;
+}
+.sharing .icon svg,
+.sharingItem svg {
+  width: 17px;
+  height: 17px;
+}
+.sharingItem {
+  width: 100%;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.sharingItem svg {
+  color: var(--muted);
+}
+.sharingItem small {
+  display: block;
+  margin-top: 3px;
+}
+.sharingItem:hover b {
+  text-decoration: underline;
+}
+.compact .sharing td {
+  padding-block: 6px;
+}
+.sharingDetails {
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.sharingDetails input {
+  min-width: 0;
+  flex: 1;
+}
+.sharingEmpty {
+  text-align: center;
+  padding: 40px 0;
+}
+.sharingEmpty p {
+  color: var(--muted);
+  margin: 6px auto 16px;
+  max-width: 45ch;
+}
+@container (max-width: 690px) {
+  .sharing table,
+  .sharing tbody {
+    display: block;
+  }
+  .sharing thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .sharing tr {
+    display: flex;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+    align-items: center;
+    font-size: 12px;
+  }
+  .sharing tr td,
+  .compact .sharing tr td {
+    padding: 0;
+  }
+  .sharing td:first-child {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .sharingActions {
+    order: 1;
+  }
+  .sharingActions .icon {
+    width: 40px;
+    height: 40px;
+  }
+  .sharing tr::after {
+    content: '';
+    order: 2;
+    flex-basis: 100%;
+    height: 0;
+  }
+  .sharing td:nth-child(n + 2):not(.sharingActions) {
+    order: 3;
+    color: var(--muted);
+  }
+  .sharingExpiry::before {
+    content: 'Expires ';
+  }
+}
+@container (max-width: 540px) {
+  .sharing .toolbar > .searchField {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .sharing .toolbar small {
+    display: none;
+  }
+}

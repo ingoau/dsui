@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ArrowUp, ChevronRight, Copy, Folder, Link2, Trash2 } from 'lucide-react'
+import { ArrowUp, ChevronRight, Folder, Link2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useDirectory } from './store'
 import { Dialog, ErrorBox, useApp, DSMlink } from './ui'
 import { Rows } from './List'
+import { LinkDetails, type SharingLink } from './SharingLink'
 import { bytes } from './format'
 import type { Entry } from '../server/model.ts'
 import { parent, inBin, plan, type Job, type Source, type Resolution } from './filePlan'
@@ -292,40 +293,19 @@ export function NameDialog({ entry, close, renamed }: { entry: Entry | 'new'; re
   )
 }
 
-type Link = {
-  id: string
-  path: string
-  url: string
-  expires: string
-  status: string
-  publicURL?: string
-  temporary?: boolean
-  request?: boolean
-}
-function shareURL(item: Link) {
-  return item.publicURL ? new URL(item.publicURL, location.href).href : item.url
-}
-export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
-  const { read, notice, session } = useApp()
-  const [links, setLinks] = useState<Link[]>(),
+export function ShareDialog({ entry, close }: { entry: Entry } & Close) {
+  const { read, session } = useApp()
+  const cache = useQueryClient()
+  const [link, created] = useState<SharingLink>(),
     [request, setRequest] = useState(false),
     [issue, warn] = useState(''),
-    [busy, set] = useState(false),
-    [revoke, ask] = useState<Link>()
-  useEffect(() => {
-    if (!entry) read('fileLinks', {}).then(setLinks, (e: Error) => warn(e.message))
-  }, [entry])
-  async function act(op: string, b: unknown) {
+    [busy, set] = useState(false)
+  async function create(body: unknown) {
     set(true)
     warn('')
     try {
-      const result = await read(op, b)
-      if (op === 'fileShare' || op === 'fileRequest') setLinks([result])
-      else {
-        setLinks(links?.filter((l) => l.id !== revoke?.id))
-        ask(undefined)
-        notice('Link revoked')
-      }
+      created(await read(request ? 'fileRequest' : 'fileShare', body))
+      void cache.invalidateQueries({ queryKey: ['sharing'] })
     } catch (e) {
       warn((e as Error).message)
     } finally {
@@ -333,15 +313,15 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
     }
   }
   return (
-    <Dialog title={entry ? 'Share ' + entry.name : 'Sharing links'} close={() => !busy && close()}>
+    <Dialog title={'Share ' + entry.name} close={() => !busy && close()}>
       {session.mode === 'demo' && <p>Demo links are local examples and cannot be opened.</p>}
       {issue && <ErrorBox error={issue} />}
-      {entry && !links ? (
+      {!link ? (
         <form
           onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
-            void act(request ? 'fileRequest' : 'fileShare', {
+            void create({
               path: entry.path,
               password: form.get('password'),
               expires: form.get('expires'),
@@ -391,7 +371,7 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
             <input type="password" name="password" autoComplete="new-password" maxLength={16} />
           </label>
           <footer>
-            <button className="btn" type="button" onClick={close}>
+            <button className="btn" type="button" disabled={busy} onClick={close}>
               Cancel
             </button>
             <button className="btn primary" disabled={busy}>
@@ -400,80 +380,18 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
             </button>
           </footer>
         </form>
-      ) : revoke ? (
+      ) : (
         <>
-          <p>Revoke the sharing link for {revoke.path}? Anyone using this URL will lose access.</p>
+          <LinkDetails link={link} />
           <footer>
-            <button className="btn" onClick={() => ask(undefined)}>
-              Cancel
-            </button>
-            <button
-              className="btn destructive"
-              disabled={busy}
-              onClick={() => void act('fileUnshare', { id: revoke.id })}
-            >
-              Revoke
+            <a href="#sharing" className="btn">
+              Manage links
+            </a>
+            <button className="btn primary" onClick={close}>
+              Done
             </button>
           </footer>
         </>
-      ) : (
-        <div className="fmLinks">
-          {!links && !issue && <p>Loading links…</p>}
-          {links?.length === 0 && <p>No sharing links</p>}
-          {links?.map((link) => (
-            <div key={link.id}>
-              <b>{link.path}</b>
-              <small>
-                {link.request ? 'Upload request · ' : ''}
-                {link.publicURL ? 'DSUI · ' : ''}
-                {link.status}
-                {link.expires && link.expires !== '0' ? ' · Expires ' + link.expires : ''}
-              </small>
-              <div className="inline">
-                <input
-                  aria-label="Sharing link"
-                  readOnly
-                  value={shareURL(link)}
-                  onFocus={(e) => e.target.select()}
-                />
-                <button
-                  className="icon"
-                  aria-label="Copy link"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(shareURL(link))
-                      notice('Link copied')
-                    } catch {
-                      warn('Select the link and copy it manually.')
-                    }
-                  }}
-                >
-                  <Copy />
-                </button>
-                <button className="icon danger" aria-label="Revoke link" onClick={() => ask(link)}>
-                  <Trash2 />
-                </button>
-              </div>
-              {link.temporary && (
-                <small>
-                  This DSUI URL expires when the server restarts. The original File Station link stays valid
-                  until its expiry date.
-                </small>
-              )}
-              {link.publicURL && (
-                <details>
-                  <summary>Original File Station link</summary>
-                  <input
-                    aria-label="Original File Station link"
-                    readOnly
-                    value={link.url}
-                    onFocus={(e) => e.target.select()}
-                  />
-                </details>
-              )}
-            </div>
-          ))}
-        </div>
       )}
     </Dialog>
   )

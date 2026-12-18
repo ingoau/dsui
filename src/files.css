@@ -237,7 +237,6 @@
   margin: 5px 0 5px 30px;
 }
 .fmTargets,
-.fmLinks,
 .fmDetails,
 .fmReview,
 .fmConflict {
@@ -247,7 +246,6 @@
   max-height: min(40dvh, 380px);
   overflow: auto;
 }
-.fmLinks > div,
 .fmReview > div,
 .fmProgress > div {
   display: flex;
@@ -257,15 +255,6 @@
   padding: 7px 0;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
-}
-.fmLinks > div {
-  display: grid;
-  gap: 5px;
-  padding-block: 10px;
-}
-.fmLinks input {
-  min-width: 0;
-  flex: 1;
 }
 .fmReview > div small,
 .fmProgress > div small {
