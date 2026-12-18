@@ -208,16 +208,53 @@ export async function operation(c: DSM, op: string, b: any) {
       requireValue(['start', 'stop'].includes(b.action))
       await c.call('SYNO.Core.Package.Control', b.action, { id: name(b.id) })
       break
-    case 'createShare':
-      requireValue(/^\/volume\d+$/.test(b.volume))
-      await c.call('SYNO.Core.Share', 'create', {
-        name: name(b.name),
-        desc: String(b.description),
+    case 'createShare': {
+      requireValue(typeof b.volume === 'string' && /^\/volume\d+$/.test(b.volume))
+      const { description = '', hidden = false, hideUnreadable = false, bin, binAdminOnly = true } = b
+      requireValue(typeof description === 'string')
+      requireValue([hidden, hideUnreadable, bin, binAdminOnly].every((flag) => typeof flag === 'boolean'))
+      const share = name(b.name)
+      // Like Share.set, create takes settings in shareinfo. The outer name is
+      // encoded separately by DSM.call according to the advertised request format.
+      const shareinfo = {
+        name: share,
+        name_org: '',
+        desc: description,
         vol_path: b.volume,
-        enable_recycle_bin: b.bin === true,
-        recycle_bin_admin_only: true,
-      })
+        hidden,
+        hide_unreadable: hideUnreadable,
+        enable_recycle_bin: bin,
+        recycle_bin_admin_only: bin && binAdminOnly,
+      }
+      await c.call('SYNO.Core.Share', 'create', { name: share, shareinfo }, 1)
+      // DSM includes hide_unreadable in the advance_setting fields.
+      const result = await c
+        .call(
+          'SYNO.Core.Share',
+          'list',
+          { shareType: 'all', additional: ['hidden', 'recyclebin', 'advance_setting'] },
+          1,
+        )
+        .catch((error) => {
+          if (error instanceof HttpError && error.status === 401) throw error
+          return undefined
+        })
+      const saved = result?.shares?.find((item: { name: string }) => item.name === share)
+      if (
+        !saved ||
+        saved.vol_path !== shareinfo.vol_path ||
+        (saved.desc ?? '') !== description ||
+        (saved.hidden ?? false) !== hidden ||
+        (saved.hide_unreadable ?? false) !== hideUnreadable ||
+        saved.enable_recycle_bin !== bin ||
+        (bin && saved.recycle_bin_admin_only !== binAdminOnly)
+      )
+        throw new HttpError(
+          409,
+          'DSM accepted the request, but DSUI could not verify the new folder settings. Check Shared folders before trying again.',
+        )
       break
+    }
     case 'createUser':
       requireValue(typeof b.password === 'string' && b.password.length)
       await c.call(
