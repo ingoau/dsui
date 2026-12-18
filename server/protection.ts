@@ -4,6 +4,7 @@ const snapshot = 'SYNO.Core.Share.Snapshot'
 const hyper = 'SYNO.Backup.Task'
 const explorer = 'SYNO.SDS.Backup.Client.Explore.File'
 const scheduler = 'SYNO.Storage.CGI.Smart.Scheduler'
+const cloud = 'SYNO.CloudSync'
 type Fields = Record<string, unknown>
 
 function check(ok: unknown, message: string): asserts ok {
@@ -68,7 +69,7 @@ async function getStorage(c: DSM) {
     temp: number(d.temp),
     pool: text(d.used_by),
   }))
-  const pools = list(data.storagePools).map((p, i) => ({
+  const pools = list(data.storagePools ?? []).map((p, i) => ({
     id: text(p.id),
     name: text(p.display_name) || 'Storage pool ' + (i + 1),
     status: text(p.status),
@@ -92,6 +93,48 @@ async function getStorage(c: DSM) {
   }))
   return { pools, drives }
 }
+
+async function connections(c: DSM) {
+  const data = await c.call(cloud, 'list_conn', { is_tray: false, group_by: 'group_by_user' }, 1)
+  // list_conn may include account details. Expose the task label and state only.
+  return list(data.conn).map((item) => ({
+    id: number(item.id),
+    name: text(item.task_display_name || item.task_name),
+    status: text(item.status),
+    pending: number(item.unfinished_files),
+  }))
+}
+
+async function syncAction(c: DSM, action: 'syncTasks' | 'pause' | 'resume', b: Fields) {
+  // Cloud Sync reserves -1 (and an omitted id) for all connections.
+  check(
+    typeof b.id === 'number' && Number.isSafeInteger(b.id) && b.id >= 0,
+    'Choose a Cloud Sync connection.',
+  )
+  const found = (await connections(c)).find((item) => item.id === b.id && item.name && item.name === b.name)
+  check(found, 'Cloud Sync connection changed. Refresh first.')
+  const connection_id = b.id
+  if (action === 'syncTasks') {
+    const { sess } = await c.call(cloud, 'list_sess', { connection_id }, 1)
+    return list(sess)
+      .filter((item) => number(item.conn_id) === connection_id)
+      .map((item) => ({
+        id: text(item.sess_id),
+        local: text(item.local_sync_path),
+        remote: text(item.remote_sync_path),
+        direction: text(item.sync_direction),
+        status: text(item.sync_status),
+        error: number(item.error),
+      }))
+  }
+  confirm(b, found.name)
+  check(found.status === b.status, 'Connection status changed. Refresh first.')
+  await c.call(cloud, action, { connection_id }, 1)
+  return { submitted: true }
+}
+
+export type SyncConnection = Awaited<ReturnType<typeof connections>>[number]
+export type SyncTask = Extract<Awaited<ReturnType<typeof syncAction>>, unknown[]>[number]
 async function getSchedules(c: DSM) {
   const data = await c.call(scheduler, 'list')
   return list(data.items).map((s, i) => ({
@@ -335,6 +378,12 @@ export type SharePlan = Awaited<ReturnType<typeof getSchedule>>
 
 export async function protection(c: DSM, op: string, b: Fields) {
   switch (op) {
+    case 'connections':
+      return connections(c)
+    case 'syncTasks':
+    case 'pause':
+    case 'resume':
+      return syncAction(c, op, b)
     case 'storage':
       return getStorage(c)
     case 'tests':

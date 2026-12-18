@@ -109,3 +109,46 @@ test('File recovery rechecks selected file, version, destination and never overw
   assert.equal(restored[0].p.dest_path, '/Rescue/copy.txt')
   assert.equal(restored[0].p.overwrite, false)
 })
+
+test('Cloud Sync returns only the selected tasks and cannot pause all connections', async () => {
+  const { request, calls } = harness((_api, method) => {
+    if (method === 'list_conn')
+      return { conn: [{ id: 9, task_name: 'Design', status: 'syncing', user_id: 'private' }] }
+    if (method === 'list_sess')
+      return {
+        sess: [
+          { conn_id: 7, sess_id: 2, local_sync_path: '/Secret' },
+          { conn_id: 9, sess_id: 5, local_sync_path: '/Design', remote_folder_id: 'private' },
+        ],
+      }
+    return {}
+  })
+  const identity = { id: 9, name: 'Design', status: 'syncing', confirm: 'Design' }
+  assert.deepEqual(await request('connections'), [
+    { id: 9, name: 'Design', status: 'syncing', pending: null },
+  ])
+  const tasks: any = await request('syncTasks', identity)
+  assert.equal(tasks.length, 1)
+  assert.equal(tasks[0].local, '/Design')
+  assert.equal('remote_folder_id' in tasks[0], false)
+  for (const patch of [
+    { id: -1 },
+    { id: undefined },
+    { id: '9' },
+    { name: 'Other' },
+    { confirm: '' },
+    { status: 'error' },
+  ])
+    await assert.rejects(request('pause', { ...identity, ...patch }))
+  assert.equal(
+    calls.some((c) => c.method === 'pause'),
+    false,
+  )
+  await request('pause', identity)
+  assert.deepEqual(calls.at(-1), {
+    api: 'SYNO.CloudSync',
+    method: 'pause',
+    version: 1,
+    p: { connection_id: 9 },
+  })
+})
