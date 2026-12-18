@@ -1,6 +1,6 @@
 # Historical DSM coverage audit
 
-See [current DSUI coverage](../README.md#coverage) for implemented features and outstanding limitations.
+See [current DSUI coverage](guide.md#coverage) for implemented features and outstanding limitations.
 
 This audit compares DSUI at `6b42fe6` with DSM 7.1.1 Update 10 on a DS1813+. It covers the existing console before the headless UI migration. No settings, package controls, file writes, power actions or recovery operations were exercised on the NAS. The package and share inventory, account information and raw responses are excluded.
 
