@@ -391,7 +391,13 @@ export function Resources() {
     </article>
   )
 }
-export function ActivityRow({ entry: l }: { entry: Log }) {
+export function ActivityRow({
+  entry: l,
+  visible = (id) => id !== 'level',
+}: {
+  entry: Log
+  visible?: (id: string) => boolean
+}) {
   const Icon = /warn|err/.test(l.level)
     ? TriangleAlert
     : /backup/i.test(l.message)
@@ -410,9 +416,13 @@ export function ActivityRow({ entry: l }: { entry: Log }) {
       </span>
       <div>
         <b>{l.message}</b>
-        <small>{l.user}</small>
+        {(visible('user') || visible('level')) && (
+          <small>
+            {[visible('user') && l.user, visible('level') && l.level].filter(Boolean).join(' · ')}
+          </small>
+        )}
       </div>
-      <time title={new Date(l.time).toLocaleString()}>{ago(l.time)}</time>
+      {visible('time') && <time title={new Date(l.time).toLocaleString()}>{ago(l.time)}</time>}
     </div>
   )
 }

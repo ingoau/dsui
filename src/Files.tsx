@@ -1,3 +1,4 @@
+import { Rows, useList } from './List'
 import { useDirectory } from './store'
 import { Ellipsis, Copy, MoveRight, Trash2 } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
@@ -14,7 +15,6 @@ import {
   PenLine,
   FolderPlus,
   ArrowUp,
-  ArrowDown,
   Pin,
   Search,
   LayoutGrid,
@@ -22,36 +22,24 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../server/model.ts'
 import { bytes, go } from './format'
-import { useApp, Choice, Dialog, ErrorBox, DSMlink } from './ui'
+import { useApp, Dialog, ErrorBox, DSMlink } from './ui'
 export function Files() {
   const { part, run, prefs, setPrefs, notice } = useApp()
   const [selected, select] = useState<Entry>()
   const chain = part.split('/').filter(Boolean)
   const { data: current, error, refetch } = useDirectory(part)
-  const [search, filter] = useState(''),
-    [grid, setGrid] = useState(false)
+  const [search, filter] = useState('')
   const [issue, warn] = useState(''),
     [busy, set] = useState(false)
   const [edit, open] = useState<Entry | 'new'>()
   const [file, upload] = useState<File>()
-  const [sort, order] = useState<keyof Entry>('name'),
-    [asc, direction] = useState(true)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     filter('')
     select(undefined)
     close()
   }, [part])
-  const list = current
-    ?.filter((f) => f.name.toLowerCase().includes(search.toLowerCase()))
-    .sort(
-      (a, b) =>
-        Number(b.folder) - Number(a.folder) ||
-        (asc ? 1 : -1) *
-          (sort === 'name'
-            ? a.name.localeCompare(b.name, undefined, { numeric: true })
-            : Number(a[sort]) - Number(b[sort])),
-    )
+  const { rows, grid, visible, controls, update, resetKey } = useList('files', current, search)
   function close() {
     open(undefined)
     warn('')
@@ -155,29 +143,22 @@ export function Files() {
           />
         </div>
         <div className="inline">
-          <Choice
-            label="Sort files"
-            value={sort}
-            change={(v) => order(v as keyof Entry)}
-            options={[
-              ['name', 'Name'],
-              ['size', 'Size'],
-              ['modified', 'Modified'],
-            ]}
-          />
-          <button aria-label="Reverse order" className="icon" onClick={() => direction(!asc)}>
-            {asc ? <ArrowUp /> : <ArrowDown />}
-          </button>
-          <button aria-label="Change view" className="icon" onClick={() => setGrid(!grid)}>
+          {controls}
+          <button
+            aria-label="Change view"
+            className="icon"
+            title={grid ? 'List' : 'Grid'}
+            onClick={() => update({ grid: !grid })}
+          >
             {grid ? <List /> : <LayoutGrid />}
           </button>
         </div>
       </div>
       {!current || error ? (
         <ErrorBox error={error?.message} retry={() => void refetch()} />
-      ) : list?.length ? (
-        <div className={grid ? 'tiles' : ''}>
-          {list.map((f) => {
+      ) : rows.length ? (
+        <Rows rows={rows} resetKey={resetKey} grid={grid} label="Files">
+          {({ original: f }) => {
             const pinned = prefs.pins.includes(f.name)
             const Icon = f.folder
               ? Folder
@@ -191,16 +172,21 @@ export function Files() {
                       ? FileArchive
                       : FileText
             return (
-              <div className="fileRow" key={f.path}>
+              <div
+                className={'fileRow' + (!grid && (visible('size') || visible('modified')) ? ' hasMeta' : '')}
+                key={f.path}
+              >
                 <button onClick={() => (f.folder ? go('files', f.path) : download(f))}>
                   <Icon className={f.folder ? 'folderIcon' : ''} />
                   <b>{f.name}</b>
                 </button>
-                {!grid && (
-                  <>
-                    <small>{f.folder ? 'Folder' : bytes(f.size)}</small>
-                    <small>{f.modified ? new Date(f.modified).toLocaleDateString() : ''}</small>
-                  </>
+                {!grid && (visible('size') || visible('modified')) && (
+                  <span className="fileMetadata">
+                    {visible('size') && <small>{f.folder ? 'Folder' : bytes(f.size)}</small>}
+                    {visible('modified') && (
+                      <small>{f.modified ? new Date(f.modified).toLocaleDateString() : ''}</small>
+                    )}
+                  </span>
                 )}
                 <div className="inline">
                   {!part ? (
@@ -238,8 +224,8 @@ export function Files() {
                 </div>
               </div>
             )
-          })}
-        </div>
+          }}
+        </Rows>
       ) : (
         <div className="empty">{search ? 'No matching items' : 'This folder is empty'}</div>
       )}
@@ -367,12 +353,16 @@ function FileActions({ entry, close, onRename }: { entry: Entry; close: () => vo
                 {target || 'All shares'}
               </div>
               <div className="results">
-                {dirs?.map((f) => (
-                  <button disabled={busy} key={f.path} onClick={() => pick(f.path)}>
-                    <Folder className="folderIcon" />
-                    {f.name}
-                  </button>
-                ))}
+                {dirs && (
+                  <Rows rows={dirs} resetKey={target} label="Destination folders">
+                    {(f) => (
+                      <button disabled={busy} key={f.path} onClick={() => pick(f.path)}>
+                        <Folder className="folderIcon" />
+                        {f.name}
+                      </button>
+                    )}
+                  </Rows>
+                )}
                 {(!dirs || directory.error) && (
                   <ErrorBox error={directory.error?.message} retry={() => void directory.refetch()} />
                 )}
