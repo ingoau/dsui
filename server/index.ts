@@ -97,6 +97,7 @@ const server = createServer(async (req, res) => {
       throw new HttpError(403, 'Invalid origin. Check PUBLIC_ORIGIN.')
     if (entry && Date.now() - entry.last >= ttl) {
       close(id)
+      if (op === 'session') return session()
       throw new HttpError(401, 'Session expired.')
     }
     if (op === 'session') return session(entry?.client)

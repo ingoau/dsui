@@ -408,7 +408,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   const [popup, modal] = useState(''),
     [menu, toggle] = useState(false),
     [toast, notice] = useState('')
-  const key = 'harbor-prefs-' + (session.user || 'demo')
+  const key = 'harbor-prefs-' + (session.mode === 'live' ? session.url + '-' + session.user : 'demo')
   const [prefs, set] = useState<Pref>(() => {
     try {
       return { ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') }
@@ -465,7 +465,8 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
         modal('search')
       }
       if (e.key === '?') modal('keys')
-      if (e.key === '[') set((p) => ({ ...p, rail: !p.rail }))
+      if (e.key === '[')
+        window.innerWidth <= 1060 ? toggle((open) => !open) : set((p) => ({ ...p, rail: !p.rail }))
       if (Date.now() - g < 1200) {
         const n = nav.find((n) => n[3] === e.key)
         if (n) go(n[0])
@@ -513,7 +514,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
             <button
               aria-label="Toggle sidebar"
               className="icon"
-              onClick={() => (window.innerWidth <= 800 ? toggle(false) : setPrefs({ rail: !prefs.rail }))}
+              onClick={() => (window.innerWidth <= 1060 ? toggle(false) : setPrefs({ rail: !prefs.rail }))}
             >
               <PanelLeft />
             </button>

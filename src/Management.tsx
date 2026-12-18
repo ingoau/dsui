@@ -98,7 +98,7 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
   useEffect(() => {
     let active = true
     fail('')
-    run('panel', { id: p.id })
+    run('panel', { id: p.id, reload: reload > 0 })
       .then((v) => {
         if (active) load(v)
       })

@@ -1127,7 +1127,7 @@ footer {
     transform: rotate(360deg);
   }
 }
-@media (min-width: 801px) {
+@media (min-width: 1061px) {
   .rail {
     --sidebar: 72px;
   }
@@ -1190,49 +1190,7 @@ footer {
     padding: 10px 9px;
   }
 }
-@media (min-width: 801px) and (max-width: 1060px) {
-  .shell {
-    --sidebar: 70px;
-    --gutter: 18px;
-    --pad: 16px;
-    --gap: 12px;
-  }
-  .brand,
-  .device div,
-  .device > svg,
-  aside a span,
-  nav small,
-  .asideFoot span,
-  .asideFoot kbd {
-    display: none;
-  }
-  aside a,
-  .asideFoot button,
-  .device,
-  .brandRow {
-    justify-content: center;
-    padding: 0;
-  }
-  .device {
-    height: 42px;
-  }
-  nav {
-    margin-top: 20px;
-  }
-  nav a:nth-of-type(6) {
-    margin-top: 24px;
-  }
-  .legend button {
-    gap: 6px;
-  }
-  .storageBody {
-    gap: 5%;
-  }
-  .resourceList button > svg {
-    width: 31%;
-  }
-}
-@media (max-width: 800px) {
+@media (max-width: 1060px) {
   .shell {
     --sidebar: 233px;
     --gutter: 18px;
@@ -1921,4 +1879,22 @@ summary {
 }
 .dialogBody > header {
   min-width: 0;
+}
+@media (min-width: 801px) and (max-width: 1060px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+  .legend button {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .storageBody {
+    gap: 5%;
+  }
+  .resourceList button > svg {
+    width: 31%;
+  }
+  .top .search {
+    max-width: 375px;
+  }
 }

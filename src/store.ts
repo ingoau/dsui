@@ -16,6 +16,7 @@ export function useStore(session: Session, interval: number) {
   const memberships = useRef(new Map<string, Set<string>>())
   const settings = useRef(new Map(panels.map((p) => [p.id, p.sample])))
   const inflight = useRef(new Set<Resource>())
+  const recent = useRef(new Map<string, { time: number; value: any }>())
   async function read(key: Resource) {
     if (local || inflight.current.has(key)) return
     inflight.current.add(key)
@@ -39,6 +40,7 @@ export function useStore(session: Session, interval: number) {
   }
   async function refresh(key?: Resource) {
     if (key) return read(key)
+    recent.current.clear()
     setLoading(true)
     update((v) => v + 1)
     if (!local) {
@@ -78,7 +80,14 @@ export function useStore(session: Session, interval: number) {
         if (!response.ok) throw Error((await response.json()).error)
         return response.blob()
       }
+      const cacheKey = op === 'panel' ? 'panel:' + b.id : op === 'files' ? 'files:' + b.path : ''
+      const stored = recent.current.get(cacheKey)
+      if (stored && !b.reload && Date.now() - stored.time < 15000) return stored.value
       const value = await api(op, b)
+      if (cacheKey) {
+        if (recent.current.size >= 24) recent.current.delete(recent.current.keys().next().value!)
+        recent.current.set(cacheKey, { time: Date.now(), value })
+      }
       if (!['files', 'panel', 'members', 'permission', 'snapshots', 'fileTask', 'fileStatus'].includes(op))
         void refresh()
       return value
