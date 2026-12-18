@@ -79,6 +79,19 @@ function ScheduledTests() {
                   </small>
                 </div>
                 <div className="protectActions">
+                  {typeof plan.enabled === 'boolean' && (
+                    <Confirm
+                      action="toggleTest"
+                      label={plan.enabled ? 'Disable' : 'Enable'}
+                      title={'Change schedule · ' + plan.name}
+                      confirm={plan.name}
+                      body={{ id: plan.id, name: plan.name, enabled: !plan.enabled }}
+                    >
+                      {plan.enabled
+                        ? 'Disable future scheduled runs. This leaves any current test running.'
+                        : 'Enable scheduled runs with the existing test settings.'}
+                    </Confirm>
+                  )}
                   {plan.runnable && (
                     <Confirm
                       action="runTest"

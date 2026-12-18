@@ -71,3 +71,21 @@ test('capture a share snapshot, keep a safety copy before a rollback and resume 
   await expect(page.locator('.protectPage')).not.toContainText('Paused')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+
+test('edit snapshot metadata, adjust a schedule and delete a single unlocked restore point', async ({
+  page,
+}) => {
+  await demo(page, 'protection/snapshots%2FMedia')
+  await press(page, 'Edit schedule')
+  await page.getByLabel('NAS local time').fill('08:20')
+  await confirm(page, 'Save schedule', 'Media')
+  await expect(page.locator('.protectPage')).toContainText('08:20')
+  await press(page, 'Edit snapshot')
+  await page.getByLabel('Description', { exact: true }).fill('Quarterly')
+  await confirm(page, 'Save snapshot', 'Media')
+  await expect(page.locator('.protectPage')).toContainText('Quarterly')
+  await press(page, 'Edit snapshot')
+  await press(page, 'Delete snapshot…')
+  await confirm(page, 'Delete snapshot', 'DELETE Media')
+  await expect(page.locator('.protectPage')).not.toContainText('Quarterly')
+})

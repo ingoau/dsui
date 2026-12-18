@@ -56,6 +56,7 @@ export function createProtectionDemo(data: Data) {
     schedule: { date: '', type: 0, hour: 1, minute: 30, days: '0,1,2,3,4,5,6', repeat: 0 },
   })
   const schedules = new Map(data.shares.map((s) => [s.name, plan()]))
+  let testEnabled = true
   const copies = new Map<string, SnapshotInfo[]>(
     data.shares.map((s) => [
       s.name,
@@ -64,6 +65,7 @@ export function createProtectionDemo(data: Data) {
         description: 'Daily snapshot',
         scheduled: true,
         locked: false,
+        immutable: false,
       })),
     ]),
   )
@@ -83,13 +85,16 @@ export function createProtectionDemo(data: Data) {
           {
             id: '1',
             name: 'Weekly quick test',
-            enabled: true,
+            enabled: testEnabled,
             runnable: true,
             next: past(-29),
             type: 'Quick',
             schedule: null,
           },
         ]
+      case 'toggleTest':
+        testEnabled = b.enabled
+        return { submitted: true }
       case 'runTest':
         for (const d of drives) d.testing = true
         return { submitted: true }
@@ -140,6 +145,15 @@ export function createProtectionDemo(data: Data) {
         return { submitted: true, id: 'demo' }
       case 'snapshots':
         return structuredClone(copies.get(b.share) ?? [])
+      case 'editSnapshot':
+      case 'deleteSnapshot': {
+        const list = copies.get(b.share) ?? []
+        const index = list.findIndex((s) => s.time === b.time)
+        if (index < 0) throw Error('Unknown snapshot.')
+        if (b.action === 'deleteSnapshot') list.splice(index, 1)
+        else list[index] = { ...list[index], description: b.note, locked: b.locked }
+        return { submitted: true }
+      }
       case 'rollback':
       case 'capture': {
         const history = copies.get(b.share) ?? []
@@ -148,6 +162,7 @@ export function createProtectionDemo(data: Data) {
           description: b.action === 'rollback' ? 'Safety copy before restore' : b.note,
           scheduled: false,
           locked: b.action === 'rollback',
+          immutable: false,
         })
         copies.set(b.share, history)
         return { submitted: true }

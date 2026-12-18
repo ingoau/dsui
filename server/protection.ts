@@ -308,6 +308,7 @@ async function snapshots(c: DSM, name: string) {
       description: text(s.desc),
       scheduled: !!s.schedule_snapshot,
       locked: !!(s.worm_lock || s.lock),
+      immutable: !!s.worm_lock,
     }))
 }
 
@@ -375,6 +376,28 @@ async function shareAction(c: DSM, op: string, b: Fields) {
   if (op === 'schedule') return getSchedule(c, name)
   if (op === 'visibility') return snapshotVisibility(c, name)
   if (op === 'rollback') return rollback(c, name, b)
+  if (op === 'editSnapshot' || op === 'deleteSnapshot') {
+    const time = component(b.time)
+    const item = (await snapshots(c, name)).find((s) => s.time === time)
+    check(
+      item && item.description === b.description && item.locked === b.wasLocked,
+      'Snapshot changed. Refresh first.',
+    )
+    check(!item.immutable, 'This snapshot is immutable.')
+    if (op === 'deleteSnapshot') {
+      confirm(b, 'DELETE ' + name)
+      check(!item.locked, 'Unlock the snapshot before deleting it.')
+      await c.call(snapshot, 'delete', { name, snapshots: [time] }, 1)
+    } else {
+      confirm(b, name)
+      check(
+        typeof b.note === 'string' && b.note.length <= 128 && typeof b.locked === 'boolean',
+        'Choose a valid description and lock setting.',
+      )
+      await c.call(snapshot, 'set', { name, snapshot: time, snapinfo: { desc: b.note, lock: b.locked } }, 1)
+    }
+    return { submitted: true }
+  }
   confirm(b, name)
   if (op === 'setVisibility') {
     check(
@@ -449,6 +472,19 @@ export async function protection(c: DSM, op: string, b: Fields) {
       return storageAction(c, op, b)
     case 'tests':
       return getSchedules(c)
+    case 'toggleTest': {
+      const current = (await getSchedules(c)).find((t) => t.id === b.id && t.name === b.name)
+      check(
+        current &&
+          /^\d+$/.test(current.id) &&
+          typeof b.enabled === 'boolean' &&
+          current.enabled === !b.enabled,
+        'Test schedule changed. Refresh first.',
+      )
+      confirm(b, current.name)
+      await c.call(scheduler, 'change_state', { tasks: [{ id: Number(current.id), enabled: b.enabled }] }, 1)
+      return { submitted: true }
+    }
     case 'runTest': {
       const plan = (await getSchedules(c)).find((s) => s.runnable && s.id === b.id && s.name === b.name)
       check(plan && /^\d+$/.test(plan.id), 'Choose a runnable S.M.A.R.T. task.')
@@ -470,6 +506,8 @@ export async function protection(c: DSM, op: string, b: Fields) {
     case 'schedule':
     case 'visibility':
     case 'setVisibility':
+    case 'editSnapshot':
+    case 'deleteSnapshot':
     case 'rollback':
     case 'snapshots':
     case 'capture':

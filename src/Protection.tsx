@@ -376,11 +376,56 @@ function Schedule({ share }: { share: string }) {
   )
 }
 
+function EditSnapshot({ share, item, close }: { share: string; item: SnapshotInfo; close: () => void }) {
+  const [note, setNote] = useState(item.description)
+  const [locked, setLocked] = useState(item.locked)
+  const [deleting, setDeleting] = useState(false)
+  return (
+    <Submit
+      key={String(deleting)}
+      danger={deleting}
+      title={(deleting ? 'Delete snapshot · ' : 'Edit snapshot · ') + share}
+      action={deleting ? 'deleteSnapshot' : 'editSnapshot'}
+      label={deleting ? 'Delete snapshot' : 'Save snapshot'}
+      close={close}
+      disabled={!deleting && note === item.description && locked === item.locked}
+      confirm={deleting ? 'DELETE ' + share : share}
+      body={{ share, time: item.time, description: item.description, wasLocked: item.locked, note, locked }}
+    >
+      <strong>{when(item.time)}</strong>
+      {deleting ? (
+        <p className="protectCaution">
+          This permanently deletes this restore point. The current shared folder will be left intact.
+        </p>
+      ) : (
+        <>
+          <label>
+            Description
+            <input maxLength={128} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <div className="protectActions">
+            <Switch label="Lock snapshot" checked={locked} change={setLocked} />
+            Protect from deletion
+          </div>
+        </>
+      )}
+      {!item.locked && (
+        <div>
+          <button className="btn" type="button" onClick={() => setDeleting(!deleting)}>
+            {deleting ? 'Back to editing' : 'Delete snapshot…'}
+          </button>
+        </div>
+      )}
+    </Submit>
+  )
+}
+
 function History({ share }: { share: string }) {
   const { session } = useApp()
   const query = useProtection<SnapshotInfo[]>('snapshots', { share })
   const visible = useProtection<boolean>('visibility', { share }, session.mode === 'live')
   const [capture, setCapture] = useState(false)
+  const [editing, setEditing] = useState<SnapshotInfo>()
   const [note, setNote] = useState('')
   return (
     <>
@@ -435,6 +480,11 @@ function History({ share }: { share: string }) {
                   {s.locked && <LockKeyhole aria-label="Locked" />}
                   <small>{s.scheduled ? 'Scheduled' : 'Manual'}</small>
                   <div className="protectActions">
+                    {!s.immutable && (
+                      <button className="btn" onClick={() => setEditing(s)}>
+                        Edit snapshot
+                      </button>
+                    )}
                     {visible.data && (
                       <button
                         className="btn"
@@ -470,6 +520,7 @@ function History({ share }: { share: string }) {
             )
           }
         </Read>
+        {editing && <EditSnapshot share={share} item={editing} close={() => setEditing(undefined)} />}
         {capture && (
           <Submit
             label="Take snapshot"

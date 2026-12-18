@@ -217,3 +217,34 @@ test('Snapshot browsing rechecks visibility and only updates the requested flag'
     [{ name: 'Media', sharesnapinfo: { enable_snapshot_browsing: true } }],
   )
 })
+
+test('Snapshot editing checks lock state, ignores supplied lists and refuses protected deletion', async () => {
+  const item = { time: 'v1', desc: 'Data', lock: true, worm_lock: false }
+  const { request, calls } = harness((_api, method, p) => {
+    if (method === 'list') return { snapshots: [item] }
+    if (method === 'set') item.lock = p.snapinfo.lock
+    return {}
+  })
+  const b = {
+    share: 'Media',
+    time: 'v1',
+    description: 'Data',
+    wasLocked: true,
+    confirm: 'DELETE Media',
+    snapshots: ['v1', 'v2'],
+  }
+  await assert.rejects(request('deleteSnapshot', b), /Unlock/)
+  item.worm_lock = true
+  await assert.rejects(
+    request('editSnapshot', { ...b, confirm: 'Media', note: 'Data', locked: false }),
+    /immutable/,
+  )
+  item.worm_lock = false
+  await request('editSnapshot', { ...b, confirm: 'Media', note: 'Data', locked: false })
+  await assert.rejects(request('deleteSnapshot', b), /changed/)
+  await request('deleteSnapshot', { ...b, wasLocked: false })
+  assert.deepEqual(
+    calls.filter((c) => c.method === 'delete').map((c) => c.p),
+    [{ name: 'Media', snapshots: ['v1'] }],
+  )
+})
