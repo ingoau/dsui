@@ -1,3 +1,4 @@
+import { PublicShare } from './PublicShare'
 import { lazy, Suspense, useState, useEffect, useRef, type FormEvent } from 'react'
 import { Command } from 'cmdk'
 import { Dialog as Modal } from '@base-ui/react/dialog'
@@ -767,4 +768,13 @@ function Root() {
     />
   )
 }
-createRoot(document.getElementById('root')!).render(<Root />)
+function Entry() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const update = () => setHash(location.hash)
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return hash.startsWith('#public/') ? <PublicShare key={hash} /> : <Root />
+}
+createRoot(document.getElementById('root')!).render(<Entry />)

@@ -84,10 +84,11 @@ export const demo: Data = {
     'Container Manager',
     'Synology Drive Server',
     'Snapshot Replication',
+    'Download Station',
   ].map((name, i) => ({
     id: name.replaceAll(' ', ''),
     name,
-    version: ['4.1.2', '1.7.0', '1.4.2', '24.0.2', '3.5.1', '7.4.3'][i],
+    version: ['4.1.2', '1.7.0', '1.4.2', '24.0.2', '3.5.1', '7.4.3', '4.0.1'][i],
     status: i === 3 ? 'Stopped' : 'Running',
   })),
   connections: [

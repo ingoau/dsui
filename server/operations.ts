@@ -1,3 +1,5 @@
+import { extraApps } from './extraApps.ts'
+import { publicShareOperation, publicShareOps } from './publicShares.ts'
 import { resourceHistory } from './history.ts'
 import { catalog, installPackage, installedPackages } from './apps.ts'
 import { monitor } from './monitor.ts'
@@ -34,6 +36,7 @@ function name(value: unknown): string {
   return value
 }
 export async function operation(c: DSM, op: string, b: any) {
+  if (publicShareOps.has(op)) return publicShareOperation(c, op, b)
   if (fileOps.has(op)) return fileOperation(c, op, b)
   if (
     c.admin === false &&
@@ -69,6 +72,7 @@ export async function operation(c: DSM, op: string, b: any) {
   if (op === 'admin') return admin(c, b)
   if (op === 'protection') return protection(c, b.action, b)
   if (op === 'resourceHistory') return resourceHistory(c, b.range)
+  if (op === 'extraApps') return extraApps(c, b)
   if (op === 'catalog') return catalog(c)
   if (op === 'installPackage') return installPackage(c, b)
   if (op === 'packages') return installedPackages(c)

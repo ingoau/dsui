@@ -13,6 +13,8 @@ services:
     environment:
       DSM_URL: ${DSM_URL:-}
       ALLOW_HTTP_DSM: ${ALLOW_HTTP_DSM:-false}
+      DSUI_PUBLIC_ORIGIN: ${DSUI_PUBLIC_ORIGIN:-}
+      DSUI_PUBLIC_SHARE_KEY: ${DSUI_PUBLIC_SHARE_KEY:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
     ports:
-      - "127.0.0.1:${APP_PORT:-0}:8080"
+      - '127.0.0.1:${APP_PORT:-0}:8080'

@@ -1,3 +1,5 @@
+import { access, gateway } from './gateway.ts'
+import { handlePublicShare } from './publicShares.ts'
 import { createServer, type IncomingMessage } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
@@ -69,6 +71,15 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
         "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
   const url = req.url || '/'
+  if (url.startsWith('/webapi/')) {
+    if (
+      process.env.DSUI_PUBLIC_ORIGIN &&
+      process.env.DSUI_PUBLIC_ORIGIN !== publicOrigin &&
+      new URL(process.env.DSUI_PUBLIC_ORIGIN).host === req.headers.host
+    )
+      return res.writeHead(403).end()
+    return gateway(base, req, res)
+  }
   if (!url.startsWith('/api/')) {
     if (vite) return vite.middlewares(req, res)
     const file = url === '/' ? '/index.html' : url
@@ -96,9 +107,15 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
       apis: c ? Object.keys(c.info) : [],
     })
   try {
+    if (op.startsWith('publicShare')) return await handlePublicShare(op, req, res)
+    const publicSite = process.env.DSUI_PUBLIC_ORIGIN
+    if (publicSite && publicSite !== publicOrigin && new URL(publicSite).host === req.headers.host)
+      throw new HttpError(403, 'Public links only.')
     const origin = publicOrigin || 'http://' + req.headers.host
     if (req.method !== 'POST' || req.headers.origin !== origin || req.headers['x-harbor'] !== '1')
       throw new HttpError(403, 'Invalid origin. Check PUBLIC_ORIGIN.')
+    if (entry && !access.allowed(entry.client.user, access.address(req), 'interactive'))
+      throw new HttpError(403, 'Access denied by account policy.')
     if (entry && Date.now() - entry.last >= ttl) {
       close(id)
       if (op === 'session') return session()
@@ -112,6 +129,8 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
     const body = await parse(req, op === 'upload')
     if (op === 'login' && base) {
       if (!body.user || !body.password) throw new HttpError(400, 'Username and password are required.')
+      if (!access.allowed(body.user, access.address(req), 'interactive'))
+        throw new HttpError(403, 'Access denied by account policy.')
       const client = new DSM(base)
       await client.login(body.user, body.password, body.otp)
       // DSM remains the authority for every operation. Unknown roles get no management controls.

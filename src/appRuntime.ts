@@ -2,6 +2,8 @@ import type { Data } from '../server/model.ts'
 type Package = Data['packages'][number]
 // Register DSUI hosts by package and DSM namespace. Package classes are data, never scripts on DSUI's origin.
 const hosts = new Map<string, string>([
+  ['DownloadStation', 'packages/downloads'],
+  ['SynologyPhotos', 'packages/photos'],
   ['Docker', 'monitor/docker'],
   ['ContainerManager', 'monitor/docker'],
   ['SYNO.SDS.Docker.Application', 'monitor/docker'],

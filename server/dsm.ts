@@ -35,12 +35,13 @@ export class DSM {
     this.base = base
   }
 
-  async login(account: string, passwd: string, otp_code?: string) {
+  async login(account: string, passwd: string, otp_code?: string, options: Record<string, string> = {}) {
     this.info = await this.call('SYNO.API.Info', 'query', { query: 'all' })
     const result = await this.call(
       auth,
       'login',
       {
+        ...options,
         account,
         passwd,
         session: this.session,
@@ -54,6 +55,7 @@ export class DSM {
     this.user = account
     this.sid = result.sid
     this.token = result.synotoken || ''
+    return result
   }
   async logout() {
     if (this.sid) await this.call(auth, 'logout', { session: this.session }, 6)

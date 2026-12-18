@@ -1,0 +1,6 @@
+services:
+  harbor:
+    volumes:
+      - ./policy.json:/run/dsui-policy.json:ro
+    environment:
+      DSUI_POLICY_FILE: /run/dsui-policy.json

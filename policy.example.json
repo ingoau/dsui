@@ -1,0 +1,9 @@
+{
+  "trustedProxies": [],
+  "defaultInteractive": false,
+  "users": {
+    "nas-admin": { "interactive": true, "from": ["192.0.2.0/24"] },
+    "homeassistant": { "interactive": false, "api": true, "from": ["192.0.2.40"] },
+    "retired": { "blocked": true }
+  }
+}

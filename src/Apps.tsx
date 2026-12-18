@@ -1,3 +1,4 @@
+import ExtraApps from './ExtraApps'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Box, Search } from 'lucide-react'
@@ -81,6 +82,7 @@ export default function Apps() {
     enabled: !active && tab !== 'Installed',
   })
   const matches = (s: string) => s.toLowerCase().includes(q.toLowerCase())
+  if (part === 'downloads' || part === 'photos') return <ExtraApps app={part} />
   if (active)
     return (
       <>
