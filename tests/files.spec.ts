@@ -46,6 +46,21 @@ test('multi-select, clipboard and conflict decisions keep both or skip as reques
   await expect(row(page, 'Notes.txt')).toBeVisible()
 })
 
+test('a move conflict offers a renamed copy without moving the source', async ({ page }) => {
+  await open(page)
+  await row(page, 'More actions for Readme.txt').click()
+  await button(page, 'Move to…').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Projects', exact: true }).click()
+  await button(page, 'Move here').click()
+  await expect(dialog).toContainText('keeps the original')
+  await button(page, 'Copy instead').click()
+  await expect(dialog).toContainText('Readme (2).txt')
+  await dialog.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(row(page, 'Readme.txt')).toBeVisible()
+  await page.goto('https://dsui.test/#files/%2FProjects')
+  await expect(row(page, 'Readme (2).txt')).toBeVisible()
+})
 test('global search, link management, delete and restore in a local demo session', async ({ page }) => {
   await open(page)
   await page.getByLabel('Filter files').fill('Notes')

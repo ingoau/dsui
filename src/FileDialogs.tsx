@@ -7,7 +7,7 @@ import { Rows } from './List'
 import { bytes } from './format'
 import type { Entry } from '../server/model.ts'
 import { parent, inBin, plan, type Job, type Source, type Resolution } from './filePlan'
-import { transferBatch } from './fileTransfers'
+import { batchVerb, transferBatch } from './fileTransfers'
 
 type Close = { close: () => void }
 export type Batch = { job: Job; items: Source[]; target?: string }
@@ -142,12 +142,17 @@ export function TransferDialog({ request, close, started }: { request: Batch; st
               {conflict.allowOverwrite && (
                 <p>Overwrite replaces matching files, including files inside matching folders.</p>
               )}
+              {job === 'move' && (
+                <p>
+                  Copy instead saves a renamed copy at the destination and keeps the original in its folder.
+                </p>
+              )}
               <div className="inline">
                 <button className="btn" onClick={() => resolve('skip')}>
                   Skip
                 </button>
                 <button className="btn" onClick={() => resolve('both')}>
-                  Keep both
+                  {job === 'move' ? 'Copy instead' : 'Keep both'}
                 </button>
                 {conflict.allowOverwrite && (
                   <button className="btn destructive" onClick={() => resolve('overwrite')}>
@@ -164,7 +169,15 @@ export function TransferDialog({ request, close, started }: { request: Batch; st
                     {entry.name}
                     {entry.name !== name ? ' → ' + name : ''}
                   </span>
-                  <small>{overwrite ? 'Overwrite' : entry.folder ? 'Folder' : bytes(entry.size)}</small>
+                  <small>
+                    {job === 'move' && name !== entry.name
+                      ? 'Copy and keep original'
+                      : overwrite
+                        ? 'Overwrite'
+                        : entry.folder
+                          ? 'Folder'
+                          : bytes(entry.size)}
+                  </small>
                 </div>
               ))}
               {result.queue.length > 8 && <p>+ {result.queue.length - 8} more</p>}
@@ -175,7 +188,10 @@ export function TransferDialog({ request, close, started }: { request: Batch; st
                   merged.
                 </p>
               )}
-              {result.queue.some((item) => !item.entry.file && item.entry.name !== item.name) && (
+              {job === 'move' && result.queue.some((item) => item.name !== item.entry.name) && (
+                <p>Renamed items will be copied. Their originals will stay in place.</p>
+              )}
+              {job === 'copy' && result.queue.some((item) => item.name !== item.entry.name) && (
                 <p>Keep both uses a temporary transfer folder at the destination.</p>
               )}
               {decisions.size > 0 && (
@@ -213,7 +229,11 @@ export function TransferDialog({ request, close, started }: { request: Batch; st
             disabled={busy || (fixed ? !result : !dirs || !!directory.error || !target || same)}
             onClick={submit}
           >
-            {!fixed ? labels[job] + ' here' : !result?.queue.length && ready ? 'Done' : labels[job]}
+            {!fixed
+              ? labels[job] + ' here'
+              : !result?.queue.length && ready
+                ? 'Done'
+                : batchVerb(job, result?.queue ?? [])}
           </button>
         )}
       </footer>

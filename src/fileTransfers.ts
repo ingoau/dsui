@@ -13,6 +13,13 @@ type Transfer = {
 }
 type Context = { signal: AbortSignal; progress: (value: number) => void }
 type Request = (op: string, body: unknown, signal?: AbortSignal) => Promise<any>
+export function batchVerb(job: Job, queue: PlanItem[]) {
+  if (job === 'move') {
+    const copies = queue.filter((item) => item.name !== item.entry.name).length
+    if (copies) return copies === queue.length ? 'Copy' : 'Move and copy'
+  }
+  return { copy: 'Copy', move: 'Move', delete: 'Delete', upload: 'Upload' }[job]
+}
 let transfers: Transfer[] = []
 const listeners = new Set<() => void>()
 function subscribe(fn: () => void) {
@@ -101,7 +108,7 @@ export function transferBatch(
   notice: (message: string) => void,
   refresh: () => void,
 ) {
-  const verb = { copy: 'Copy', move: 'Move', delete: 'Delete', upload: 'Upload' }[job]
+  const verb = batchVerb(job, queue)
   const label = verb + ' ' + (queue.length === 1 ? queue[0].name : queue.length + ' items')
   return track(
     label,
@@ -143,19 +150,21 @@ export function transferBatch(
             else await upload(entry.file!, name, target, overwrite, { signal, progress: step })
           } else if (name === entry.name) await transfer(job, entry.path, target, overwrite, step)
           else {
-            // File Station has no "copy as" argument. Stage the copy in an isolated
-            // folder on the destination, without renaming or overwriting the original.
+            // DSM cannot rename while moving. Copy conflicts to the destination's
+            // staging folder so a cancelled rename never strands the only copy.
             const stageName = 'DSUI-transfer-' + transferId()
             const stage = target + '/' + stageName
             await read('mkdir', { path: target, name: stageName })
             try {
-              await transfer(job, entry.path, stage, false, (p) => step(p * 0.95))
+              await transfer('copy', entry.path, stage, false, (p) => step(p * 0.95))
               signal.throwIfAborted()
               await read('rename', { path: stage + '/' + entry.name, name })
               await transfer('move', stage + '/' + name, target, false, (p) => step(0.95 + p * 0.05))
               await read('fileDiscardStage', { path: stage })
             } catch (e) {
-              throw Error((e as Error).message + ' Check ' + stage + ' for unfinished items.')
+              throw Error(
+                (e as Error).message + ' The source was kept. Check ' + stage + ' for unfinished items.',
+              )
             }
           }
           step(1)

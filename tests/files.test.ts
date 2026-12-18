@@ -95,6 +95,45 @@ test('keep both stages without renaming either original and cleans up the stagin
   assert.ok(!entries.some((f: Source) => f.name.startsWith('DSUI-transfer-')))
   clearTransfers()
 })
+test('a move conflict resolved by copying keeps its source even when final placement fails', async () => {
+  for (const fail of [true, false]) {
+    const { request } = createDemo()
+    const source = '/Media/Readme.txt'
+    const target = '/Projects'
+    const entries = (await request('files', { path: '/Media' })).filter(
+      (entry: Source) => entry.path === source,
+    )
+    const { queue } = plan(
+      'move',
+      entries,
+      target,
+      await request('files', { path: target }),
+      new Map([[source, 'both']]),
+    )
+    const notices: string[] = []
+    await transferBatch(
+      'move',
+      queue,
+      target,
+      true,
+      async (op, body: any) => {
+        if (fail && op === 'fileTransfer' && body.target === target) throw Error('Destination changed.')
+        return request(op, body)
+      },
+      (notice) => notices.push(notice),
+      () => {},
+    )
+    assert.ok((await request('files', { path: '/Media' })).some((entry: Source) => entry.path === source))
+    assert.match(notices[0], fail ? /source was kept/ : /^Copy .* completed$/)
+    const after = await request('files', { path: target })
+    assert.ok(after.some((entry: Source) => entry.name === 'Readme.txt'))
+    assert.equal(
+      after.some((entry: Source) => entry.name === 'Readme (2).txt'),
+      !fail,
+    )
+    clearTransfers()
+  }
+})
 test('upload forwards binary bytes and encoded metadata as the final multipart field', async () => {
   const buf = Buffer.from([0, 1, 255, 10, 13])
   let raw = Buffer.alloc(0)
