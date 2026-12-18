@@ -1,3 +1,16 @@
+import { Agent } from 'undici'
+import { readFileSync } from 'node:fs'
+const transport = process.env.DSM_CERT_FILE
+  ? {
+      dispatcher: new Agent({
+        connect: {
+          ca: readFileSync(process.env.DSM_CERT_FILE),
+          allowPartialTrustChain: true,
+          servername: process.env.DSM_TLS_NAME,
+        },
+      }),
+    }
+  : {}
 import type { Data, Resource } from './model.ts'
 
 export class HttpError extends Error {
@@ -79,6 +92,7 @@ export class DSM {
       body,
       signal: AbortSignal.timeout(download || file ? 300000 : 20000),
       redirect: 'error',
+      ...transport,
     })
     if (!response.ok) throw new HttpError(502, 'DSM responded with HTTP ' + response.status + '.')
     if (
@@ -150,11 +164,11 @@ export function normalize(key: Resource, d: any): Data[Resource] {
       return {
         name: d.hostname || d.server_name || 'DiskStation',
         model: d.model || 'Synology NAS',
-        version: d.firmware_ver,
-        uptime: d.up_time,
+        version: d.firmware_ver?.replace(/^DSM +/i, ''),
+        uptime: uptime(d.up_time),
         temp: Number(d.sys_temp),
         cpu: [d.cpu_vendor, d.cpu_series].filter(Boolean).join(' '),
-        ram: Number(d.ram_size) * 1e6,
+        ram: (Number(d.ram_size) / 1024) * 1e9,
       }
     case 'metrics': {
       const net = total(d.network),
@@ -265,4 +279,11 @@ export async function listFiles(client: DSM, path: string) {
     size: Number(f.additional?.size),
     modified: Number(f.additional?.time?.mtime) * 1000,
   }))
+}
+function uptime(value: string) {
+  const match = /^(\d+):(\d+):(\d+)$/.exec(value)
+  if (!match) return value
+  const hrs = +match[1],
+    days = Math.floor(hrs / 24)
+  return days ? days + 'd ' + (hrs % 24) + 'h ' + match[2] + 'm' : hrs + 'h ' + match[2] + 'm'
 }

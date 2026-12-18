@@ -8,6 +8,7 @@ RUN npm run build
 FROM node:24-slim
 WORKDIR /app
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/node_modules/undici ./node_modules/undici
 COPY server ./server
 COPY package.json ./
 USER node

@@ -28,6 +28,11 @@ function name(value: unknown): string {
   return value
 }
 export async function operation(c: DSM, op: string, b: any) {
+  if (op === 'system') {
+    const d = await c.call(...reads.system)
+    const network = await c.call('SYNO.Core.Network', 'get').catch(() => ({}))
+    return normalize('system', { ...d, server_name: network.server_name })
+  }
   if (Object.hasOwn(reads, op)) return normalize(op as Resource, await c.call(...reads[op as Resource]))
   if (op === 'panel' || op === 'save') {
     const p = panels.find((p) => p.id === b.id)
@@ -140,7 +145,20 @@ export async function operation(c: DSM, op: string, b: any) {
       )
     case 'permission':
       return cleanSettings(
-        await c.call('SYNO.Core.Share.Permission', 'list', { name: name(b.name), type: 'local' }, 1),
+        await c.call(
+          'SYNO.Core.Share.Permission',
+          'list',
+          {
+            name: name(b.name),
+            user_group_type: 'local_user',
+            action: 'enum',
+            offset: 0,
+            limit: 1000,
+            with_inherit: false,
+            is_unite_permission: false,
+          },
+          1,
+        ),
       )
     case 'snapshots':
       return cleanSettings(await c.call('SYNO.Core.Share.Snapshot', 'list', { name: name(b.name) }, 2))

@@ -3,3 +3,5 @@
 .qa
 node_modules
 dist
+
+dsm.crt
