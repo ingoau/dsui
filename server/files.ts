@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http'
 import { DSM, HttpError, listFiles, transport } from './dsm.ts'
+import { guestURL } from './publicShares.ts'
 
 const search = 'SYNO.FileStation.Search'
 const sharing = 'SYNO.FileStation.Sharing'
@@ -53,6 +54,7 @@ function link(item: any) {
     url: item.url,
     expires: item.date_expired || '0',
     status: item.status || 'valid',
+    ...guestURL(item),
   }
 }
 
@@ -111,7 +113,7 @@ export async function fileOperation(c: DSM, op: string, b: any) {
         { path: p, date_expired: b.expires, ...(b.password ? { password: b.password } : {}) },
         3,
       )
-      return link(result.links?.[0])
+      return link({ ...result.links?.[0], date_expired: b.expires, has_password: !!b.password })
     }
     case 'fileLinks': {
       const result = await c.call(sharing, 'list', { offset: 0, limit: 0 }, 3)

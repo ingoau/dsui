@@ -1,0 +1,80 @@
+.visitor {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+  background: #1b1c1a;
+  color: #f1f0e9;
+  font-family: 'Inter Variable', system-ui, sans-serif;
+}
+.visitor section {
+  width: min(100%, 480px);
+  min-width: 0;
+}
+.visitorBrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 660;
+  letter-spacing: -0.04em;
+  margin-bottom: 38px;
+}
+.visitor h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 32px;
+  letter-spacing: -0.045em;
+  border-bottom: 1px solid #555750;
+  padding-bottom: 15px;
+  margin-bottom: 14px;
+}
+.visitor h1 svg {
+  width: 24px;
+  height: 24px;
+  color: #ff8056;
+}
+.visitor p {
+  font-size: 15px;
+  line-height: 1.55;
+  color: #d3d4cc;
+  overflow-wrap: anywhere;
+}
+.visitor small {
+  display: block;
+  color: #b4b6ae;
+  margin-top: 8px;
+}
+.visitorActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-block: 24px;
+}
+.visitorActions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #f1f0e9;
+  padding: 11px 15px;
+  border-radius: 4px;
+  border: 1px solid #555750;
+  font-size: 14px;
+  font-weight: 560;
+  text-decoration: none;
+}
+.visitorActions :is(button, a):first-child {
+  background: #f1f0e9;
+  color: #1b1c1a;
+}
+.visitorActions :is(button, a):hover {
+  border-color: #ff8056;
+}
+.visitorActions svg {
+  width: 16px;
+  height: 16px;
+}
+.visitor [role='alert'] {
+  color: #ff906e;
+}

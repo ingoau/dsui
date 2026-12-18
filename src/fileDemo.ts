@@ -16,6 +16,7 @@ export function createFileDemo(
     'fileSearchEnd',
     'fileLinks',
     'fileShare',
+    'fileRequest',
     'fileUnshare',
     'fileDiscardStage',
   ])
@@ -51,6 +52,7 @@ export function createFileDemo(
         case 'fileSearchEnd':
           tasks.delete(b.taskid)
           return {}
+        case 'fileRequest':
         case 'fileShare': {
           const id = transferId()
           const created = {
@@ -59,6 +61,7 @@ export function createFileDemo(
             url: 'https://demo.invalid/sharing/' + id,
             expires: b.expires,
             status: 'valid',
+            request: op === 'fileRequest',
           }
           links.set(id, created)
           return created

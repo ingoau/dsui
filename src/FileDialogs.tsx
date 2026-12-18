@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowUp, ChevronRight, Copy, Folder, Link2, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useDirectory } from './store'
-import { Dialog, ErrorBox, useApp } from './ui'
+import { Dialog, ErrorBox, useApp, DSMlink } from './ui'
 import { Rows } from './List'
 import { bytes } from './format'
 import type { Entry } from '../server/model.ts'
@@ -272,10 +272,23 @@ export function NameDialog({ entry, close, renamed }: { entry: Entry | 'new'; re
   )
 }
 
-type Link = { id: string; path: string; url: string; expires: string; status: string }
+type Link = {
+  id: string
+  path: string
+  url: string
+  expires: string
+  status: string
+  publicURL?: string
+  temporary?: boolean
+  request?: boolean
+}
+function shareURL(item: Link) {
+  return item.publicURL ? new URL(item.publicURL, location.href).href : item.url
+}
 export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
   const { read, notice, session } = useApp()
   const [links, setLinks] = useState<Link[]>(),
+    [request, setRequest] = useState(false),
     [issue, warn] = useState(''),
     [busy, set] = useState(false),
     [revoke, ask] = useState<Link>()
@@ -287,7 +300,7 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
     warn('')
     try {
       const result = await read(op, b)
-      if (op === 'fileShare') setLinks([result])
+      if (op === 'fileShare' || op === 'fileRequest') setLinks([result])
       else {
         setLinks(links?.filter((l) => l.id !== revoke?.id))
         ask(undefined)
@@ -308,14 +321,41 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
           onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
-            void act('fileShare', {
+            void act(request ? 'fileRequest' : 'fileShare', {
               path: entry.path,
               password: form.get('password'),
               expires: form.get('expires'),
+              message: form.get('message') || '',
             })
           }}
         >
-          <p>Anyone with this link can access the item until it expires. Set a password to limit access.</p>
+          {entry.folder && (
+            <label>
+              Access
+              <select
+                value={request ? 'request' : 'read'}
+                onChange={(e) => setRequest(e.target.value === 'request')}
+              >
+                <option value="read">View and download</option>
+                <option value="request">Request files · Upload only</option>
+              </select>
+            </label>
+          )}
+          {request ? (
+            <>
+              <p>
+                Invite people to upload files without seeing the contents of this folder. Uploads open in File
+                Station.
+              </p>
+              <label>
+                Message (optional)
+                <input name="message" maxLength={500} />
+              </label>
+              {issue && <DSMlink label="Open File Station" app="SYNO.SDS.App.FileStation3.Instance" />}
+            </>
+          ) : (
+            <p>Anyone with this link can access the item until it expires. Set a password to limit access.</p>
+          )}
           <label>
             Expiry date
             <input
@@ -336,7 +376,7 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
             </button>
             <button className="btn primary" disabled={busy}>
               <Link2 />
-              Create link
+              {request ? 'Create file request' : 'Create link'}
             </button>
           </footer>
         </form>
@@ -364,6 +404,8 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
             <div key={link.id}>
               <b>{link.path}</b>
               <small>
+                {link.request ? 'Upload request · ' : ''}
+                {link.publicURL ? 'DSUI · ' : ''}
                 {link.status}
                 {link.expires && link.expires !== '0' ? ' · Expires ' + link.expires : ''}
               </small>
@@ -371,7 +413,7 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
                 <input
                   aria-label="Sharing link"
                   readOnly
-                  value={link.url}
+                  value={shareURL(link)}
                   onFocus={(e) => e.target.select()}
                 />
                 <button
@@ -379,7 +421,7 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
                   aria-label="Copy link"
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(link.url)
+                      await navigator.clipboard.writeText(shareURL(link))
                       notice('Link copied')
                     } catch {
                       warn('Select the link and copy it manually.')
@@ -392,6 +434,23 @@ export function ShareDialog({ entry, close }: { entry?: Entry } & Close) {
                   <Trash2 />
                 </button>
               </div>
+              {link.temporary && (
+                <small>
+                  This DSUI URL expires when the server restarts. The original File Station link stays valid
+                  until its expiry date.
+                </small>
+              )}
+              {link.publicURL && (
+                <details>
+                  <summary>Original File Station link</summary>
+                  <input
+                    aria-label="Original File Station link"
+                    readOnly
+                    value={link.url}
+                    onFocus={(e) => e.target.select()}
+                  />
+                </details>
+              )}
             </div>
           ))}
         </div>

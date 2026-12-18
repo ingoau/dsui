@@ -108,3 +108,56 @@ test('search route and transfer to a sidebar share respect file conflicts', asyn
   await expect(row(page, 'Readme (2).txt')).toBeVisible()
   await expect(row(page, 'Readme.txt')).toBeVisible()
 })
+
+test('folder sharing allows upload-only requests in demo', async ({ page }) => {
+  await open(page)
+  await row(page, 'More actions for Movies').click()
+  await button(page, 'Share link…').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Access').selectOption('request')
+  await dialog.getByLabel('Message (optional)').fill('Drop off the footage')
+  await button(page, 'Create file request').click()
+  await expect(dialog.getByText(/Upload request/)).toBeVisible()
+})
+
+test('public links avoid application sessions, guest credentials and background admin calls', async ({
+  page,
+  context,
+}) => {
+  const origin = 'https://guests.test'
+  await context.addCookies([{ name: 'harbor', value: 'signed-in', url: origin }])
+  const calls: string[] = []
+  await page.route('**/*', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    expect(url.origin).toBe(origin)
+    if (!url.pathname.startsWith('/api/'))
+      return route.fulfill({ path: 'dist' + (url.pathname === '/' ? '/index.html' : url.pathname) })
+    calls.push(url.pathname)
+    expect((await request.allHeaders()).cookie).toBeUndefined()
+    const token = request.headers()['x-dsui-share']
+    expect(['recipient', 'sender']).toContain(token)
+    if (url.pathname === '/api/publicShareDownload')
+      return route.fulfill({
+        headers: { 'Content-Disposition': "attachment; filename*=UTF-8''Sample.txt" },
+        body: 'sample',
+      })
+    expect(url.pathname).toBe('/api/publicShare')
+    return route.fulfill({
+      json: {
+        request: token === 'sender',
+        portal: 'https://nas.invalid/sharing/ticket',
+        expires: '2030-01-01',
+        direct: token === 'recipient',
+      },
+    })
+  })
+  await page.goto(origin + '/#public/recipient')
+  const saved = page.waitForEvent('download')
+  await button(page, 'Download').click()
+  expect((await saved).suggestedFilename()).toBe('Sample.txt')
+  await page.goto(origin + '/#public/sender')
+  await expect(page.getByRole('link', { name: 'Upload in File Station' })).toBeVisible()
+  await expect(button(page, 'Download')).toHaveCount(0)
+  expect(calls).toEqual(['/api/publicShare', '/api/publicShareDownload', '/api/publicShare'])
+})
