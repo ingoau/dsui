@@ -81,21 +81,38 @@ function describe(rule: RecordData, adapter: string) {
   }
 }
 
+async function readProfile(c: DSM, fw: RecordData) {
+  const name = field(fw.profile_name, 'firewall profile name in DSM')
+  const config = await c.call(profiles, 'get', { name }, 1)
+  const profile = config.profile ?? config
+  check(
+    profile.name === name && profile.global && Array.isArray(profile.global.rules),
+    'This DSM uses a different firewall layout. Manage rules in DSM.',
+  )
+  const adapters = Object.entries<RecordData>(profile).filter(
+    ([, block]) => block && Array.isArray(block.rules),
+  )
+  const entries = adapters.flatMap(([adapter, block]) =>
+    list(block.rules).map((rule, position) => ({ adapter, rule, position })),
+  )
+  return { name, profile, enabled: bool(fw.enable_firewall), adapters, entries }
+}
+
+const mayBlock = (rule: RecordData) => rule.enable !== false && rule.policy !== 'allow'
+const connectionWarning =
+  'This change could block your connection. Apply it with the firewall connection test in DSM.'
+
+export async function checkFirewallEnable(c: DSM, fw: RecordData) {
+  // Enabling a profile activates every adapter's rules and unmatched-traffic policy.
+  const { adapters, entries } = await readProfile(c, fw)
+  check(
+    adapters.every(([, block]) => block.policy === 'allow') && !entries.some(({ rule }) => mayBlock(rule)),
+    connectionWarning,
+  )
+}
+
 export async function firewall(c: DSM): Promise<Screen> {
-  const read = async () => {
-    const fw = await c.call('SYNO.Core.Security.Firewall', 'get', {}, 1)
-    const name = field(fw.profile_name, 'profile name')
-    const config = await c.call(profiles, 'get', { name }, 1)
-    const profile = config.profile ?? config
-    check(
-      profile.name === name && profile.global && Array.isArray(profile.global.rules),
-      'This DSM uses a different firewall layout. Manage rules in DSM.',
-    )
-    const entries = Object.entries<RecordData>(profile)
-      .filter(([, block]) => block && Array.isArray(block.rules))
-      .flatMap(([adapter, block]) => list(block.rules).map((rule, position) => ({ adapter, rule, position })))
-    return { name, profile, enabled: bool(fw.enable_firewall), entries }
-  }
+  const read = async () => readProfile(c, await c.call('SYNO.Core.Security.Firewall', 'get', {}, 1))
   const { name, profile, enabled, entries } = await read()
   const canApply = !enabled || !!c.info[apply]
   const rows = entries.map(({ rule, adapter }) => {
@@ -144,11 +161,8 @@ export async function firewall(c: DSM): Promise<Screen> {
       // connection test. DSUI is often behind a proxy with another client IP.
       if (enabled) {
         const mayRevoke = (r: RecordData) => r?.enable && r.policy === 'allow'
-        const newBlock = verb !== 'remove' && rules[index].enable && rules[index].policy === 'drop'
-        check(
-          !mayRevoke(current?.rule) && !newBlock,
-          'This change could block your connection. Apply it with the firewall connection test in DSM.',
-        )
+        const newBlock = verb !== 'remove' && mayBlock(rules[index])
+        check(!mayRevoke(current?.rule) && !newBlock, connectionWarning)
       }
       await c.call(profiles, 'set', { profile, profile_applying: false }, 1)
       const updated = await read()

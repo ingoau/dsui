@@ -4,6 +4,7 @@ import { resourceHistory } from './history.ts'
 import { catalog, installPackage, installedPackages } from './apps.ts'
 import { monitor } from './monitor.ts'
 import { admin } from './admin.ts'
+import { checkFirewallEnable } from './adminFirewall.ts'
 import { protection } from './protection.ts'
 import { fileOperation, fileOps } from './files.ts'
 import { DSM, HttpError, listFiles, normalize, reads } from './dsm.ts'
@@ -115,6 +116,22 @@ export async function operation(c: DSM, op: string, b: any) {
     const next = { ...config, ...b.changes }
     if (p.id === 'smb')
       requireValue(next.smb_min_protocol <= next.smb_max_protocol, 'Minimum SMB version exceeds maximum.')
+    if (p.id === 'web') {
+      const url = new URL(c.base)
+      const https = url.protocol === 'https:'
+      const port = Number(url.port || (https ? 443 : 80))
+      const active = https ? 'https_port' : 'http_port'
+      requireValue(
+        current[active] !== port || next[active] === port,
+        'DSUI connects to DSM on port ' + port + '. Change this port in DSM and update DSM_URL.',
+      )
+      requireValue(
+        https || current.enable_https_redirect || !next.enable_https_redirect,
+        'DSUI connects to DSM over HTTP. Switch DSM_URL to HTTPS before enabling redirects.',
+      )
+    }
+    if (p.id === 'firewall' && !current.enable_firewall && next.enable_firewall)
+      await checkFirewallEnable(c, current)
     await c.call(p.api, 'set', next, p.version)
     const updated = await read()
     if (fields.some(([k, v]) => updated[k] !== v))
