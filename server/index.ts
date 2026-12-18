@@ -1,3 +1,4 @@
+import { applicationRegistry } from './desktop.ts'
 import { access, gateway } from './gateway.ts'
 import { handlePublicShare } from './publicShares.ts'
 import { createServer, type IncomingMessage } from 'node:http'
@@ -104,6 +105,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
       url: base,
       admin: c?.admin ?? !base,
       user: c?.user || '',
+      apps: c?.apps,
       apis: c ? Object.keys(c.info) : [],
     })
   try {
@@ -137,6 +139,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
       try {
         const desktop = await client.call('SYNO.Core.Desktop.Initdata', 'get')
         client.admin = desktop.Session?.is_admin === true
+        client.apps = applicationRegistry(base, desktop)
       } catch {
         client.admin = false
       }

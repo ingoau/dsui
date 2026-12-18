@@ -54,7 +54,9 @@ export type Data = {
   connections: { user: string; ip: string; protocol: string; time: string }[]
   interfaces: { name: string; ip: string; mac: string; speed: string; status: string }[]
 }
+export type AppEntry = { id: string; title: string; launch: string; url?: string; standalone: boolean }
 export type Session = {
+  apps?: AppEntry[]
   mode: 'demo' | 'live' | 'login'
   user: string
   url: string

@@ -29,6 +29,8 @@ export async function installedPackages(c: DSM): Promise<Installed[]> {
   ])
   const entries = normalize('packages', packages) as Installed[]
   for (const p of entries) {
+    const app = c.apps?.find((a) => a.id === p.id || a.launch === p.launch)
+    if (app) p.launch = app.launch
     const route =
       Array.isArray(portal?.portal) && portal.portal.find((r: any) => p.launch && r.id === p.launch)
     // Only allow DSM's own HTTPS Login Portal aliases. No arbitrary embed destinations.

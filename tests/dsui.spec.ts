@@ -1,0 +1,113 @@
+import { test, expect, type Page } from '@playwright/test'
+import { demo } from '../src/demo.ts'
+test.use({
+  launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ['--disable-gpu'] },
+  serviceWorkers: 'block',
+})
+test.setTimeout(18000)
+async function start(page: Page, hash = 'overview', member = false) {
+  const calls: string[] = []
+  await page.route('**/*', (route) => {
+    const u = new URL(route.request().url())
+    expect(u.origin).toBe('https://dsui.test')
+    if (u.pathname === '/api/session')
+      return route.fulfill({
+        json: {
+          mode: member ? 'live' : 'demo',
+          user: 'sample',
+          admin: !member,
+          url: member ? 'https://fixture.test' : '',
+          apis: [],
+          apps: member
+            ? [{ id: 'FileBrowser', launch: 'SYNO.SDS.App.FileStation3.Instance', title: 'File Station' }]
+            : [],
+        },
+      })
+    if (u.pathname.startsWith('/api/')) {
+      const op = u.pathname.slice(5)
+      calls.push(op)
+      if (!member) throw Error('Unexpected network call ' + op)
+      return route.fulfill({ json: demo[op as keyof typeof demo] || {} })
+    }
+    return route.fulfill({ path: 'dist' + (u.pathname === '/' ? '/index.html' : u.pathname) })
+  })
+  await page.goto('https://dsui.test/#' + hash)
+  await expect(page.getByRole('main')).toBeVisible()
+  return calls
+}
+const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+test('sidebar persists custom sections, hides items and pins folders in order', async ({ page }) => {
+  await start(page)
+  await click(page, 'Customize sidebar')
+  const dialog = page.getByRole('dialog')
+  await click(page, 'Hide Activity')
+  await click(page, 'Move Docker up')
+  await dialog.getByLabel('New section').fill('Maintenance')
+  await click(page, 'Add section')
+  await dialog
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Maintenance' }) })
+    .last()
+    .getByText('Add', { exact: true })
+    .click()
+  await dialog.getByPlaceholder('Find a page, app or folder').fill('Resource history')
+  await dialog.getByRole('button', { name: /Resource history/ }).click()
+  await click(page, 'Done')
+  await page.reload()
+  const nav = page.getByRole('navigation')
+  await expect(nav.getByText('Maintenance')).toBeVisible()
+  await expect(nav.getByText('Activity')).toHaveCount(0)
+  expect(await nav.innerText()).toMatch(/Media\s+Docker\s+Backups/)
+  await nav.getByText('Resource history').click()
+  await expect(page.locator('.historyPlot')).toHaveCount(5)
+})
+test('non-admin has permitted apps, no management fetches, and no privileged route', async ({ page }) => {
+  const calls = await start(page, 'users', true)
+  await expect(page.getByRole('heading', { name: 'Access restricted' })).toBeVisible()
+  await expect(page.getByText('Management')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Applications' }).click()
+  await expect(page.getByText('File Station')).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await page.locator('[cmdk-input]').fill('Users & groups')
+  await expect(page.getByText('No matches found')).toBeVisible()
+  expect(
+    calls.some((k) =>
+      ['users', 'groups', 'logs', 'connections', 'interfaces', 'packages', 'admin'].includes(k),
+    ),
+  ).toBeFalsy()
+})
+test('scheduler, container logs, app launcher and global file search operate in demo', async ({ page }) => {
+  await start(page, 'control/tasks')
+  await expect(page.getByText('Recycle bin cleanup')).toBeVisible()
+  await page.getByRole('button', { name: 'History' }).first().click()
+  await expect(page.getByRole('dialog')).toContainText('Yesterday')
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Docker', exact: true }).click()
+  await expect(page.getByText('homepage', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Logs', exact: true }).first().click()
+  await expect(page.getByRole('dialog')).toContainText('Health check passed')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await page.locator('[cmdk-input]').fill('Movies')
+  await page.keyboard.press('Shift+Enter')
+  await expect(page).toHaveURL(/files\/.*Movies/)
+  await expect(page.locator('.fmPanel')).toContainText('Movies')
+})
+test('package catalog install and update stay in the demo', async ({ page }) => {
+  await start(page, 'packages')
+  const tab = page.getByRole('combobox', { name: 'Packages' })
+  await tab.click()
+  await page.getByRole('option', { name: 'Available' }).click()
+  await click(page, 'Install')
+  await page.getByRole('dialog').getByRole('button', { name: 'Install' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await tab.click()
+  await page.getByRole('option', { name: 'Updates' }).click()
+  await click(page, 'Update')
+  await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await tab.click()
+  await page.getByRole('option', { name: 'Installed' }).click()
+  await expect(page.getByText('Cloud Sync', { exact: true })).toBeVisible()
+  await expect(page.getByText('4.2.0')).toBeVisible()
+})

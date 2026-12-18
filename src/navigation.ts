@@ -33,12 +33,14 @@ export const nav: Destination[] = [
   ['storage', 'Storage', HardDrive, 's'],
   ['resources', 'Resources', Activity, 'r'],
   ['activity', 'Activity', ScrollText, 'a'],
+  ['apps', 'Applications', Boxes],
   ['packages', 'Packages', Package],
   ['users', 'Users & groups', Users, 'u'],
   ['control', 'Control panel', PanelsTopLeft, 'c'],
   ['shares', 'Shared folders', FolderCog],
   ['network', 'Network', Network, 'n'],
   ['security', 'Security', ShieldCheck],
+  ['jobs', 'Background tasks', ListTree],
   ['monitor', 'Operations', ListTree],
   ['monitor/docker', 'Docker', Container],
   ['monitor/processes', 'Processes', Activity],
@@ -55,7 +57,7 @@ export const nav: Destination[] = [
   ['control/ethernet', 'Network interfaces', Network],
 ]
 export const adminPage = (id: string) =>
-  !['overview', 'files', 'resources', 'system', 'preferences', 'history'].includes(id.split('/')[0])
+  !['overview', 'apps', 'files', 'resources', 'system', 'preferences', 'history'].includes(id.split('/')[0])
 export const isAdmin = (session: Session) => session.mode === 'demo' || session.admin === true
 export const destination = (key: string) => {
   const [page, part] = key.split('/')
@@ -65,6 +67,7 @@ export function destinations(data: Partial<Data>, session: Session): Destination
   const admin = isAdmin(session)
   return [
     ...nav.filter(([id]) => admin || !adminPage(id)),
+    ...(session.apps ?? []).map((a) => ['apps/' + a.id, a.title, Boxes] as Destination),
     ...(admin ? panels.map((p) => ['control/' + p.id, p.title, Settings] as Destination) : []),
     ...(admin ? (data.packages ?? []).map((p) => ['packages/' + p.id, p.name, Boxes] as Destination) : []),
     ...(data.shares ?? []).map((s) => ['files//' + s.name, s.name, FolderClosed] as Destination),
@@ -72,7 +75,7 @@ export function destinations(data: Partial<Data>, session: Session): Destination
 }
 export type Group = { name: string; items: string[] }
 export const groups: Group[] = [
-  { name: '', items: ['files', 'storage', 'resources', 'activity'] },
+  { name: '', items: ['files', 'storage', 'resources', 'activity', 'apps'] },
   { name: 'Pinned', items: ['monitor/docker', 'protection'] },
   { name: 'Management', items: ['packages', 'users', 'control'] },
 ]

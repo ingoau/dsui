@@ -11,7 +11,7 @@ export const transport = process.env.DSM_CERT_FILE
       }),
     }
   : {}
-import type { Data, Resource } from './model.ts'
+import type { AppEntry, Data, Resource } from './model.ts'
 
 export class HttpError extends Error {
   status: number
@@ -28,6 +28,7 @@ export class DSM {
   user = ''
   sid = ''
   token = ''
+  apps: AppEntry[] = []
   admin = false
   session = 'DSUI-' + crypto.randomUUID().slice(0, 12)
   info: Record<string, Method> = {}

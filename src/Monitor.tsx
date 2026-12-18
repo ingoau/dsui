@@ -1,3 +1,4 @@
+import { AdminLink } from './Admin'
 import { PinLink } from './Sidebar'
 import './monitor.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -240,7 +241,7 @@ function exportLogs(lines: LogLine[], source: string) {
   const url = URL.createObjectURL(new Blob([content.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'harbor-' + source + '-' + new Date().toISOString().slice(0, 10) + '.csv'
+  link.download = 'dsui-' + source + '-' + new Date().toISOString().slice(0, 10) + '.csv'
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
@@ -653,14 +654,15 @@ function Processes() {
 }
 
 export function Monitor() {
-  const { part } = useApp()
+  const { part, page: top } = useApp()
   const pages = [
     ['docker', 'Docker'],
     ['processes', 'Processes'],
     ['logs', 'Logs'],
     ['scheduler', 'Scheduler'],
   ]
-  const page = pages.some(([id]) => part === id) ? part : 'docker'
+  const page =
+    top === 'control' && part === 'tasks' ? 'scheduler' : pages.some(([id]) => part === id) ? part : 'docker'
   return (
     <article className="card monitor">
       <div className="toolbar">
@@ -678,7 +680,7 @@ export function Monitor() {
         ) : page === 'processes' ? (
           <DSMlink app="SYNO.SDS.ResourceMonitor.Instance" label="Resource Monitor" />
         ) : (
-          <DSMlink />
+          <AdminLink id="tasks" label="Edit schedules in DSM" />
         )}
       </div>
       {page === 'docker' ? (

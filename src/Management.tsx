@@ -1,3 +1,4 @@
+import { Monitor } from './Monitor'
 import { Rows, useList, type ListKind } from './List'
 import { usePanel, useDetail } from './store'
 import { useEffect, useState, useRef } from 'react'
@@ -110,6 +111,15 @@ function Fields({ values }: { values: any }) {
   )
 }
 function SettingsPanel({ panel: p }: { panel: Panel }) {
+  if (p.id === 'tasks')
+    return (
+      <>
+        <div className="pageHeading">
+          <h1>Task scheduler</h1>
+        </div>
+        <Monitor />
+      </>
+    )
   if (adminScreens.has(p.id))
     return (
       <>

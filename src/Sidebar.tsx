@@ -1,3 +1,4 @@
+import { useNotifications } from './Jobs'
 import { useState, type ReactNode } from 'react'
 import {
   ArrowDown,
@@ -267,13 +268,13 @@ export function Transfers({ close }: { close: () => void }) {
 export function Sidebar({
   mobile,
   close,
-  unread,
+  lastSeen,
   seen,
   control,
 }: {
   mobile: boolean
   close: () => void
-  unread: boolean
+  lastSeen: number
   seen: () => void
   control?: ReactNode
 }) {
@@ -292,10 +293,20 @@ export function Sidebar({
     modal(dialog)
   }
   const admin = isAdmin(session)
+  const unread = useNotifications().latest > lastSeen
   const user = session.mode === 'demo' ? 'Alex Morgan' : session.user
   const files = page === 'files' && tree && (mobile || !prefs.rail)
   const navItem = (id: string, gi: number) => {
     if (!admin && adminPage(id)) return null
+    if (
+      gi === 1 &&
+      session.mode === 'live' &&
+      data.packages &&
+      ((id === 'monitor/docker' &&
+        !data.packages.some((p) => ['Docker', 'ContainerManager'].includes(p.id))) ||
+        (id === 'protection' && !data.packages.some((p) => p.id === 'HyperBackup')))
+    )
+      return null
     if (
       id.startsWith('files//') &&
       data.shares &&
@@ -409,7 +420,7 @@ export function Sidebar({
               {!!transfers.length && <strong>{transfers.length}</strong>}
             </button>
             {admin && (
-              <a href="#monitor/scheduler" title="Background tasks" onClick={close}>
+              <a href="#jobs" title="Background tasks" onClick={close}>
                 <ListChecks />
                 <span>Background tasks</span>
               </a>

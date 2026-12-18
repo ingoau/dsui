@@ -6,7 +6,7 @@ import { Action, Choice, DSMlink, ErrorBox, Status, Wait, useApp } from './ui'
 import { bytes, go } from './format'
 import { launchTargets } from './appRuntime'
 import { PinLink } from './Sidebar'
-import { destination } from './navigation'
+import { destination, isAdmin } from './navigation'
 import type { Offer } from '../server/apps.ts'
 import type { Data } from '../server/model.ts'
 const center = 'SYNO.SDS.PkgManApp.Instance'
@@ -70,18 +70,103 @@ function Host({ pkg }: { pkg: Data['packages'][number] }) {
     </article>
   )
 }
+function Launcher() {
+  const { session, data, part } = useApp()
+  const [text, filter] = useState('')
+  const admin = isAdmin(session)
+  const exposed = (session.apps || []).map((a) => {
+    const pkg = data.packages?.find((p) => a.launch === p.launch || a.id === p.id)
+    return {
+      id: a.id,
+      title: pkg?.name ?? a.title,
+      app: pkg ?? { id: a.id, name: a.title, status: 'running', version: '', launch: a.launch },
+      url: a.url,
+    }
+  })
+  if (admin)
+    for (const p of data.packages ?? []) {
+      if (exposed.some((a) => p.id === a.app.id || (p.launch && p.launch === a.app.launch))) continue
+      const host = launchTargets(p, session.url)
+      if (host.native || host.launch || host.portal)
+        exposed.push({ id: p.id, title: p.name, app: p, url: undefined })
+    }
+  const entries = exposed.filter((e) =>
+    part ? e.id === part : e.title.toLowerCase().includes(text.toLowerCase()),
+  )
+  return (
+    <article className="card panel">
+      {part ? (
+        <button className="textLink" onClick={() => go('apps')}>
+          ← All applications
+        </button>
+      ) : (
+        <div className="searchField">
+          <Search />
+          <input placeholder="Search applications" value={text} onChange={(e) => filter(e.target.value)} />
+        </div>
+      )}
+      {entries.map(({ id, title, app, url }) => {
+        const { native, launch, portal } = launchTargets(app, session.url)
+        const inlineURL = portal || (url && new URL(url).origin === session.url ? url : undefined)
+        const local = native && (admin || native === 'files')
+        return (
+          <section key={id}>
+            <div className="row pkgLine">
+              <Box />
+              <div className="rowTitle">
+                <b>{title}</b>
+                <small>
+                  {local ? 'DSUI' : inlineURL ? 'Application portal' : url ? 'Web application' : 'DSM'}
+                </small>
+              </div>
+              <PinLink id={'apps/' + id} label={title} />
+              {local && (
+                <a className="btn" href={destination(native)}>
+                  Open
+                </a>
+              )}
+              {inlineURL && !part && (
+                <button className="btn" onClick={() => go('apps', id)}>
+                  View here
+                </button>
+              )}
+              {(url || launch) && (
+                <a className="btn" href={url || launch} target="_blank" rel="noreferrer">
+                  {url ? 'Open site' : 'Open in DSM'}
+                  <ArrowUpRight />
+                </a>
+              )}
+            </div>
+            {part && inlineURL && (
+              <iframe
+                className="appHost"
+                title={title}
+                src={inlineURL}
+                sandbox="allow-forms allow-scripts allow-same-origin allow-downloads"
+                referrerPolicy="no-referrer"
+              />
+            )}
+          </section>
+        )
+      })}
+      {!entries.length && <p className="empty">No applications available for this account.</p>}
+    </article>
+  )
+}
 export default function Apps() {
   const { data, part, run, read, session } = useApp()
   const [q, filter] = useState('')
   const [tab, choose] = useState('Installed')
   const [submitted, track] = useState<Record<string, string>>({})
+  const { page } = useApp()
   const active = data.packages?.find((p) => p.id === part)
   const catalog = useQuery<Offer[]>({
     queryKey: ['catalog'],
     queryFn: ({ signal }) => read('catalog', {}, signal),
-    enabled: !active && tab !== 'Installed',
+    enabled: page === 'packages' && !active && tab !== 'Installed',
   })
   const matches = (s: string) => s.toLowerCase().includes(q.toLowerCase())
+  if (page === 'apps') return <Launcher />
   if (part === 'downloads' || part === 'photos') return <ExtraApps app={part} />
   if (active)
     return (

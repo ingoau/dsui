@@ -1,3 +1,4 @@
+import Jobs, { Notifications } from './Jobs'
 import { PublicShare } from './PublicShare'
 import { lazy, Suspense, useState, useEffect, useRef, type FormEvent } from 'react'
 import { Command } from 'cmdk'
@@ -44,7 +45,7 @@ import {
   widgets,
   type Pref,
 } from './ui'
-import { Dashboard, ActivityRow } from './Dashboard'
+import { Dashboard } from './Dashboard'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createClient, useStore } from './store'
 
@@ -143,6 +144,11 @@ function Palette({ close }: { close: () => void }) {
     ...(isAdmin(session) ? data.packages || [] : []).map(
       (p) => [p.name, Boxes, 'App', () => go('packages', p.id)] as [string, LucideIcon, string, () => void],
     ),
+    ...(session.apps ?? [])
+      .filter((a) => !isAdmin(session) || !data.packages?.some((p) => p.launch === a.launch))
+      .map(
+        (a) => [a.title, Boxes, 'App', () => go('apps', a.id)] as [string, LucideIcon, string, () => void],
+      ),
     ...(isAdmin(session) ? allPanels : []).map(
       (p) =>
         [p.title, Settings, p.group, () => go('control', p.id)] as [string, LucideIcon, string, () => void],
@@ -342,26 +348,7 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
         ))}
       </Dialog>
     )
-  if (type === 'notifications')
-    return (
-      <Dialog title="Notifications" close={close}>
-        {data.logs?.slice(0, 5).map((l, i) => (
-          <ActivityRow entry={l} key={i} />
-        ))}
-        {!data.logs?.length && <div className="empty">No recent events</div>}
-        <footer>
-          <button
-            className="btn"
-            onClick={() => {
-              go('activity')
-              close()
-            }}
-          >
-            Open activity log
-          </button>
-        </footer>
-      </Dialog>
-    )
+  if (type === 'notifications') return <Notifications close={close} />
   const pin = type === 'pins',
     field = pin ? 'pins' : 'widgets'
   const active = prefs[field]
@@ -458,7 +445,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   })
   const setPrefs = (patch: Partial<Pref>) => set((p) => ({ ...p, ...patch }))
   const store = useStore(session, prefs.interval)
-  const { data, errors, loading, refresh } = store
+  const { errors, loading, refresh } = store
   const [seen, mark] = useState(0)
   const current = nav.find((x) => x[0] === page + '/' + part) || nav.find((x) => x[0] === page) || nav[0]
   const denied = !isAdmin(session) && adminPage(page)
@@ -564,7 +551,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
       mobile={mobile}
       close={() => toggle(false)}
       seen={() => mark(Date.now())}
-      unread={(data.logs?.[0]?.time || 0) > seen}
+      lastSeen={seen}
       control={
         control ? (
           <Suspense fallback={<ErrorBox />}>
@@ -699,9 +686,11 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
                 <div className="empty">
                   Administrator privileges required. <a href="#overview">Go to Overview</a>
                 </div>
+              ) : page === 'jobs' ? (
+                <Jobs />
               ) : page === 'monitor' ? (
                 <Monitor />
-              ) : page === 'packages' ? (
+              ) : page === 'packages' || page === 'apps' ? (
                 <Apps />
               ) : page === 'storage' ? (
                 <Storage />

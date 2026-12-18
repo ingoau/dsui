@@ -71,6 +71,21 @@ export async function operation(c: DSM, op: string, b: any) {
   if (op.startsWith('monitor/')) return monitor(c, op.slice(8), b)
   if (op === 'admin') return admin(c, b)
   if (op === 'protection') return protection(c, b.action, b)
+  if (op === 'notifications') {
+    const d = await c.call('SYNO.Core.DSMNotify', 'notify', { action: 'load' }, 1)
+    return (Array.isArray(d.items) ? d.items : []).slice(0, 100).map((event: any) => {
+      const message = [event.message, event.msg, event.title, event.subject, event.content].find(
+        (v) => typeof v === 'string' && v.trim(),
+      )
+      const time = Number(event.time || event.timestamp || event.sendTime)
+      return {
+        message: message || 'New notification in DSM',
+        level: String(event.level ?? 'info'),
+        user: 'DSM',
+        time: Number.isFinite(time) ? (time < 1e11 ? time * 1000 : time) : 0,
+      }
+    })
+  }
   if (op === 'resourceHistory') return resourceHistory(c, b.range)
   if (op === 'extraApps') return extraApps(c, b)
   if (op === 'catalog') return catalog(c)
