@@ -154,3 +154,55 @@ test('Demo settings changes only affect the selected share and session', () => {
   assert.equal(a({ ...q, name: 'Other' }).rows![1].permission, 'Read only')
   assert.equal(b(q).rows![1].permission, 'Read only')
 })
+
+test('Account deletion requires exact confirmation and refuses the current or built-in user', async () => {
+  const c = new DSM('https://example.invalid')
+  c.user = 'Alex'
+  let users = [{ name: 'alex' }, { name: 'admin' }, { name: 'jamie' }]
+  let deletes = 0
+  c.call = async (_, method, p: any) => {
+    if (method === 'list') return { users }
+    assert.equal(method, 'delete')
+    assert.equal(p.name, 'jamie')
+    deletes++
+    users = users.filter((u) => u.name !== p.name)
+  }
+  const area = 'users'
+  const { revision } = await admin(c, { area })
+  const remove = (index: number, confirmation: string) =>
+    admin(c, { area, index, verb: 'remove', draft: { confirmation }, revision, confirmed: true })
+  await assert.rejects(remove(0, 'alex'), /cannot be removed/)
+  await assert.rejects(remove(1, 'admin'), /cannot be removed/)
+  await assert.rejects(remove(2, 'Jamie'), /exact account/)
+  assert.equal(deletes, 0)
+  await remove(2, 'jamie')
+  assert.equal(deletes, 1)
+})
+
+test('Email recipient updates retain SMTP secrets on the server and refuse unexpected profile payloads', async () => {
+  const c = new DSM('https://example.invalid')
+  let mail: unknown[] = ['user@example.test']
+  c.call = async (_, method, p: any) => {
+    if (method === 'get')
+      return { mail, enable_mail: true, smtp_auth: { password: 'smtp-private-test-credential' } }
+    assert.deepEqual(p, { mail: ['a@example.test', 'b@example.test'] })
+    mail = p.mail
+  }
+  const area = 'recipients'
+  const first = await admin(c, { area })
+  assert.ok(!JSON.stringify(first).includes('smtp-private-test-credential'))
+  const write = (addresses: string) =>
+    admin(c, {
+      area,
+      revision: first.revision,
+      index: 0,
+      verb: 'update',
+      confirmed: true,
+      draft: { addresses },
+    })
+  await assert.rejects(write(''), /Disable email/)
+  await assert.rejects(write('a@example.test, A@example.test'), /twice/)
+  await write('a@example.test, b@example.test')
+  mail = [{ name: 'unexpected' }]
+  await assert.rejects(admin(c, { area }), /profiles/)
+})

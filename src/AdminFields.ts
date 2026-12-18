@@ -1,6 +1,7 @@
 export type Values = Record<string, string | boolean>
 export type AdminArea =
   | 'users'
+  | 'groups'
   | 'shares'
   | 'quotas'
   | 'permissions'
@@ -11,6 +12,9 @@ export type AdminArea =
   | 'ethernet'
   | 'bonds'
   | 'powerSchedule'
+  | 'recipients'
+  | 'rules'
+  | 'webhooks'
 export type Operation = 'create' | 'update' | 'password' | 'remove'
 type Kind = 'text' | 'password' | 'email' | 'days' | 'number' | 'port' | 'time' | 'toggle'
 export type Field = [string, string, (Kind | Record<string, string>)?, boolean?]
@@ -21,7 +25,6 @@ type Config = {
   newRow?: Values
   action?: string
   empty?: string
-  help?: string
 }
 const protocols = { 0: 'HTTP', 1: 'HTTPS' }
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -40,6 +43,14 @@ export const passwordFields: Field[] = [
   ['repeat', 'Confirm new password', 'password'],
 ]
 export const areas: Record<AdminArea, Config> = {
+  recipients: {
+    title: 'Email recipients',
+    fields: [['addresses', 'Email addresses', 'text', true]],
+    warning: 'Each recipient may receive private information about this NAS.',
+  },
+  rules: { title: 'Notification rules', fields: [] },
+  webhooks: { title: 'Webhook providers', fields: [], empty: 'No webhook providers configured.' },
+  groups: { title: 'Group', fields: [['description', 'Description', 'text', true]] },
   users: {
     title: 'Profile',
     fields: [
@@ -200,7 +211,13 @@ export function detail(area: AdminArea, row: Values): [string, string] {
     (row[key + 'Protocol'] === '1' ? 'https' : 'http') + '://' + row[key] + ':' + row[key + 'Port']
   switch (area) {
     case 'users':
+    case 'groups':
       return [name, join(row.description, row.email)]
+    case 'recipients':
+      return [name, String(row.addresses || 'No recipients')]
+    case 'rules':
+    case 'webhooks':
+      return [name, join(row.group, row.severity, row.source)]
     case 'shares':
       return [
         name,

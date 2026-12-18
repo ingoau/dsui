@@ -220,10 +220,72 @@ async function adapters(c: DSM, bond: boolean): Promise<Screen> {
   }
 }
 
+async function recipients(c: DSM): Promise<Screen> {
+  const api = 'SYNO.Core.Notification.Mail.Conf'
+  const read = async () => {
+    const conf = await c.call(api, 'get')
+    // Some DSM releases use richer, profile-based recipient objects.
+    // Only edit the flat address list and never project SMTP credentials.
+    check(
+      Array.isArray(conf.mail) && conf.mail.every((v: unknown) => typeof v === 'string'),
+      'This DSM uses notification profiles. Edit recipients in DSM under Control Panel → Notification.',
+    )
+    return { mail: conf.mail as string[], active: conf.enable_mail === true }
+  }
+  const source = await read()
+  return {
+    rows: [{ name: 'Recipients', addresses: source.mail.join(', ') }],
+    source,
+    message:
+      'Use commas to separate addresses. Each recipient may receive private information about this NAS.',
+    async action(_, i, d) {
+      const addresses = field(d.addresses, 'recipients', 2048, true).trim()
+      const mail = addresses ? addresses.split(',').map((value: string) => value.trim()) : []
+      check(!source.active || mail.length > 0, 'Disable email delivery before removing all recipients.')
+      check(
+        mail.every((value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value) && value.length <= 254),
+        'Check the recipient addresses.',
+      )
+      check(new Set(mail.map((v) => v.toLowerCase())).size === mail.length, 'A recipient is listed twice.')
+      await c.call(api, 'set', { mail })
+      const current = await read()
+      confirm(current.active === source.active && JSON.stringify(current.mail) === JSON.stringify(mail))
+    },
+  }
+}
+
+async function notifications(c: DSM, rules: boolean): Promise<Screen> {
+  const result = await c.call(
+    rules ? 'SYNO.Core.Notification.Advance.FilterSettings' : 'SYNO.Core.Notification.Push.Webhook.Provider',
+    'list',
+  )
+  const all = list(rules ? result.All : result.list)
+  return {
+    rows: all.map((r, i) => ({
+      name: text(r.title ?? r.name ?? r.provider) || (rules ? 'Event ' : 'Provider ') + (i + 1),
+      group: text(r.group ?? r.appid),
+      severity: text(r.level),
+      source: rules ? text(r.source) : '',
+      readOnly: true,
+    })),
+    message: rules
+      ? 'Manage delivery profiles in DSM under Control Panel → Notification → Rules.'
+      : 'Webhook addresses and credentials are hidden. Manage providers in DSM under Control Panel → Notification.',
+    async action() {
+      throw new HttpError(400, 'Manage notification profiles in DSM.')
+    },
+  }
+}
+
 export async function admin(c: DSM, b: RecordData) {
   check(b && typeof b === 'object' && typeof b.area === 'string', 'Choose an admin area.')
   const op = b.area
   switch (op) {
+    case 'recipients':
+      return withRevision(c, op, b, () => recipients(c), ['update'])
+    case 'rules':
+    case 'webhooks':
+      return withRevision(c, op, b, () => notifications(c, op === 'rules'), [])
     case 'powerSchedule':
       return withRevision(c, op, b, () => power(c), ['create', 'update', 'remove'])
     case 'reverse':

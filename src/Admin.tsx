@@ -104,6 +104,7 @@ function Edit({
   const config = areas[area]
   const password = verb === 'password'
   const removing = verb === 'remove'
+  const deletingAccount = removing && (area === 'users' || area === 'groups')
   const fields = fieldsFor(area, verb, draft)
   const [title, label] = detail(area, original)
   const heading =
@@ -137,7 +138,10 @@ function Edit({
       // Passwords never enter the query or mutation caches.
       const response = password
         ? await read('admin', { ...params, draft: { password: draft.password, current: draft.current } })
-        : await run('admin', { ...params, draft: removing ? undefined : draft })
+        : await run('admin', {
+            ...params,
+            draft: deletingAccount ? { confirmation: draft.confirmation } : removing ? undefined : draft,
+          })
       notice(response.message)
       done()
     } catch (e) {
@@ -156,6 +160,24 @@ function Edit({
             {session.mode === 'demo' ? 'Only the demo session will change.' : 'This will change your NAS.'}{' '}
             {password ? 'The new password takes effect immediately.' : config.warning}
           </p>
+          {deletingAccount && (
+            <>
+              <p className="danger">
+                This permanently deletes the{' '}
+                {area === 'users' ? 'user and their settings' : 'group and its permissions'}. You cannot undo
+                this action.
+              </p>
+              <label className="setting">
+                <b>Type {title} to confirm</b>
+                <input
+                  required
+                  autoComplete="off"
+                  value={String(draft.confirmation ?? '')}
+                  onChange={(e) => set({ ...draft, confirmation: e.currentTarget.value })}
+                />
+              </label>
+            </>
+          )}
           {!password &&
             changes.map(([key, label, type]) => {
               const value = (v: string | boolean) =>
@@ -202,7 +224,9 @@ function Edit({
         )}
         <button
           type="submit"
-          disabled={busy || (!removing && !changes.length)}
+          disabled={
+            busy || (!removing && !changes.length) || (deletingAccount && draft.confirmation !== title)
+          }
           className={'btn ' + (removing ? 'destructive' : 'primary')}
         >
           {busy ? <LoaderCircle className="spin" /> : review ? <Check /> : null}
@@ -213,7 +237,7 @@ function Edit({
   )
 }
 
-export function AdminTable({ area, name, groups }: Subject) {
+export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDeleted?: () => void }) {
   const { read } = useApp()
   const client = useQueryClient()
   const subject = { area, name, groups }
@@ -237,6 +261,8 @@ export function AdminTable({ area, name, groups }: Subject) {
         done={() => {
           start(undefined)
           void client.invalidateQueries({ queryKey: ['detail', 'admin'] })
+          if (area === 'recipients') void client.invalidateQueries({ queryKey: ['panel', 'email'] })
+          if (editing.verb === 'remove' && (area === 'users' || area === 'groups')) onDeleted?.()
         }}
       />
     )
@@ -246,28 +272,29 @@ export function AdminTable({ area, name, groups }: Subject) {
   const rows = data.rows
     .map((row, index) => ({ row, index, summary: detail(area, row) }))
     .filter(({ row, summary }) =>
-      name && (area === 'users' || area === 'shares')
+      name && (area === 'users' || area === 'groups' || area === 'shares')
         ? row.name === name
         : summary.join(' ').toLowerCase().includes(filter.trim().toLowerCase()),
     )
   return (
     <div className="adminTable">
       <div className="toolbar">
-        {area === 'firewall' || area === 'users' ? (
+        {area === 'firewall' || area === 'users' || area === 'recipients' ? (
           <h2>{config.title}</h2>
         ) : (
           <small>{data.rows.length === 1 ? '1 entry' : data.rows.length + ' entries'}</small>
         )}
         <div className="inline">
-          {(data.rows.length > 7 || filter) && !['users', 'shares'].includes(area) && (
-            <input
-              type="search"
-              value={filter}
-              onChange={(e) => find(e.target.value)}
-              aria-label={'Filter ' + config.title}
-              placeholder="Filter…"
-            />
-          )}
+          {(area === 'rules' || data.rows.length > 7 || filter) &&
+            !['users', 'groups', 'shares'].includes(area) && (
+              <input
+                type="search"
+                value={filter}
+                onChange={(e) => find(e.target.value)}
+                aria-label={'Filter ' + config.title}
+                placeholder="Filter…"
+              />
+            )}
           {config.newRow && (
             <button className="btn primary" onClick={() => edit('create', -1, config.newRow!)}>
               <Plus />
@@ -306,7 +333,7 @@ export function AdminTable({ area, name, groups }: Subject) {
                 <Pencil />
                 Edit
               </button>
-              {config.newRow && (
+              {(config.newRow || row.removable === true) && (
                 <button
                   className="btn square danger"
                   title="Remove"
@@ -337,7 +364,7 @@ export function AccessDialog({
   const [scope, tab] = useState('users')
   return (
     <Dialog title={name} close={close} wide>
-      {initial !== 'users' && (
+      {initial !== 'users' && initial !== 'groups' && (
         <div className="adminNav" role="group" aria-label="Shared folder settings">
           {(['shares', 'permissions', 'quotas', 'nfs'] as const).map((id) => (
             <button className="btn" key={id} aria-pressed={area === id} onClick={() => show(id)}>
@@ -351,10 +378,14 @@ export function AccessDialog({
           <AdminTable key={scope} area={area} name={name} groups={scope === 'groups'} />
         </AccountTabs>
       ) : (
-        <AdminTable key={area} area={area} name={name} />
+        <AdminTable key={area} area={area} name={name} onDeleted={close} />
       )}
       <footer>
-        <DSMlink label={initial === 'users' ? 'Users in DSM' : 'Shared folders in DSM'} />
+        <DSMlink
+          label={
+            initial === 'users' || initial === 'groups' ? 'Users & groups in DSM' : 'Shared folders in DSM'
+          }
+        />
       </footer>
     </Dialog>
   )

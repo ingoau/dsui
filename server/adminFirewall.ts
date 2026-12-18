@@ -110,6 +110,9 @@ export async function firewall(c: DSM): Promise<Screen> {
       ' · ' +
       (enabled ? 'Enabled' : 'Disabled') +
       ' · The first matching rule applies. New rules go at the end of the global list.' +
+      (enabled && canApply
+        ? ' Use DSM for changes that could block access, including revoking an active allow rule or enabling a deny rule.'
+        : '') +
       (!canApply ? ' This version requires DSM to apply changes.' : ''),
     async action(verb, i, d) {
       check(canApply, 'Apply changes in DSM.')

@@ -192,8 +192,8 @@ async function permissions(c: DSM, b: RecordData): Promise<Screen> {
     admin: !!r.is_admin,
     readOnly:
       !!r.is_custom ||
-      (r.name === c.user && b.groups !== true) ||
-      (r.name === 'administrators' && b.groups === true),
+      (text(r.name).toLowerCase() === c.user.toLowerCase() && b.groups !== true) ||
+      (text(r.name).toLowerCase() === 'administrators' && b.groups === true),
   }))
   const custom = all.some((r) => r.is_custom)
   return {
@@ -296,19 +296,40 @@ async function nfs(c: DSM, b: RecordData): Promise<Screen> {
   }
 }
 
-async function accounts(c: DSM): Promise<Screen> {
-  const read = async () => list((await c.call(...reads.users)).users)
+async function accounts(c: DSM, group = false): Promise<Screen> {
+  const kind = group ? 'groups' : 'users'
+  const api = group ? 'SYNO.Core.Group' : 'SYNO.Core.User'
+  const read = async () => {
+    const data = await c.call(...reads[kind])
+    const all = list(data[kind])
+    check(
+      !data.total || Number(data.total) === all.length,
+      'Incomplete list from DSM. Reload before editing.',
+    )
+    return all
+  }
+  const reserved = group ? ['administrators', 'users', 'http'] : ['admin', 'guest', c.user.toLowerCase()]
   const rows = (await read()).map((r) => ({
     name: text(r.name),
     email: text(r.email),
     description: text(r.description),
     expired: text(r.expired),
-    self: r.name === c.user,
+    self: !group && text(r.name).toLowerCase() === c.user.toLowerCase(),
+    removable: !!r.name && !r.is_system && !r.is_internal && !reserved.includes(text(r.name).toLowerCase()),
   }))
   return {
     rows,
     async action(verb, i, d) {
       const user = rows[i].name
+      if (verb === 'remove') {
+        check(
+          rows[i].removable && d?.confirmation === user,
+          'Enter the exact account name. Built-in accounts and your own account cannot be removed.',
+        )
+        await c.call(api, 'delete', { name: group ? [user] : user }, 1)
+        confirm(!(await read()).some((r) => r.name === user))
+        return
+      }
       if (verb === 'password') {
         const password = field(d.password, 'new password', 1024)
         if (rows[i].self)
@@ -322,13 +343,13 @@ async function accounts(c: DSM): Promise<Screen> {
         return 'DSM accepted the password request.'
       }
       check(verb === 'update')
-      const data = {
-        description: field(d.description, 'description', 255, true),
-        email: email(d.email, true),
-      }
-      await c.call('SYNO.Core.User', 'set', { name: user, ...data }, 1)
+      const description = field(d.description, 'description', 255, true)
+      const data = group ? { new_name: user, description } : { description, email: email(d.email, true) }
+      await c.call(api, 'set', { name: user, ...data }, 1)
       const updated = (await read()).find((x) => x.name === user)
-      confirm(updated && text(updated.description) === data.description && text(updated.email) === data.email)
+      confirm(
+        updated && text(updated.description) === description && (group || text(updated.email) === data.email),
+      )
     },
   }
 }
@@ -412,7 +433,9 @@ export async function access(c: DSM, op: string, b: RecordData) {
     case 'nfs':
       return withRevision(c, op, b, () => nfs(c, b), ['create', 'update', 'remove'])
     case 'users':
-      return withRevision(c, op, b, () => accounts(c), ['update', 'password'])
+      return withRevision(c, op, b, () => accounts(c), ['update', 'password', 'remove'])
+    case 'groups':
+      return withRevision(c, op, b, () => accounts(c, true), ['update', 'remove'])
     case 'quotas':
       return withRevision(c, op, b, () => quotas(c, b), ['update'])
     default:

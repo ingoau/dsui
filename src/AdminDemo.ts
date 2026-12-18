@@ -18,12 +18,29 @@ export function createAdminDemo(data: Data) {
   const revisions = new Map<string, number>()
   function initial(area: string, groups?: boolean): Row[] {
     switch (area) {
+      case 'recipients':
+        return [{ name: 'Recipients', addresses: 'alex@example.com' }]
+      case 'rules':
+        return [
+          { name: 'Volume running low on space', severity: 'Warning', group: 'Storage', readOnly: true },
+          { name: 'Drive health status changed', severity: 'Critical', group: 'Storage', readOnly: true },
+          { name: 'Backup finished', severity: 'Information', group: 'Hyper Backup', readOnly: true },
+          { name: 'Account blocked', severity: 'Warning', group: 'Security', readOnly: true },
+        ]
+      case 'webhooks':
+        return []
       case 'users':
         return data.users.map((u) => ({
           name: u.name,
           description: u.description,
           email: u.email ?? '',
           self: u.name === 'alex',
+          removable: !['alex', 'admin', 'guest'].includes(u.name),
+        }))
+      case 'groups':
+        return data.groups.map((g) => ({
+          ...g,
+          removable: !['administrators', 'users', 'http'].includes(g.name),
         }))
       case 'shares':
         return data.shares.map((s) => ({
@@ -150,7 +167,7 @@ export function createAdminDemo(data: Data) {
     const saved = overrides.get(key)
     const rows = !saved
       ? base
-      : ['users', 'shares', 'permissions', 'quotas'].includes(area)
+      : ['users', 'groups', 'shares', 'permissions', 'quotas'].includes(area)
         ? base.map((r) => saved.find((s) => s.name === r.name) ?? r)
         : [...saved]
     const revision = revisions.get(key) ?? 0
@@ -160,8 +177,13 @@ export function createAdminDemo(data: Data) {
     const row = rows[index]
     if (verb !== 'create' && (!row || row.readOnly)) throw Error('This entry cannot be edited.')
     if (verb === 'password') return { message: 'Demo password request completed. No password was stored.' }
-    if (verb === 'remove') rows.splice(index, 1)
-    else {
+    if (verb === 'remove') {
+      if (area === 'users' || area === 'groups') {
+        if (!row.removable || draft.confirmation !== row.name) throw Error('Confirm the exact account name.')
+        data[area] = data[area].filter((u) => u.name !== row.name)
+      }
+      rows.splice(index, 1)
+    } else {
       const entry = { ...row, ...draft }
       if (area === 'nfs') {
         if (!entry.sys && !entry.kerberos && !entry.integrity && !entry.privacy)
@@ -183,6 +205,10 @@ export function createAdminDemo(data: Data) {
           u.name === entry.name
             ? { ...u, email: String(entry.email), description: String(entry.description) }
             : u,
+        )
+      if (area === 'groups')
+        data.groups = data.groups.map((g) =>
+          g.name === entry.name ? { ...g, description: String(entry.description) } : g,
         )
       if (area === 'shares')
         data.shares = data.shares.map((s) =>

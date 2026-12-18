@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { panels as settings, options, validValue, type Panel } from '../server/settings.ts'
 import { AccessDialog, AdminTable } from './Admin'
+import { isAdmin } from './navigation'
 import { adminPanels, type AdminArea } from './AdminFields'
 import {
   useApp,
@@ -41,7 +42,7 @@ import { go, nice, bytes } from './format'
 import type { Data } from '../server/model.ts'
 const panels = [...settings, ...adminPanels]
 const writeScreens = new Set(['powerSchedule', 'cert', 'reverse'])
-const adminScreens = new Set([...writeScreens, 'ethernet', 'bonds'])
+const adminScreens = new Set([...writeScreens, 'ethernet', 'bonds', 'rules', 'webhooks'])
 const names: Record<string, string> = {
   enable_samba: 'Enable SMB file service',
   enable_nfs: 'Enable NFS',
@@ -135,7 +136,9 @@ function GenericSettings({ panel: p }: { panel: Panel }) {
   const [changes, change] = useState<Record<string, any>>({})
   const canEdit = (k: string) => !!saved && validValue(p, k, saved[k])
   const fields = p.edit.filter(canEdit)
-  const other = Object.fromEntries(Object.entries(saved ?? {}).filter(([k]) => !canEdit(k)))
+  const other = Object.fromEntries(
+    Object.entries(saved ?? {}).filter(([k]) => !canEdit(k) && !(p.id === 'email' && k === 'mail')),
+  )
   function update(k: string, v: unknown) {
     const next = { ...changes, [k]: v }
     if (saved?.[k] === v) delete next[k]
@@ -249,6 +252,11 @@ function GenericSettings({ panel: p }: { panel: Panel }) {
       {p.id === 'firewall' && (
         <article className="card panel">
           <AdminTable area="firewall" />
+        </article>
+      )}
+      {p.id === 'email' && (
+        <article className="card panel">
+          <AdminTable area="recipients" />
         </article>
       )}
       {p.id === 'tasks' && (
@@ -617,9 +625,18 @@ function ListView({ kind }: { kind: ManagedKind }) {
                     </>
                   )}
                   {kind === 'groups' && (
-                    <button className="btn" onClick={() => show(['members', r.name])}>
-                      Members
-                    </button>
+                    <>
+                      <button
+                        className="btn"
+                        onClick={() => show(['groups', r.name])}
+                        aria-label={'Edit ' + r.name}
+                      >
+                        Edit
+                      </button>
+                      <button className="btn" onClick={() => show(['members', r.name])}>
+                        Members
+                      </button>
+                    </>
                   )}
                   {shares && (
                     <>
@@ -666,23 +683,25 @@ export function Management() {
           <Traffic />
           <Resources />
         </div>
-        <article className="card">
-          <CardHead title="Connected users" />
-          <Wait forKey="connections">
-            {data.connections?.map((c, i) => (
-              <div key={i} className="row">
-                <UserRound />
-                <div className="rowTitle">
-                  <b>{c.user}</b>
-                  <small>{c.ip}</small>
+        {isAdmin(session) && (
+          <article className="card">
+            <CardHead title="Connected users" />
+            <Wait forKey="connections">
+              {data.connections?.map((c, i) => (
+                <div key={i} className="row">
+                  <UserRound />
+                  <div className="rowTitle">
+                    <b>{c.user}</b>
+                    <small>{c.ip}</small>
+                  </div>
+                  {c.protocol}
+                  <small>{c.time}</small>
                 </div>
-                {c.protocol}
-                <small>{c.time}</small>
-              </div>
-            ))}
-            {!data.connections?.length && <div className="empty">No connections</div>}
-          </Wait>
-        </article>
+              ))}
+              {!data.connections?.length && <div className="empty">No connections</div>}
+            </Wait>
+          </article>
+        )}
       </div>
     )
   if (page === 'network')
@@ -723,34 +742,36 @@ export function Management() {
             />
           </article>
         </div>
-        <article className="card">
-          <div className="toolbar">
-            <h2>System controls</h2>
-            <DSMlink />
-          </div>
-          <div className="topLinks">
-            {['power', 'powerSchedule', 'sleep', 'fan', 'alarm', 'tasks', 'updates', 'clock'].map((id) => (
-              <button className="btn" key={id} onClick={() => go('control', id)}>
-                {panels.find((p) => p.id === id)?.title}
-              </button>
-            ))}
-          </div>
-          {session.mode === 'live' && (
-            <footer>
-              {['reboot', 'shutdown'].map((action) => (
-                <Action
-                  key={action}
-                  danger
-                  label={action === 'reboot' ? 'Restart' : 'Shut down'}
-                  title={nice(action) + ' ' + s?.name + '?'}
-                  act={() => run('power', { action })}
-                >
-                  <p>This disconnects all users. Make sure file transfers have finished.</p>
-                </Action>
+        {isAdmin(session) && (
+          <article className="card">
+            <div className="toolbar">
+              <h2>System controls</h2>
+              <DSMlink />
+            </div>
+            <div className="topLinks">
+              {['power', 'powerSchedule', 'sleep', 'fan', 'alarm', 'tasks', 'updates', 'clock'].map((id) => (
+                <button className="btn" key={id} onClick={() => go('control', id)}>
+                  {panels.find((p) => p.id === id)?.title}
+                </button>
               ))}
-            </footer>
-          )}
-        </article>
+            </div>
+            {session.mode === 'live' && (
+              <footer>
+                {['reboot', 'shutdown'].map((action) => (
+                  <Action
+                    key={action}
+                    danger
+                    label={action === 'reboot' ? 'Restart' : 'Shut down'}
+                    title={nice(action) + ' ' + s?.name + '?'}
+                    act={() => run('power', { action })}
+                  >
+                    <p>This disconnects all users. Make sure file transfers have finished.</p>
+                  </Action>
+                ))}
+              </footer>
+            )}
+          </article>
+        )}
       </div>
     )
   const kind =
