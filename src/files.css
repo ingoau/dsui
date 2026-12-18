@@ -177,8 +177,8 @@
   background: var(--subtle);
 }
 .fmTree .fmTreeLine.active {
-  color: var(--accent);
-  background: var(--tint);
+  color: var(--active-ink);
+  background: var(--active);
 }
 .fmTree .fmTreeLine > a,
 .fmTree .fmTreeLine > button {
@@ -196,6 +196,16 @@
   padding: 6px 8px;
   margin: 0;
   overflow: hidden;
+}
+.dsNav .fmTree .fmTreeLine > :is(a, button) {
+  color: inherit;
+  background: transparent;
+}
+.dsNav .fmTreeLine.active > a {
+  font-weight: 610;
+}
+.dsNav .fmTreeLine.active svg {
+  color: #ff926e;
 }
 .fmTree .fmTreeLine > a span {
   white-space: nowrap;
@@ -354,5 +364,50 @@
   .fmTree .fmTreeLine > a,
   .fmTree .fmTreeLine > button {
     min-height: 39px;
+  }
+}
+
+.fmPanel .fmNav {
+  padding-top: 12px;
+  align-items: center;
+  padding-bottom: 12px;
+}
+.fmPanel .fmNav .crumb > span:last-child,
+.fmPanel .fmNav .crumb > button:last-child {
+  color: var(--ink);
+  font-weight: 620;
+}
+.fmPanel .fmNavActions {
+  gap: 6px;
+  margin-left: auto;
+}
+@media (max-width: 700px) {
+  .fmPanel .fmNav {
+    padding-block: 8px;
+    gap: 4px;
+  }
+  .fmPanel .fmNav .crumb {
+    gap: 2px;
+  }
+  .fmPanel .fmNav .crumb .icon {
+    width: 34px;
+  }
+  .fmPanel .fmNavActions {
+    gap: 4px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .fmPanel .fmNavActions .btn span {
+    display: none;
+  }
+  .fmPanel .fmNavActions .btn:has(span) {
+    width: 39px;
+    min-height: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .fmPanel .fmNavActions .icon {
+    width: 36px;
+    height: 38px;
   }
 }

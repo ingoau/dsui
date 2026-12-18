@@ -1,10 +1,20 @@
+import { Menu } from '@base-ui/react/menu'
 import { groups } from './navigation'
 import { createContext, useContext, useState, useRef, type RefObject, type ReactNode } from 'react'
 import { Dialog as Modal } from '@base-ui/react/dialog'
 import { Select } from '@base-ui/react/select'
 import { Switch as Toggle } from '@base-ui/react/switch'
 import { Tabs } from '@base-ui/react/tabs'
-import { ArrowUpRight, ChevronDown, ChevronRight, Check, LoaderCircle, TriangleAlert, X } from 'lucide-react'
+import {
+  Ellipsis,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Check,
+  LoaderCircle,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
 import type { Data, Resource, Session } from '../server/model.ts'
 import { health, nice, go } from './format.ts'
 
@@ -17,12 +27,7 @@ export const widgets = [
   'Quick access',
   'Shared folders',
 ]
-export type ListPreference = {
-  sort: string
-  desc: boolean
-  hidden: string[]
-  grid: boolean
-}
+export type ListPreference = { sort: string; desc: boolean; hidden: string[]; grid: boolean }
 export const defaults = {
   views: {} as Record<string, ListPreference>,
   theme: 'Dark',
@@ -31,6 +36,8 @@ export const defaults = {
   pinOrder: [] as string[],
   compact: false,
   rail: false,
+  hideManagement: false,
+  notificationsSeen: 0,
   widgets: ['Storage', 'Network traffic', 'System resources', 'Shared folders'],
   pins: ['Media', 'Backups'],
   interval: 5,
@@ -45,6 +52,7 @@ export const AppContext = createContext<{
   part: string
   prefs: Pref
   setPrefs: (patch: Partial<Pref>) => void
+  sidebarEditor?: 'sidebar' | 'addpin'
   modal: (type: string) => void
   notice: (msg: string) => void
   run: (op: string, body?: any) => Promise<any>
@@ -171,13 +179,13 @@ export function AccountTabs({
   children: ReactNode
 }) {
   return (
-    <Tabs.Root value={value} onValueChange={change}>
+    <Tabs.Root className="accountTabs" value={value} onValueChange={change}>
       <Tabs.List className="tabs" aria-label="Users and groups">
         <Tabs.Tab value="users">Users</Tabs.Tab>
         <Tabs.Tab value="groups">Groups</Tabs.Tab>
       </Tabs.List>
       {['users', 'groups'].map((key) => (
-        <Tabs.Panel key={key} value={key}>
+        <Tabs.Panel className="accountPanel" key={key} value={key}>
           {value === key && children}
         </Tabs.Panel>
       ))}
@@ -185,8 +193,14 @@ export function AccountTabs({
   )
 }
 export function Status({ value }: { value?: string }) {
+  const kind =
+    value && health(value)
+      ? 'good'
+      : /^(error|failed|degraded|critical|crashed|warning|unhealthy)$/i.test(value || '')
+        ? 'bad'
+        : 'neutral'
   return (
-    <span className={'pill ' + (value && health(value) ? 'good' : 'neutral')}>
+    <span className={'pill ' + kind}>
       <i />
       {nice(value || 'Unknown')}
     </span>
@@ -207,13 +221,21 @@ export function CardHead({ title, to, children }: { title: string; to?: string; 
     </header>
   )
 }
+export function Skeleton({ variant = 'rows' }: { variant?: 'rows' | 'chart' | 'line' | 'capacity' }) {
+  return (
+    <div role="status" aria-label="Loading" className={'skeleton sk-' + variant}>
+      {Array.from(
+        { length: variant === 'line' ? 1 : variant === 'capacity' ? 2 : variant === 'chart' ? 16 : 5 },
+        (_, i) => (
+          <span key={i} aria-hidden="true" />
+        ),
+      )}
+    </div>
+  )
+}
+
 export function ErrorBox({ error, retry }: { error?: string; retry?: () => void }) {
-  if (!error)
-    return (
-      <div className="empty">
-        <LoaderCircle className="spin" /> Loading…
-      </div>
-    )
+  if (!error) return <Skeleton />
   return (
     <div role="alert" className="empty error">
       <TriangleAlert />
@@ -228,11 +250,8 @@ export function ErrorBox({ error, retry }: { error?: string; retry?: () => void 
 }
 export function Wait({ forKey, children }: { forKey: Resource; children: ReactNode }) {
   const { data, errors, refresh } = useApp()
-  return data[forKey] && !errors[forKey] ? (
-    children
-  ) : (
-    <ErrorBox error={errors[forKey]} retry={() => refresh(forKey)} />
-  )
+  if (!data[forKey] && !errors[forKey]) return <Skeleton variant={forKey === 'metrics' ? 'chart' : 'rows'} />
+  return data[forKey] ? children : <ErrorBox error={errors[forKey]} retry={() => refresh(forKey)} />
 }
 export function DSMlink({
   app = 'SYNO.SDS.AdminCenter.Application',
@@ -256,7 +275,9 @@ export function Action({
   act,
   done,
   danger = false,
+  trigger,
 }: {
+  trigger?: (open: () => void) => ReactNode
   label: string
   title?: string
   children?: ReactNode
@@ -268,17 +289,19 @@ export function Action({
     [busy, working] = useState(false),
     [err, error] = useState('')
   const { notice, session } = useApp()
+  const begin = () => {
+    set(true)
+    error('')
+  }
   return (
     <>
-      <button
-        className={'btn ' + (danger ? 'danger' : '')}
-        onClick={() => {
-          set(true)
-          error('')
-        }}
-      >
-        {label}
-      </button>
+      {trigger ? (
+        trigger(begin)
+      ) : (
+        <button className={'btn ' + (danger ? 'danger' : '')} onClick={begin}>
+          {label}
+        </button>
+      )}
       {open && (
         <Dialog title={title || label} close={() => !busy && set(false)}>
           {children}
@@ -331,5 +354,40 @@ export function Switch({
     <Toggle.Root aria-label={label} checked={checked} className="switch" onCheckedChange={change}>
       <Toggle.Thumb />
     </Toggle.Root>
+  )
+}
+
+export type RowAction = { label: string; run: () => void }
+export function RowActions({ name, actions }: { name: string; actions: RowAction[] }) {
+  const { shell } = useApp()
+  return (
+    <>
+      {actions.map(({ label, run }) => (
+        <button
+          key={label}
+          className="btn rowAction"
+          aria-label={label === 'Edit' ? 'Edit ' + name : label}
+          onClick={run}
+        >
+          {label}
+        </button>
+      ))}
+      <Menu.Root modal={false}>
+        <Menu.Trigger className="icon rowMore" aria-label={'Actions for ' + name}>
+          <Ellipsis />
+        </Menu.Trigger>
+        <Menu.Portal container={shell}>
+          <Menu.Positioner className="positioner" align="end" sideOffset={4}>
+            <Menu.Popup className="options rowMenu" aria-label={'Actions for ' + name}>
+              {actions.map(({ label, run }) => (
+                <Menu.Item key={label} className="option" onClick={run}>
+                  {label}
+                </Menu.Item>
+              ))}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+    </>
   )
 }

@@ -63,7 +63,7 @@ body,
     textarea,
     select,
     .choice,
-    nav a,
+    aside nav a,
     .asideFoot button,
     .asideFoot a,
     .toast
@@ -182,12 +182,12 @@ body,
   width: 17px;
   stroke-width: 1.65;
 }
-.dsNav nav a[aria-current],
+.dsNav nav a[aria-current]:where(:not(.fmTree a)),
 .shell.settings nav a[aria-current] {
   background: var(--active);
   color: var(--active-ink);
 }
-.dsNav nav a[aria-current] svg,
+.dsNav nav a[aria-current]:where(:not(.fmTree a)) svg,
 .shell.settings nav a[aria-current] svg {
   color: #ff926e;
 }
@@ -460,7 +460,14 @@ body,
     justify-content: center;
     padding: 8px 0;
   }
-  .rail :is(.dsSearch span, .dsProfile .icon, .dsProfile button > svg:last-child, .asideFoot i, .asideFoot strong) {
+  .rail
+    :is(
+      .dsSearch span,
+      .dsProfile .icon,
+      .dsProfile button > svg:last-child,
+      .asideFoot i,
+      .asideFoot strong
+    ) {
     display: none;
   }
   .rail .dsNav nav {

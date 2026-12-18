@@ -69,13 +69,14 @@ export function useStore(session: Session, interval: number) {
     if (query.error) errors[key] = query.error.message
     last = Math.max(last, query.dataUpdatedAt)
   })
-  const loading = queries.some((query) => query.isFetching)
+  const [loading, setRefreshing] = useState(false)
 
   function invalidate(...queryKey: string[]) {
     return client.invalidateQueries({ queryKey })
   }
   function refresh(key?: Resource) {
     if (key) return invalidate('resource', key)
+    setRefreshing(true)
     return Promise.all([
       invalidate('resource'),
       invalidate('files'),
@@ -85,7 +86,8 @@ export function useStore(session: Session, interval: number) {
       invalidate('apps'),
       invalidate('catalog'),
       invalidate('history'),
-    ])
+      invalidate('sharing'),
+    ]).finally(() => setRefreshing(false))
   }
   function read(op: string, body: unknown, signal?: AbortSignal) {
     return local ? local.request(op, body) : api(op, body, signal)

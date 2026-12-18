@@ -21,7 +21,18 @@ import type {
   Unit,
   Usage,
 } from '../server/monitor.ts'
-import { Action, Choice, Dialog, DSMlink, ErrorBox, Skeleton, Status, useApp } from './ui'
+import {
+  Action,
+  RowActions,
+  type RowAction,
+  Choice,
+  Dialog,
+  DSMlink,
+  ErrorBox,
+  Skeleton,
+  Status,
+  useApp,
+} from './ui'
 import { api, bytes, nice } from './format'
 
 const pct = (n?: number | null) => (n == null ? '—' : Number(n.toFixed(2)) + '%')
@@ -50,17 +61,7 @@ function createSample() {
     canEdit: true,
   }))
   const history = new Map<number, Run[]>([
-    [
-      0,
-      [
-        {
-          start: 'Yesterday 01:00',
-          stop: 'Yesterday 01:06',
-          code: '0',
-          type: 'normal',
-        },
-      ],
-    ],
+    [0, [{ start: 'Yesterday 01:00', stop: 'Yesterday 01:06', code: '0', type: 'normal' }]],
   ])
   let power: Power[] = [{ action: 'start', hour: 7, min: 30, enabled: true, weekdays: '1,2,3,4,5' }]
   const now = Date.now()
@@ -71,11 +72,7 @@ function createSample() {
       case 'resources':
         return units
           .filter((u) => u.running)
-          .map((u, i) => ({
-            name: u.name,
-            cpu: 1.25 + i * 2,
-            memory: (72 + i * 123) * 1024 ** 2,
-          }))
+          .map((u, i) => ({ name: u.name, cpu: 1.25 + i * 2, memory: (72 + i * 123) * 1024 ** 2 }))
       case 'images':
         return units.map((u, i) => ({
           id: u.id,
@@ -149,10 +146,7 @@ function createSample() {
             continue
           sample.push({ time, user, message, level })
         }
-        return {
-          items: sample.slice(b.offset, b.offset + b.limit),
-          total: sample.length,
-        }
+        return { items: sample.slice(b.offset, b.offset + b.limit), total: sample.length }
       }
       default:
         throw Error('Operation unavailable.')
@@ -174,7 +168,7 @@ function useRequest() {
     return model(op, b) as T
   }
 }
-function useRead<T>(op: string, body: unknown = {}, poll = 0) {
+export function useRead<T>(op: string, body: unknown = {}, poll = 0) {
   const request = useRequest()
   return useQuery({
     queryKey: ['monitor', op, body],
@@ -285,6 +279,7 @@ function exportLogs(lines: LogLine[], source: string) {
 }
 
 function Logs({ container }: { container?: string }) {
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [source, select] = useState(container ? 'container' : 'system')
   const [draft, edit] = useState(''),
     [keyword, search] = useState('')
@@ -313,11 +308,7 @@ function Logs({ container }: { container?: string }) {
     from: from ? new Date(from + 'T00:00:00').getTime() / 1000 : undefined,
     to: to ? new Date(to + 'T23:59:59').getTime() / 1000 : undefined,
   }
-  const query = useRead<LogPage>('logs', {
-    ...filter,
-    limit,
-    offset: page * limit,
-  })
+  const query = useRead<LogPage>('logs', { ...filter, limit, offset: page * limit })
   const exporting = progress !== null
   async function download() {
     const controller = new AbortController()
@@ -349,7 +340,7 @@ function Logs({ container }: { container?: string }) {
   }
   return (
     <section className="mo-logs">
-      <div className="toolbar">
+      <div className="toolbar logSearch">
         {!container && (
           <Choice
             label="Log source"
@@ -367,6 +358,15 @@ function Logs({ container }: { container?: string }) {
           />
         )}
         <SearchBar value={draft} set={edit} placeholder="Search log entries" />
+        {!container && (
+          <button
+            className="btn logFilterToggle"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            Filters{from || to || level ? ' (' + [from, to, level].filter(Boolean).length + ')' : ''}
+          </button>
+        )}
         {exporting ? (
           <button className="btn" onClick={() => abort.current?.abort()}>
             Cancel export ({progress})
@@ -383,7 +383,7 @@ function Logs({ container }: { container?: string }) {
         )}
       </div>
       {!container && (
-        <div className="toolbar mo-filter">
+        <div className="toolbar mo-filter" data-expanded={filtersOpen}>
           {source !== 'filetransfer' && (
             <Choice
               label="Log level"
@@ -480,6 +480,48 @@ function Logs({ container }: { container?: string }) {
   )
 }
 
+function ContainerActions({
+  unit,
+  control,
+  logs,
+}: {
+  unit: Unit
+  control: (action: string) => Promise<unknown>
+  logs: () => void
+}) {
+  const primary = unit.running ? 'Restart' : 'Start'
+  function buttons(start?: () => void, stop?: () => void) {
+    const actions: RowAction[] = [{ label: 'Logs', run: logs }]
+    if (start) actions.push({ label: primary, run: start })
+    if (stop) actions.push({ label: 'Stop', run: stop })
+    return <RowActions name={unit.name} actions={actions} />
+  }
+  if (!unit.id) return buttons()
+  return (
+    <Action
+      label={primary}
+      title={primary + ' ' + unit.name + '?'}
+      act={() => control(primary.toLowerCase())}
+      trigger={(start) =>
+        unit.running ? (
+          <Action
+            danger
+            label="Stop"
+            title={'Stop ' + unit.name + '?'}
+            act={() => control('stop')}
+            trigger={(stop) => buttons(start, stop)}
+          >
+            <p>The container and its services will go offline.</p>
+          </Action>
+        ) : (
+          buttons(start)
+        )
+      }
+    >
+      {unit.running && <p>The service will be temporarily interrupted.</p>}
+    </Action>
+  )
+}
 function Docker() {
   const { part } = useApp()
   const [q, set] = useState(part.startsWith('docker/') ? part.slice(7) : ''),
@@ -526,57 +568,26 @@ function Docker() {
                 {found.map((unit) => {
                   const sample = usage.data?.find((u) => u.name === unit.name)
                   const control = (action: string) =>
-                    change({
-                      name: unit.name,
-                      id: unit.id,
-                      status: unit.status,
-                      action,
-                    })
+                    change({ name: unit.name, id: unit.id, status: unit.status, action })
                   return (
-                    <div key={unit.id || unit.name} className="row">
+                    <div key={unit.id || unit.name} className="row containerRow">
                       <div className="rowTitle">
                         <b>{unit.name}</b>
                         <small>{unit.image}</small>
                         <small>{unit.up}</small>
                       </div>
                       <Status value={unit.status} />
-                      {unit.running && (
-                        <div className="mo-metrics">
-                          <span>{pct(sample?.cpu)} CPU</span>
-                          <span>{size(sample?.memory)} RAM</span>
-                        </div>
-                      )}
-                      <div className="inline">
+                      <div className="mo-metrics">
+                        {unit.running && (
+                          <>
+                            <span>{pct(sample?.cpu)} CPU</span>
+                            <span>{size(sample?.memory)} RAM</span>
+                          </>
+                        )}
+                      </div>
+                      <div className="inline containerControls">
                         <PinLink id={'monitor/docker/' + unit.name} label={unit.name} />
-                        <button className="btn" onClick={() => show(unit.name)}>
-                          Logs
-                        </button>
-                        {unit.id &&
-                          (unit.running ? (
-                            <>
-                              <Action
-                                label="Restart"
-                                title={'Restart ' + unit.name + '?'}
-                                act={() => control('restart')}
-                              >
-                                <p>The service will be temporarily interrupted.</p>
-                              </Action>
-                              <Action
-                                danger
-                                label="Stop"
-                                title={'Stop ' + unit.name + '?'}
-                                act={() => control('stop')}
-                              >
-                                <p>The container and its services will go offline.</p>
-                              </Action>
-                            </>
-                          ) : (
-                            <Action
-                              label="Start"
-                              title={'Start ' + unit.name + '?'}
-                              act={() => control('start')}
-                            />
-                          ))}
+                        <ContainerActions unit={unit} control={control} logs={() => show(unit.name)} />
                       </div>
                     </div>
                   )
@@ -786,12 +797,7 @@ function Scheduler() {
                     <Action
                       title={(t.enabled ? 'Disable ' : 'Enable ') + t.name + '?'}
                       label={t.enabled ? 'Disable' : 'Enable'}
-                      act={() =>
-                        change({
-                          ...t,
-                          action: t.enabled ? 'disable' : 'enable',
-                        })
-                      }
+                      act={() => change({ ...t, action: t.enabled ? 'disable' : 'enable' })}
                     />
                   )}
                   {t.canRun && (

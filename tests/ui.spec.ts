@@ -72,7 +72,7 @@ test('palette starts at search, wraps, filters and restores shortcuts after a se
   await expect(heading(page, 'SMB')).toBeVisible()
   await page.keyboard.press('g')
   await page.keyboard.press('f')
-  await expect(heading(page, 'Files')).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Files' })).toBeVisible()
 })
 
 test('settings links preserve history, selection, return destination and mobile drawer focus', async ({
@@ -102,7 +102,9 @@ test('settings links preserve history, selection, return destination and mobile 
   await expect(page.getByRole('tab', { name: 'Groups' })).toHaveAttribute('aria-selected', 'true')
   await button(page, 'Open command palette').click()
   await expect(page.locator('[cmdk-input]')).toBeFocused()
-  expect((await page.locator('[cmdk-item]').first().boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await expect
+    .poll(async () => (await page.locator('[cmdk-item]').first().boundingBox())?.height)
+    .toBeGreaterThanOrEqual(44)
 })
 
 test('settings reuse reads and send only reviewed changes with previous values', async ({ page }) => {
@@ -227,10 +229,21 @@ test('share creation submits the selected volume and recycle bin value', async (
   await dialog.getByLabel('Name').fill('Shared')
   await dialog.getByRole('combobox', { name: 'Volume' }).click()
   await page.getByRole('option', { name: 'Second volume' }).click()
-  await dialog.getByRole('switch', { name: 'Recycle bin' }).click()
+  await dialog.getByRole('switch', { name: 'Hide in network browsing' }).click()
+  await dialog.getByRole('switch', { name: 'Recycle bin', exact: true }).click()
   await dialog.getByRole('button', { name: 'Create shared folder' }).click()
   await expect(dialog).toHaveCount(0)
-  expect(writes).toEqual([{ name: 'Shared', description: '', volume: '/volume3', bin: false }])
+  expect(writes).toEqual([
+    {
+      name: 'Shared',
+      description: '',
+      volume: '/volume3',
+      bin: false,
+      binAdminOnly: false,
+      hidden: true,
+      hideUnreadable: false,
+    },
+  ])
 })
 
 test('failed directory reads wait for an explicit retry and support manual refresh', async ({ page }) => {

@@ -1,0 +1,521 @@
+/* Paint the browser canvas as well as the app during elastic scrolling. */
+html:has(.shell[data-mode='dark']),
+body:has(.shell[data-mode='dark']) {
+  background-color: #1b1c1a;
+  color-scheme: dark;
+}
+html:has(.shell[data-mode='light']) {
+  background-color: #f9f9f6;
+  color-scheme: light;
+}
+.shell .btn.square {
+  inline-size: 36px;
+  min-inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  flex: none;
+}
+.shell .btn svg,
+.shell .icon svg {
+  flex: none;
+}
+.shell .pageHeading {
+  gap: 10px 16px;
+}
+.shell .pageHeading > .inline {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.shell .pageHeading h1 {
+  overflow-wrap: anywhere;
+}
+.shell.workspace {
+  --edge: clamp(14px, 1.65vw, 26px);
+}
+.shell.workspace .surface > main {
+  margin: 0;
+  max-width: none;
+  padding: 0 var(--edge) 24px;
+  min-width: 0;
+  min-height: 100dvh;
+}
+.shell.workspace main > .pageHeading {
+  margin: 0 calc(-1 * var(--edge)) 16px;
+  padding: 13px var(--edge);
+  border-bottom: 1px solid var(--line);
+}
+.shell .surface main .pageHeading h1 {
+  font-size: clamp(21px, 2vw, 26px);
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+}
+.workspace main > :is(.card.panel, .card.monitor),
+.workspace main[data-page='network'] .card,
+.workspace main[data-page='security'] .card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.shell.workspace
+  main:is([data-page='files'], [data-page='activity'], [data-page='shares'], [data-page='users']) {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.workspace main > :is(.pageHeading, .banner),
+.workspace :is(.fmNav, .fmTools, .fmBar, .toolbar, .tabs) {
+  flex-shrink: 0;
+}
+.workspace :is(.fmPanel, .listTool, .accountTabs, .accountPanel:not([hidden])) {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.workspace :is(.fmPanel, .listTool, .accountPanel) > :is(.viewport, .listRows) {
+  min-height: 150px;
+  flex: 1 1 0;
+  overflow: auto;
+  align-content: start;
+  margin-inline: calc(-1 * var(--edge));
+  padding-inline: var(--edge);
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  scroll-padding: 6px;
+}
+.dialog .viewport {
+  max-height: 46dvh;
+}
+.workspace main:is([data-page='monitor'], [data-page='users'], [data-page='protection']) > .pageHeading {
+  margin-bottom: 6px;
+}
+.shell :is(.tabs, .mo-tabs, .protectTabs) {
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(14px, 1.5vw, 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shell .tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.shell :is(.tabs, .mo-tabs, .protectTabs) > :is(a, button) {
+  display: inline-flex;
+  flex: none;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 2px;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--muted);
+  text-decoration: none;
+  box-shadow: inset 0 -2px transparent;
+}
+.shell :is(.tabs, .mo-tabs, .protectTabs) > :is(a, button):hover {
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--line);
+}
+.shell :is(.tabs, .mo-tabs, .protectTabs) > :is([data-active], [aria-current='page']) {
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.shell :is(.tabs, .mo-tabs, .protectTabs) > :focus-visible {
+  outline-offset: -3px;
+}
+.shell .accountMenu {
+  width: min(238px, var(--available-width));
+  padding: 5px;
+  border-radius: 6px;
+  box-shadow:
+    0 10px 36px #0002,
+    0 2px 6px #0001;
+}
+.accountIdentity {
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  overflow-wrap: anywhere;
+}
+.accountIdentity small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.shell .accountMenu .option {
+  justify-content: flex-start;
+  border: 0;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.accountMenu .option svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.accountMenu .option kbd {
+  margin-left: auto;
+}
+.accountMenu p {
+  margin: 6px 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.accountDivider {
+  height: 1px;
+  background: var(--line);
+  margin: 4px;
+}
+.dsProfile button[aria-expanded='true'] {
+  background: var(--subtle);
+}
+.skeleton,
+.drivePending {
+  display: grid;
+  align-content: center;
+  gap: 22px;
+  padding: 16px 0;
+  pointer-events: none;
+}
+.skeleton span,
+.drivePending span {
+  display: block;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--track);
+  opacity: 0.54;
+}
+.sk-rows span {
+  width: 100%;
+  background: linear-gradient(
+    to right,
+    var(--track) 0 35%,
+    transparent 35% 72%,
+    var(--track) 72% 85%,
+    transparent 85% 93%,
+    var(--track) 93%
+  );
+}
+.sk-rows span:nth-child(even) {
+  max-width: 92%;
+}
+.sk-line {
+  display: inline-grid;
+  padding: 0;
+  width: min(76px, 96%);
+}
+.sk-line span {
+  height: 0.83em;
+}
+.sk-chart {
+  display: flex;
+  align-items: end;
+  height: 160px;
+  gap: 2%;
+}
+.sk-chart span {
+  flex: 1;
+  height: 45%;
+}
+.sk-chart span:nth-child(3n) {
+  height: 76%;
+}
+.sk-chart span:nth-child(4n) {
+  height: 60%;
+}
+.sk-chart span:nth-child(5n) {
+  height: 34%;
+}
+.sk-capacity {
+  grid-column: 1/-1;
+  min-height: 112px;
+}
+.sk-capacity span:last-child {
+  width: 44%;
+}
+.drivePending {
+  gap: 13px;
+  min-height: 76px;
+}
+.drivePending span {
+  width: 68%;
+}
+.drivePending span + span {
+  width: 42%;
+}
+.boot {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.welcome .card {
+  gap: 16px;
+  border-radius: 6px;
+}
+.welcome .otp {
+  font-size: 20px;
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+.welcome p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.shell .dialog {
+  transform: none;
+  translate: -50% -50%;
+}
+.options,
+.fmMenu {
+  transform-origin: var(--transform-origin, top left);
+}
+@keyframes revealPopup {
+  from {
+    opacity: 0;
+    scale: 0.965;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes shadeIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pulseLine {
+  from {
+    opacity: 0.32;
+  }
+  to {
+    opacity: 0.72;
+  }
+}
+@keyframes openDrawer {
+  from {
+    translate: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog,
+  .options,
+  .fmMenu {
+    animation: revealPopup 145ms cubic-bezier(0.17, 0.8, 0.25, 1);
+  }
+  .options[data-ending-style] {
+    animation: revealPopup 95ms ease-in reverse;
+  }
+  .drawer {
+    animation: openDrawer 190ms ease-out;
+  }
+  .backdrop {
+    animation: shadeIn 130ms ease-out;
+  }
+  .skeleton,
+  .drivePending {
+    animation: shadeIn 0.16s ease 0.12s both;
+  }
+  .skeleton span,
+  .drivePending span {
+    animation: pulseLine 1s ease-in-out infinite alternate;
+  }
+}
+@media (min-width: 1061px) and (prefers-reduced-motion: no-preference) {
+  .shell > aside {
+    transition: width 180ms cubic-bezier(0.2, 0.65, 0.3, 1);
+    overflow-x: hidden;
+  }
+  .shell > .surface {
+    transition: margin-left 180ms cubic-bezier(0.2, 0.65, 0.3, 1);
+  }
+}
+@media (max-width: 700px) {
+  .shell.workspace main > .pageHeading {
+    padding-block: 9px;
+    gap: 6px;
+  }
+  .shell.workspace main > .pageHeading > .inline {
+    gap: 4px;
+  }
+  .shell.workspace main > .pageHeading > .inline:last-child {
+    margin-left: auto;
+  }
+  .shell .btn.square {
+    min-inline-size: 38px;
+    inline-size: 38px;
+    block-size: 38px;
+  }
+  .workspace :is(.mo-bar, .protectBar) {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .workspace :is(.mo-tabs, .protectTabs) {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+  .workspace .mo-bar > .btn,
+  .workspace .protectBar > .protectActions {
+    margin-left: auto;
+  }
+  .shell .accountMenu .option {
+    min-height: 44px;
+  }
+}
+
+.shell button[aria-pressed='true'][aria-label^='Unpin '] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.logFilterToggle.btn {
+  display: none;
+}
+@media (max-width: 670px) {
+  .shell .pkgLine.installedPackage {
+    gap: 5px 8px;
+    flex-wrap: nowrap;
+  }
+  .shell .pkgLine.installedPackage .rowTitle {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .installedPackage > .btn {
+    padding-inline: 9px;
+  }
+  .installedPackage > .pill {
+    font-size: 11px;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  .monitor .mo-logs .logSearch {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .monitor .logSearch .searchField {
+    flex: 1 1 100%;
+    order: -1;
+    max-width: none;
+  }
+  .logFilterToggle.btn {
+    display: inline-flex;
+  }
+  .monitor .mo-filter[data-expanded='false'] {
+    display: none;
+  }
+  .monitor .mo-filter label {
+    min-width: 136px;
+  }
+  .monitor .mo-filter label input {
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  .installedPackage > svg {
+    display: none;
+  }
+  .shell .installedPackage .pill {
+    font-size: 0;
+    gap: 0;
+    padding: 4px;
+  }
+}
+
+.appSearch {
+  max-width: 325px;
+  margin-bottom: 14px;
+}
+.appEntry + .appEntry {
+  border-top: 1px solid var(--line);
+}
+.appEntry .pkgLine .rowTitle {
+  min-width: 0;
+  flex: 1 1 120px;
+  overflow-wrap: anywhere;
+}
+.shell .monitor .containerRow {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 84px minmax(150px, 215px) 264px;
+  gap: 12px;
+  align-items: center;
+}
+.shell .containerRow .rowTitle {
+  min-width: 0;
+}
+.containerRow .pill {
+  justify-self: start;
+}
+.containerControls .rowAction:nth-of-type(3) {
+  min-width: 76px;
+}
+.shell .monitor .containerRow .mo-metrics {
+  justify-content: flex-end;
+  gap: 12px;
+}
+.containerRow .mo-metrics span {
+  min-width: 75px;
+  text-align: end;
+}
+@media (max-width: 1260px) {
+  .shell .monitor .containerRow {
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+    gap: 4px 10px;
+  }
+  .shell .containerRow .mo-metrics {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .containerRow .mo-metrics:empty {
+    display: none;
+  }
+  .containerRow .mo-metrics span {
+    min-width: 0;
+    text-align: start;
+  }
+  .shell .monitor .containerRow .containerControls {
+    grid-row: 1;
+    grid-column: 3;
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 670px) {
+  .appEntry .pkgLine {
+    gap: 6px;
+  }
+  .appEntry .rowTitle small {
+    font-size: 12px;
+  }
+  .driveRow.protectLine {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .driveRow.protectLine > div:first-child {
+    min-width: 0;
+  }
+  .protectPage .driveRow.protectLine > .protectActions {
+    width: auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .shell .monitor .containerRow .mo-metrics {
+    grid-column: 1/-1;
+  }
+  .shell .monitor .containerRow .rowTitle {
+    overflow-wrap: anywhere;
+  }
+  .shell .monitor .containerRow .containerControls {
+    gap: 4px;
+  }
+}
+@media (max-width: 400px) {
+  .protectPage .driveRow .protectActions .btn {
+    display: none;
+  }
+  .driveRow .protectLink {
+    min-height: 35px;
+  }
+}

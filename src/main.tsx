@@ -8,8 +8,9 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
 import './stone.css'
+import './workspace.css'
 import { nav, isAdmin, adminPage, destination } from './navigation'
-import { Brand, Sidebar, Transfers, SidebarEditor, PinLink } from './Sidebar'
+import { Brand, Sidebar, Transfers, PinLink } from './Sidebar'
 import { clearTransfers } from './fileTransfers'
 import { adminPanels } from './AdminFields'
 import {
@@ -22,8 +23,6 @@ import {
   Search,
   Menu,
   RefreshCw,
-  LogOut,
-  Server,
   ArrowUp,
   ArrowDown,
   CheckCircle2,
@@ -31,7 +30,7 @@ import {
   ArrowRight,
   type LucideIcon,
 } from 'lucide-react'
-import type { Session } from '../server/model.ts'
+import { packageFingerprint, type Session } from '../server/model.ts'
 import { panels } from '../server/settings.ts'
 import { api, go, route, shortcut } from './format'
 import {
@@ -41,6 +40,7 @@ import {
   DSMlink,
   Dialog,
   ErrorBox,
+  Skeleton,
   Switch,
   useApp,
   widgets,
@@ -50,61 +50,144 @@ import { Dashboard } from './Dashboard'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createClient, useStore } from './store'
 
-const Files = lazy(() => import('./Files').then((m) => ({ default: m.Files })))
-const Management = lazy(() => import('./Management').then((m) => ({ default: m.Management })))
-const ControlPanel = lazy(() => import('./Management').then((m) => ({ default: m.ControlPanel })))
-const SettingsNav = lazy(() => import('./Management').then((m) => ({ default: m.SettingsNav })))
+import { Files } from './Files'
+import { Management, ControlPanel, SettingsNav } from './Management'
 
-const Monitor = lazy(() => import('./Monitor').then((m) => ({ default: m.Monitor })))
+import { Monitor } from './Monitor'
+const Sharing = lazy(() => import('./Sharing'))
+const Resources = lazy(() => import('./Resources'))
 const Apps = lazy(() => import('./Apps'))
 const Storage = lazy(() => import('./Storage'))
 const Protection = lazy(() => import('./Protection'))
 const ResourceHistory = lazy(() => import('./ResourceHistory'))
 const allPanels = [...panels, ...adminPanels]
 function Welcome({ session, onSession }: { session: Session; onSession: (s: Session) => void }) {
-  const [error, setError] = useState(''),
-    [busy, set] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [user, setUser] = useState('')
+  const [challenge, setChallenge] = useState<{ user: string; password: string }>()
+  const code = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!challenge) return
+    const timeout = window.setTimeout(() => {
+      setChallenge(undefined)
+      setError('Verification expired. Sign in again.')
+    }, 300000)
+    return () => clearTimeout(timeout)
+  }, [challenge])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    set(true)
+    if (busy) return
+    const form = new FormData(e.currentTarget)
+    const credentials = challenge || { user: user.trim(), password: String(form.get('password')) }
+    setBusy(true)
     setError('')
     try {
-      onSession(await api('login', Object.fromEntries(new FormData(e.currentTarget))))
+      const result = await api<Session>(
+        'login',
+        challenge ? { ...credentials, otp: String(form.get('otp')).replace(/\s/g, '') } : credentials,
+      )
+      onSession(result)
     } catch (err) {
-      setError((err as Error).message)
+      const failure = err as Error & { code?: number }
+      if (failure.code === 403 || failure.code === 404) {
+        setChallenge(credentials)
+        if (failure.code === 404) setError('That code was not accepted. Try a new code.')
+        code.current?.select()
+      } else {
+        if (failure.code === 400) setChallenge(undefined)
+        setError(failure.message)
+      }
     } finally {
-      set(false)
+      setBusy(false)
     }
   }
   return (
     <main className="welcome">
-      <form className="card stack" onSubmit={submit}>
+      <form className="card stack" onSubmit={submit} key={challenge ? 'verify' : 'sign-in'}>
         <Brand />
-        <div>
-          <h1>Connect to your NAS</h1>
-          <p>{session.url}</p>
-        </div>
-        <label>
-          Username
-          <input name="user" required autoComplete="username" autoFocus />
-        </label>
-        <label>
-          Password
-          <input name="password" type="password" required autoComplete="current-password" />
-        </label>
-        <label>
-          Two-factor code (if enabled)
-          <input name="otp" autoComplete="one-time-code" inputMode="numeric" />
-        </label>
-        {session.url.startsWith('http:') && <p className="danger">This DSM connection is unencrypted.</p>}
+        {challenge ? (
+          <>
+            <div>
+              <h1>Two-factor authentication</h1>
+              <p>
+                Enter the code from your authenticator for <b>{challenge.user}</b>.
+              </p>
+            </div>
+            <label>
+              Verification code
+              <input
+                ref={code}
+                className="otp"
+                name="otp"
+                required
+                autoFocus
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                readOnly={busy}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <div>
+              <h1>Connect to your NAS</h1>
+              <p>{session.url}</p>
+            </div>
+            <label>
+              Username
+              <input
+                name="user"
+                required
+                autoComplete="username"
+                autoFocus
+                value={user}
+                onChange={(e) => setUser(e.target.value)}
+                readOnly={busy}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                required
+                autoComplete="current-password"
+                readOnly={busy}
+              />
+            </label>
+          </>
+        )}
+        {(session.insecure ?? session.url.startsWith('http:')) && (
+          <p className="danger">This DSM connection is unencrypted.</p>
+        )}
         {error && <ErrorBox error={error} />}
         <button className="btn primary" disabled={busy}>
-          {busy ? 'Connecting…' : 'Sign in'}
+          {challenge ? (busy ? 'Verifying…' : 'Verify') : busy ? 'Connecting…' : 'Sign in'}
           <ArrowRight />
         </button>
-        <button type="button" className="btn" onClick={() => onSession({ ...session, mode: 'demo' })}>
-          Explore demo
-        </button>
+        {challenge ? (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              setChallenge(undefined)
+              setError('')
+            }}
+          >
+            Back to sign in
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            className="btn"
+            onClick={() => onSession({ mode: 'demo', user: '', url: session.url, admin: true })}
+          >
+            Explore demo
+          </button>
+        )}
       </form>
     </main>
   )
@@ -299,54 +382,11 @@ function SettingsView() {
     </article>
   )
 }
-function Popup({ type, close, logout }: { type: string; close: () => void; logout: () => void }) {
-  const { data, session, prefs, setPrefs, modal } = useApp()
-  if (type === 'sidebar' || type === 'addpin') return <SidebarEditor add={type === 'addpin'} close={close} />
+function Popup({ type, close }: { type: string; close: () => void }) {
+  const { prefs, setPrefs } = useApp()
+
   if (type === 'transfers') return <Transfers close={close} />
   if (type === 'search') return <Palette close={close} />
-  if (type === 'account' || type === 'device')
-    return (
-      <Dialog
-        title={type === 'device' ? data.system?.name || 'NAS' : session.user || 'Alex Morgan'}
-        close={close}
-      >
-        <div className="results">
-          {session.mode === 'demo' && (
-            <p>Demo data is isolated from your NAS. Changes last until you reload.</p>
-          )}
-          <button
-            onClick={() => {
-              go('system')
-              close()
-            }}
-          >
-            <Server />
-            System information
-          </button>
-          <button
-            onClick={() => {
-              go('preferences')
-              close()
-            }}
-          >
-            <Settings />
-            Preferences
-          </button>
-          <button onClick={() => modal('keys')}>
-            <Keyboard />
-            Keyboard shortcuts
-          </button>
-          {session.url ? (
-            <button onClick={logout}>
-              <LogOut />
-              {session.mode === 'live' ? 'Sign out' : 'Connect to NAS'}
-            </button>
-          ) : (
-            <p>Set DSM_URL on the DSUI server to connect your NAS.</p>
-          )}
-        </div>
-      </Dialog>
-    )
   if (type === 'keys')
     return (
       <Dialog title="Keyboard shortcuts" close={close}>
@@ -366,23 +406,17 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
       </Dialog>
     )
   if (type === 'notifications') return <Notifications close={close} />
-  const pin = type === 'pins',
-    field = pin ? 'pins' : 'widgets'
-  const active = prefs[field]
-  const all = pin ? data.shares?.map((s) => s.name) || [] : widgets
+  const active = prefs.widgets
+  const all = widgets
   const entries = [...active.filter((n) => all.includes(n)), ...all.filter((n) => !active.includes(n))]
   function move(i: number, step: number) {
     const order = [...entries.filter((n) => active.includes(n))]
     ;[order[i], order[i + step]] = [order[i + step], order[i]]
-    setPrefs({ [field]: order })
+    setPrefs({ widgets: order })
   }
   return (
-    <Dialog title={pin ? 'Quick access' : 'Customize overview'} close={close}>
-      <p>
-        {pin
-          ? 'Pin shared folders to your overview.'
-          : 'Choose which widgets to show and arrange them in order.'}
-      </p>
+    <Dialog title="Customize overview" close={close}>
+      <p>Choose which widgets to show and arrange them in order.</p>
       {entries.map((n, i) => (
         <div className="setting" key={n}>
           <b>{n}</b>
@@ -410,18 +444,16 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
             label={n}
             checked={active.includes(n)}
             change={(v) => {
-              if (v || pin || active.length > 1)
-                setPrefs({ [field]: v ? [...active, n] : active.filter((x) => x !== n) })
+              if (v || active.length > 1)
+                setPrefs({ widgets: v ? [...active, n] : active.filter((x) => x !== n) })
             }}
           />
         </div>
       ))}
       <footer>
-        {!pin && (
-          <button className="btn" onClick={() => setPrefs({ widgets })}>
-            Reset layout
-          </button>
-        )}
+        <button className="btn" onClick={() => setPrefs({ widgets })}>
+          Reset layout
+        </button>
         <button className="btn primary" onClick={close}>
           Done
         </button>
@@ -446,7 +478,8 @@ function SessionConsole(props: { session: Session; logout: () => void }) {
   )
 }
 
-function Console({ session, logout }: { session: Session; logout: () => void }) {
+function Console({ session: initial, logout }: { session: Session; logout: () => void }) {
+  const [session, updateSession] = useState(initial)
   const shell = useRef<HTMLDivElement>(null)
   const [{ page, part }, navigate] = useState(route)
   const [popup, modal] = useState(''),
@@ -463,7 +496,25 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   const setPrefs = (patch: Partial<Pref>) => set((p) => ({ ...p, ...patch }))
   const store = useStore(session, prefs.interval)
   const { errors, loading, refresh } = store
-  const [seen, mark] = useState(0)
+  const inventory = store.data.packages ? packageFingerprint(store.data.packages) : undefined
+  const lastInventory = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (session.mode !== 'live' || inventory === undefined) return
+    const previous = lastInventory.current
+    lastInventory.current = inventory
+    if (previous === undefined || previous === inventory) return
+    const controller = new AbortController()
+    void api<Session>('session', {}, controller.signal)
+      .then((next) => {
+        if (next.mode === 'live' && next.user === session.user) updateSession(next)
+        else window.dispatchEvent(new Event('expired'))
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [inventory, session.mode, session.user])
+  const sidebarEditor = popup === 'sidebar' || popup === 'addpin' ? popup : undefined
+  const showDrawer = menu || !!sidebarEditor
+  const tool = page !== 'overview'
   const current = nav.find((x) => x[0] === page + '/' + part) || nav.find((x) => x[0] === page) || nav[0]
   const denied = !isAdmin(session) && adminPage(page)
   const control = page === 'control' && !denied
@@ -521,6 +572,10 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     }
     let g = 0
     function keyboard(e: KeyboardEvent) {
+      if (e.key === 'Escape' && sidebarEditor && !document.querySelector('[role="dialog"]')) {
+        modal('')
+        return
+      }
       // A closed Base UI select may retain a hidden listbox for typeahead.
       const overlay = document.querySelector('[role="dialog"], [aria-haspopup][aria-expanded="true"]')
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -565,22 +620,21 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   const search = { filter, setFilter }
   const sidebar = (
     <Sidebar
+      logout={logout}
       mobile={mobile}
       close={() => toggle(false)}
-      seen={() => mark(Date.now())}
-      lastSeen={seen}
+      seen={() => setPrefs({ notificationsSeen: Date.now() })}
+      lastSeen={prefs.notificationsSeen}
       control={
-        control ? (
-          <Suspense fallback={<ErrorBox />}>
-            <SettingsNav
-              back={back}
-              close={() => {
-                toggle(false)
-                setFilter('')
-              }}
-              {...search}
-            />
-          </Suspense>
+        control && !sidebarEditor ? (
+          <SettingsNav
+            back={back}
+            close={() => {
+              toggle(false)
+              setFilter('')
+            }}
+            {...search}
+          />
         ) : null
       }
     />
@@ -589,14 +643,16 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     <button
       className="icon mobile"
       aria-label="Open navigation"
-      aria-expanded={menu}
+      aria-expanded={showDrawer}
       onClick={() => (mobile ? toggle(true) : setHideSettings(false))}
     >
       <Menu />
     </button>
   )
   return (
-    <AppContext.Provider value={{ ...store, shell, session, page, part, prefs, setPrefs, modal, notice }}>
+    <AppContext.Provider
+      value={{ ...store, shell, session, page, part, prefs, setPrefs, modal, notice, sidebarEditor }}
+    >
       <div
         ref={shell}
         data-theme={prefs.theme}
@@ -604,13 +660,21 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
         data-accent={prefs.accent}
         className={[
           'shell',
-          control ? 'settings' : prefs.rail ? 'rail' : '',
+          !sidebarEditor ? (control ? 'settings' : prefs.rail ? 'rail' : '') : '',
+          tool ? 'workspace' : '',
+          sidebarEditor ? 'editingSidebar' : '',
           prefs.compact ? 'compact' : '',
-          hideSettings ? 'hideSettings' : '',
+          hideSettings && !sidebarEditor ? 'hideSettings' : '',
         ].join(' ')}
       >
         {mobile ? (
-          <Modal.Root open={menu} onOpenChange={toggle}>
+          <Modal.Root
+            open={showDrawer}
+            onOpenChange={(open) => {
+              toggle(open)
+              if (!open && sidebarEditor) modal('')
+            }}
+          >
             <Modal.Portal container={shell}>
               <Modal.Backdrop className="backdrop" />
               <Modal.Popup className="drawer" aria-label={control ? 'Control panel' : 'Main navigation'}>
@@ -619,16 +683,11 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
             </Modal.Portal>
           </Modal.Root>
         ) : (
-          !hideSettings && sidebar
+          (!hideSettings || sidebarEditor) && sidebar
         )}
         <div className="surface">
-          <main>
-            {panel ? (
-              <div className="toolRow panelTools">
-                {opener}
-                <PinLink label={panel.title} id={'control/' + panel.id} />
-              </div>
-            ) : (
+          <main data-page={page}>
+            {!panel && page !== 'files' && (
               <div className="pageHeading">
                 <div className="inline">
                   {opener}
@@ -651,18 +710,11 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
                     </a>
                   )}
                   {page === 'resources' && (
-                    <>
-                      <a className="btn" href="#history">
-                        History
-                      </a>
-                      {isAdmin(session) && (
-                        <a className="btn" href="#monitor/processes">
-                          Processes
-                        </a>
-                      )}
-                    </>
+                    <a className="btn" href="#history">
+                      History
+                    </a>
                   )}
-                  {!denied && page !== 'overview' && page !== 'files' && (
+                  {!denied && page !== 'overview' && (
                     <PinLink id={page + (part ? '/' + part : '')} label={title} />
                   )}
                   <button
@@ -719,17 +771,44 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
                 <Dashboard />
               ) : page === 'preferences' ? (
                 <SettingsView />
+              ) : page === 'resources' ? (
+                <Resources />
+              ) : page === 'sharing' ? (
+                <Sharing />
               ) : page === 'files' ? (
-                <Files />
+                <Files
+                  opener={opener}
+                  tools={
+                    <>
+                      {mobile && (
+                        <button
+                          className="icon"
+                          onClick={() => modal('search')}
+                          aria-label="Open command palette"
+                        >
+                          <Search />
+                        </button>
+                      )}
+                      <button
+                        className="icon"
+                        aria-label="Refresh"
+                        title="Refresh"
+                        onClick={() => void refresh()}
+                      >
+                        <RefreshCw className={loading ? 'spin' : ''} />
+                      </button>
+                    </>
+                  }
+                />
               ) : page === 'control' ? (
-                <ControlPanel search={search} />
+                <ControlPanel search={search} opener={opener} />
               ) : (
                 <Management key={page} />
               )}
             </Suspense>
           </main>
         </div>
-        {popup && <Popup type={popup} key={popup} close={() => modal('')} logout={logout} />}
+        {popup && !sidebarEditor && <Popup type={popup} key={popup} close={() => modal('')} />}
         {toast && (
           <div className="toast" role="status">
             <CheckCircle2 />
@@ -757,7 +836,14 @@ function Root() {
   if (!session)
     return (
       <div className="welcome">
-        <ErrorBox error={err} retry={load} />
+        {err ? (
+          <ErrorBox error={err} retry={load} />
+        ) : (
+          <div className="boot">
+            <Brand />
+            <Skeleton variant="line" />
+          </div>
+        )}
       </div>
     )
   return session.mode === 'login' ? (

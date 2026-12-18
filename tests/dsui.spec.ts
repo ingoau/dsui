@@ -67,7 +67,11 @@ test('sidebar customizes inline, persists custom sections, removes items and ord
   await expect(picker).toBeFocused()
   await picker.fill('Resource history')
   await edit.getByRole('button', { name: /Resource history/ }).click()
-  await expect(edit.getByRole('region', { name: 'Maintenance' }).getByText('Resource history')).toBeVisible()
+  await expect(
+    edit
+      .getByRole('region', { name: 'Maintenance' })
+      .getByRole('button', { name: 'Remove Resource history' }),
+  ).toBeVisible()
   await edit.getByRole('textbox', { name: 'Rename Maintenance section' }).fill('Upkeep')
   await page.keyboard.press('Enter')
   await click(page, 'Done')
@@ -125,7 +129,9 @@ test('sidebar editor works from the keyboard and adds pins inline', async ({ pag
   await expect(find).toBeFocused()
   await find.fill('Snapshots')
   await page.keyboard.press('Enter')
-  await expect(edit.getByRole('region', { name: 'Pinned' }).getByText('Snapshots')).toBeVisible()
+  await expect(
+    edit.getByRole('region', { name: 'Pinned' }).getByRole('button', { name: 'Unpin Snapshots' }),
+  ).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(edit.getByRole('button', { name: 'Add to Pinned' })).toBeFocused()
   await edit.getByRole('button', { name: 'Remove Files' }).focus()

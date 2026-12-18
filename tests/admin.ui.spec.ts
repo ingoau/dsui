@@ -54,8 +54,9 @@ test('mobile share access edits stay on their selected share', async ({ page }) 
   await page
     .locator('.adminItem')
     .filter({ hasText: 'Media' })
-    .getByRole('button', { name: 'Permissions' })
+    .getByRole('button', { name: 'Actions for Media' })
     .click()
+  await page.getByRole('menuitem', { name: 'Permissions' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Edit jamie' }).click()
   await dialog.getByRole('combobox', { name: 'Direct access' }).click()
@@ -151,4 +152,32 @@ test('a shared folder ACL grants only explicitly selected permissions', async ({
   await expect(page.locator('.adminTable .row').filter({ hasText: 'jamie' })).toContainText(
     'Create files and write data',
   )
+})
+
+test('shared folder creation keeps location, visibility and recycle settings when reopened', async ({
+  page,
+}) => {
+  await open(page, 'shares')
+  await press(page, 'Create folder')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name', { exact: true }).fill('Homelab')
+  await expect(dialog.getByRole('combobox', { name: 'Volume' })).toContainText('Volume 1 · Btrfs')
+  const admin = dialog.getByRole('switch', { name: 'Restrict recycle bin to administrators' })
+  const bin = dialog.getByRole('switch', { name: 'Recycle bin', exact: true })
+  const hide = dialog.getByRole('switch', { name: 'Hide in network browsing' })
+  const unreadable = dialog.getByRole('switch', { name: /Hide files and subfolders/ })
+  await expect(admin).toBeChecked()
+  await bin.click()
+  await expect(admin).toHaveCount(0)
+  await bin.click()
+  await admin.click()
+  await hide.click()
+  await unreadable.click()
+  await press(page, 'Create shared folder')
+  await expect(dialog).toHaveCount(0)
+  await press(page, 'Edit Homelab')
+  await dialog.getByRole('button', { name: 'Edit Homelab' }).click()
+  await expect(hide).toBeChecked()
+  await expect(unreadable).toBeChecked()
+  await expect(dialog.getByRole('switch', { name: /Only administrators/ })).not.toBeChecked()
 })

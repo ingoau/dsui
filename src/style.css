@@ -239,7 +239,7 @@ footer {
 }
 .icon:hover,
 .asideFoot button:hover,
-nav a:hover,
+:where(aside) nav a:hover,
 .asideFoot a:hover,
 .results button:hover {
   background: var(--subtle);
@@ -311,11 +311,11 @@ i {
 i.offline {
   background: #e58b3f;
 }
-nav {
+:where(aside) nav {
   flex: 1;
   padding-bottom: 16px;
 }
-nav small {
+:where(aside) nav small {
   display: block;
   font-size: 11.5px;
   font-weight: 600;
@@ -323,7 +323,7 @@ nav small {
   margin: 15px 12px 5px;
   color: var(--muted);
 }
-nav a,
+:where(aside) nav a,
 .asideFoot a,
 .asideFoot button {
   height: 35px;
@@ -338,11 +338,11 @@ nav a,
   letter-spacing: -0.18px;
   font-weight: 500;
 }
-nav a svg,
+:where(aside) nav a svg,
 .asideFoot svg {
   color: var(--muted);
 }
-nav a[aria-current],
+:where(aside) nav a[aria-current],
 .asideFoot a[aria-current] {
   background: var(--tint);
   color: var(--accent);
@@ -359,7 +359,7 @@ a[aria-current] svg {
 .asideFoot kbd {
   margin-left: auto;
 }
-.compact nav a {
+.compact aside nav a {
   height: 31px;
 }
 .surface {
@@ -968,8 +968,7 @@ label input {
   width: min(600px, 95vw);
 }
 .backdrop {
-  background: #121d3357;
-  backdrop-filter: blur(3px);
+  background: #0a0b0970;
 }
 .dialogBody {
   padding: 16px 18px;
@@ -1628,20 +1627,6 @@ footer {
   gap: 10px;
   margin-bottom: 12px;
 }
-.tabs {
-  gap: 20px;
-  border-bottom: 1px solid var(--line);
-}
-.tabs button {
-  color: var(--muted);
-  padding: 0 2px 11px;
-  font-weight: 550;
-  border-bottom: 2px solid transparent;
-}
-.tabs button[data-active] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 .pill {
   padding: 3px 9px;
   background: var(--subtle);
@@ -1657,8 +1642,23 @@ footer {
   background: var(--muted);
 }
 .pill.good {
-  color: var(--accent);
-  background: var(--tint);
+  color: #126344;
+  background: #2594691c;
+}
+[data-mode='dark'] .pill.good {
+  color: #8bdeb9;
+  background: #2ea67821;
+}
+.pill.bad {
+  color: var(--red, #bc3b33);
+  background: #b53f3314;
+}
+[data-mode='dark'] .pill.bad {
+  color: #ffaca3;
+  background: #e652451f;
+}
+.pill.bad i {
+  background: currentColor;
 }
 progress {
   display: block;
@@ -1798,8 +1798,8 @@ summary {
   height: 23px;
 }
 .folderIcon {
-  color: #eeb34b;
-  fill: #f8bf5b;
+  color: var(--muted);
+  fill: none;
 }
 .fileMetadata {
   display: contents;
@@ -2157,7 +2157,7 @@ summary {
 }
 .viewport {
   position: relative;
-  max-height: max(240px, calc(100dvh - 310px));
+  max-height: none;
   overflow: auto;
   overflow-anchor: none;
   scrollbar-gutter: stable;

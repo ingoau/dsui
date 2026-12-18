@@ -32,6 +32,8 @@ import {
   useApp,
   Wait,
   AccountTabs,
+  RowActions,
+  type RowAction,
   Choice,
   Dialog,
   Switch,
@@ -41,7 +43,7 @@ import {
   Status,
   CardHead,
 } from './ui'
-import { HealthCard, Traffic, Resources, ActivityRow } from './Dashboard'
+import { HealthCard, ActivityRow } from './Dashboard'
 import { go, nice, bytes } from './format'
 import { canonicalAccount, sameAccount, type Data } from '../server/model.ts'
 import './settings.css'
@@ -517,6 +519,7 @@ function PanelHeader({
   readOnly?: boolean
   children?: ReactNode
 }) {
+  const { modal } = useApp()
   return (
     <header className="pageHeading settingsHead">
       <div className="crumbs">
@@ -534,8 +537,11 @@ function PanelHeader({
           </span>
         )}
         <div className="inline headActions">
-          {children}
+          <button className="icon mobile" aria-label="Open command palette" onClick={() => modal('search')}>
+            <Search />
+          </button>
           <PinLink label={p.title} id={'control/' + p.id} />
+          {children}
         </div>
       </div>
       {about[p.id] && <p className="lede">{about[p.id]}</p>}
@@ -849,14 +855,11 @@ export function SettingsNav({
 
 function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter }) {
   const [local, setLocal] = useState('')
-  const { filter, setFilter } = search ?? {
-    filter: local,
-    setFilter: setLocal,
-  }
+  const { filter, setFilter } = search ?? { filter: local, setFilter: setLocal }
   const { session } = useApp()
   const list = matchingPanels(filter, group)
   return (
-    <div className="cpIndex">
+    <div className={group ? 'cpIndex groupIndex' : 'cpIndex'}>
       {group && (
         <div className="toolbar">
           <SettingsSearch filter={filter} setFilter={setFilter} />
@@ -894,7 +897,10 @@ function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter
               {!group && groupAbout[name] && <p className="groupLede">{groupAbout[name]}</p>}
               {entries.map((p) => (
                 <a key={p.id} href={'#control/' + p.id}>
-                  <span>{p.title}</span>
+                  <span>
+                    {p.title}
+                    {group && about[p.id] && <small>{about[p.id]}</small>}
+                  </span>
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <small>Unavailable</small>
                   ) : (
@@ -959,13 +965,7 @@ function Members({ name, close }: { name: string; close: () => void }) {
                         ? 'Remove ' + u.name + ' from ' + name + '?'
                         : 'Add ' + u.name + ' to ' + name + '?'
                     }
-                    act={async () =>
-                      run('membership', {
-                        user: u.name,
-                        group: name,
-                        member: !member,
-                      })
-                    }
+                    act={async () => run('membership', { user: u.name, group: name, member: !member })}
                   />
                 )}
               </div>
@@ -982,7 +982,14 @@ function Create({ type, close }: { type: string; close: () => void }) {
   const { run, notice, session, data } = useApp()
   const [busy, set] = useState(false),
     [error, fail] = useState(''),
-    [bin, toggle] = useState(true)
+    [bin, toggle] = useState(true),
+    [binAdminOnly, setAdminOnly] = useState(true),
+    [hidden, setHidden] = useState(false),
+    [hideUnreadable, setHideUnreadable] = useState(false),
+    [selectedVolume, setVolume] = useState('')
+  const volumes = (data.storage?.volumes || []).filter((v) => v.path)
+  const volume = selectedVolume || volumes[0]?.path
+  const validVolume = volumes.some((v) => v.path === volume)
   const share = type === 'Share',
     user = type === 'User'
   const title = share ? 'shared folder' : type.toLowerCase()
@@ -992,11 +999,13 @@ function Create({ type, close }: { type: string; close: () => void }) {
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault()
+          if (busy || (share && !validVolume)) return
           set(true)
+          fail('')
           try {
             await run('create' + type, {
               ...Object.fromEntries(new FormData(e.currentTarget)),
-              bin,
+              ...(share && { bin, binAdminOnly: bin && binAdminOnly, hidden, hideUnreadable, volume }),
             })
             close()
             notice('Created ' + title)
@@ -1017,17 +1026,62 @@ function Create({ type, close }: { type: string; close: () => void }) {
         </label>
         {share && (
           <>
-            <label>
-              Volume
-              <Choice
-                name="volume"
-                label="Volume"
-                options={(data.storage?.volumes || []).map((v, i) => [v.path ?? '/volume' + (i + 1), v.name])}
-              />
-            </label>
-            <div className="setting">
-              <b>Enable recycle bin</b>
-              <Switch label="Recycle bin" checked={bin} change={toggle} />
+            <div className="shareLocation">
+              <b>Location</b>
+              {!data.storage ? (
+                <Wait forKey="storage">{null}</Wait>
+              ) : volumes.length ? (
+                <Choice
+                  label="Volume"
+                  value={volume}
+                  change={setVolume}
+                  options={volumes.map((v) => [
+                    v.path!,
+                    [v.name, v.fs?.replace(/^btrfs$/i, 'Btrfs')].filter(Boolean).join(' · '),
+                  ])}
+                />
+              ) : (
+                <small>No volume is available for a shared folder.</small>
+              )}
+            </div>
+            <div className="shareOptions">
+              <div className="setting">
+                <div>
+                  <b>Hide in network browsing</b>
+                  <small>Users can still connect by entering the folder path.</small>
+                </div>
+                <Switch label="Hide in network browsing" checked={hidden} change={setHidden} />
+              </div>
+              <div className="setting">
+                <b>Hide files and subfolders from users without permission</b>
+                <Switch
+                  label="Hide files and subfolders from users without permission"
+                  checked={hideUnreadable}
+                  change={setHideUnreadable}
+                />
+              </div>
+              <div className="setting">
+                <b>Enable recycle bin</b>
+                <Switch label="Recycle bin" checked={bin} change={toggle} />
+              </div>
+              {bin && (
+                <div className="setting binOption">
+                  <div>
+                    <b>Restrict recycle bin to administrators</b>
+                    {session.mode === 'live' && (
+                      <small>
+                        Set an emptying schedule in <AdminLink id="tasks" label="DSM Task Scheduler" inline />
+                        .
+                      </small>
+                    )}
+                  </div>
+                  <Switch
+                    label="Restrict recycle bin to administrators"
+                    checked={binAdminOnly}
+                    change={setAdminOnly}
+                  />
+                </div>
+              )}
             </div>
           </>
         )}
@@ -1043,15 +1097,20 @@ function Create({ type, close }: { type: string; close: () => void }) {
             </label>
           </>
         )}
-        {error && <ErrorBox error={error} />}
-        <p>
-          {session.mode === 'live'
-            ? 'This creates a ' + title + ' on your NAS.'
-            : 'This change only affects the demo session.'}
-        </p>
-        <button disabled={busy} className="btn primary">
-          {busy ? 'Creating…' : 'Create ' + title}
-        </button>
+        {error && (
+          <div className="formError" role="alert">
+            {error}
+          </div>
+        )}
+        {session.mode === 'demo' && <small>This change only affects the demo session.</small>}
+        <footer>
+          <button type="button" className="btn" disabled={busy} onClick={close}>
+            Cancel
+          </button>
+          <button disabled={busy || (share && !validVolume)} className="btn primary">
+            {busy ? 'Creating…' : 'Create ' + title}
+          </button>
+        </footer>
       </form>
     </Dialog>
   )
@@ -1099,6 +1158,14 @@ function ListView({ kind }: { kind: ManagedKind }) {
           {({ original: r, id }) => {
             if ('message' in r) return <ActivityRow key={id} entry={r} visible={visible} />
             const Icon = shares ? Folder : kind === 'users' ? UserRound : Users
+            const actions: RowAction[] = [{ label: 'Edit', run: () => show([kind as AdminArea, r.name]) }]
+            if (kind === 'groups') actions.push({ label: 'Members', run: () => show(['members', r.name]) })
+            if (shares)
+              actions.push(
+                { label: 'Permissions', run: () => show(['permissions', r.name]) },
+                { label: 'Snapshots', run: () => go('protection', 'snapshots/' + r.name) },
+              )
+            const toggle = r.disabled ? 'Enable' : 'Disable'
             return (
               <div key={r.name} className="row adminItem">
                 <span className="nasIcon">
@@ -1121,61 +1188,21 @@ function ListView({ kind }: { kind: ManagedKind }) {
                   </small>
                 </div>
                 <div className="inline">
-                  {kind === 'users' && (
-                    <>
-                      {visible('status') && <Status value={r.disabled ? 'Disabled' : 'Active'} />}
-                      <button
-                        className="btn"
-                        onClick={() => show(['users', r.name])}
-                        aria-label={'Edit ' + r.name}
-                      >
-                        Edit
-                      </button>
-                      {!sameAccount(r.name, session.user) && (
-                        <Action
-                          label={r.disabled ? 'Enable' : 'Disable'}
-                          title={(r.disabled ? 'Enable ' : 'Disable ') + r.name + '?'}
-                          act={() =>
-                            run('account', {
-                              name: r.name,
-                              disabled: !r.disabled,
-                            })
-                          }
-                          danger={!r.disabled}
-                        />
+                  {kind === 'users' && visible('status') && (
+                    <Status value={r.disabled ? 'Disabled' : 'Active'} />
+                  )}
+                  {kind === 'users' && !sameAccount(r.name, session.user) ? (
+                    <Action
+                      label={toggle}
+                      title={toggle + ' ' + r.name + '?'}
+                      danger={!r.disabled}
+                      act={() => run('account', { name: r.name, disabled: !r.disabled })}
+                      trigger={(begin) => (
+                        <RowActions name={r.name} actions={[...actions, { label: toggle, run: begin }]} />
                       )}
-                    </>
-                  )}
-                  {kind === 'groups' && (
-                    <>
-                      <button
-                        className="btn"
-                        onClick={() => show(['groups', r.name])}
-                        aria-label={'Edit ' + r.name}
-                      >
-                        Edit
-                      </button>
-                      <button className="btn" onClick={() => show(['members', r.name])}>
-                        Members
-                      </button>
-                    </>
-                  )}
-                  {shares && (
-                    <>
-                      <button
-                        className="btn"
-                        onClick={() => show(['shares', r.name])}
-                        aria-label={'Edit ' + r.name}
-                      >
-                        Edit
-                      </button>
-                      <button className="btn" onClick={() => show(['permissions', r.name])}>
-                        Permissions
-                      </button>
-                      <button className="btn" onClick={() => go('protection', 'snapshots/' + r.name)}>
-                        Snapshots
-                      </button>
-                    </>
+                    />
+                  ) : (
+                    <RowActions name={r.name} actions={actions} />
                   )}
                 </div>
               </div>
@@ -1198,34 +1225,6 @@ export function Management() {
   const s = data.system,
     st = data.storage
   if (page === 'security') return <PanelIndex group="Security" />
-  if (page === 'resources')
-    return (
-      <div className="stack">
-        <div className="dashboard">
-          <Traffic />
-          <Resources />
-        </div>
-        {isAdmin(session) && (
-          <article className="card">
-            <CardHead title="Connected users" />
-            <Wait forKey="connections">
-              {data.connections?.map((c, i) => (
-                <div key={i} className="row">
-                  <UserRound />
-                  <div className="rowTitle">
-                    <b>{c.user}</b>
-                    <small>{c.ip}</small>
-                  </div>
-                  {c.protocol}
-                  <small>{c.time}</small>
-                </div>
-              ))}
-              {!data.connections?.length && <div className="empty">No connections</div>}
-            </Wait>
-          </article>
-        )}
-      </div>
-    )
   if (page === 'network')
     return (
       <div className="stack">
@@ -1300,7 +1299,7 @@ export function Management() {
     page === 'activity' ? 'logs' : page === 'users' && part === 'groups' ? 'groups' : (page as ManagedKind)
   const list = <ListView key={kind} kind={kind} />
   return (
-    <article className="card panel">
+    <section className="listTool">
       {page === 'users' ? (
         <AccountTabs value={kind} change={(v) => go('users', v)}>
           {list}
@@ -1308,6 +1307,6 @@ export function Management() {
       ) : (
         list
       )}
-    </article>
+    </section>
   )
 }

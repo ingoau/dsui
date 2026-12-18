@@ -46,11 +46,7 @@ function columnsFor<T extends Record<string, unknown>>(kind: ListKind): ColumnDe
     sortFn: ['size', 'modified', 'time', 'used'].includes(id) ? sortFn_basic : sortFn_alphanumeric,
   }))
   if (kind === 'files')
-    columns.push({
-      id: 'folder',
-      accessorFn: (row) => Number(row.folder),
-      sortFn: sortFn_basic,
-    })
+    columns.push({ id: 'folder', accessorFn: (row) => Number(row.folder), sortFn: sortFn_basic })
   columns.push({
     id: 'search',
     accessorFn: (row) => (kind === 'files' ? row.name : Object.values(row).join(' ')),
@@ -160,7 +156,11 @@ type RowsProps<T> = {
 
 export function Rows<T>(props: RowsProps<T>) {
   if (props.rows.length <= 80) {
-    return <div className={props.grid ? 'tiles' : undefined}>{props.rows.map(props.children)}</div>
+    return (
+      <div key={props.resetKey} className={props.grid ? 'listRows tiles' : 'listRows'}>
+        {props.rows.map(props.children)}
+      </div>
+    )
   }
   return <VirtualRows {...props} />
 }

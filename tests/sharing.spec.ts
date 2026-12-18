@@ -104,6 +104,6 @@ test('mobile details offer manual copying and the original File Station URL', as
   await expect(dialog).toContainText('Copy the selected link manually')
   await expect(dialog).toContainText('expires when the server restarts')
   await expect(dialog.getByLabel('Sharing link')).toHaveValue(origin + request.publicURL)
-  await dialog.getByText('Original File Station link').click()
+  await dialog.getByText('Original File Station link', { exact: true }).click()
   await expect(dialog.getByLabel('Original File Station link')).toHaveValue(request.url)
 })

@@ -1,5 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { CircleAlert, Database, HardDrive, Layers, RefreshCw } from 'lucide-react'
+import { CircleAlert, Database, HardDrive, Layers } from 'lucide-react'
 import { bytes, go, nice } from './format'
 import { Choice, Dialog, DSMlink, Status, useApp, Wait } from './ui'
 import { Blank, Confirm, Details, Read, Submit, useProtection, when } from './protectionUI'
@@ -11,6 +12,13 @@ function DriveTest({ drive }: { drive: DriveInfo }) {
   const body = { id: drive.id, revision: drive.revision }
   const log = useProtection<TestLog>('testLog', body, drive.testable, 15000)
   if (!drive.testable) return <Blank>DSM does not currently offer a S.M.A.R.T. test on this drive.</Blank>
+  if (!log.data && !log.error)
+    return (
+      <div aria-label="Loading drive history" role="status" className="drivePending">
+        <span />
+        <span />
+      </div>
+    )
   return (
     <Read query={log}>
       {(test) => (
@@ -85,11 +93,7 @@ function ScheduledTests() {
                       label={plan.enabled ? 'Disable' : 'Enable'}
                       title={'Change schedule · ' + plan.name}
                       confirm={plan.name}
-                      body={{
-                        id: plan.id,
-                        name: plan.name,
-                        enabled: !plan.enabled,
-                      }}
+                      body={{ id: plan.id, name: plan.name, enabled: !plan.enabled }}
                     >
                       {plan.enabled
                         ? 'Disable future scheduled runs. This leaves any current test running.'
@@ -248,12 +252,7 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
   const scrub = (kind: string, label: string) => (
     <Confirm
       action="scrub"
-      body={{
-        kind,
-        id: pool.id,
-        revision: pool.revision,
-        status: pool.scrubbing,
-      }}
+      body={{ kind, id: pool.id, revision: pool.revision, status: pool.scrubbing }}
       label={label}
       title={label + ' · ' + pool.name}
       confirm={pool.name}
@@ -325,10 +324,21 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
 }
 
 export default function Storage() {
-  const { session, part, data } = useApp()
+  const { session, part, data, read } = useApp()
+  const cache = useQueryClient()
+  function warmDrive(index: number) {
+    const drive = inventory.data?.drives[index]
+    if (!drive?.testable) return
+    const params = { id: drive.id, revision: drive.revision }
+    void cache.prefetchQuery({
+      queryKey: ['detail', 'protection', 'testLog', params],
+      queryFn: ({ signal }) => read('protection', { action: 'testLog', ...params }, signal),
+      staleTime: 10000,
+    })
+  }
   const admin = session.mode === 'demo' || !!session.admin
   const inventory = useProtection<ProtectionStorage>('storage', {}, admin, 30000)
-  const state = inventory.error ? undefined : inventory.data
+  const state = inventory.data
   const drives = state?.drives ?? data.storage?.drives ?? []
   const selected = Number(part) - 1
   const drive = drives[selected]
@@ -399,21 +409,15 @@ export default function Storage() {
           <h2>
             Drives <small>· {drives.length}</small>
           </h2>
-          {admin && (
-            <button
-              className="btn square"
-              aria-label="Refresh drives"
-              title="Refresh drives"
-              disabled={inventory.isFetching}
-              onClick={() => void inventory.refetch()}
-            >
-              <RefreshCw className={inventory.isFetching ? 'spin' : ''} />
-            </button>
-          )}
         </header>
-        {!drives.length && <Blank>No drives reported.</Blank>}
+        {!drives.length && !inventory.isPending && <Blank>No drives reported.</Blank>}
         {drives.map((d, i) => (
-          <div className="protectLine" key={i}>
+          <div
+            className="protectLine driveRow"
+            key={i}
+            onPointerEnter={() => warmDrive(i)}
+            onFocus={() => warmDrive(i)}
+          >
             <div>
               <button className="protectLink" onClick={() => go('storage', String(i + 1))}>
                 <HardDrive />

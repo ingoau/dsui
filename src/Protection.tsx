@@ -9,10 +9,8 @@ import {
   File,
   Folder,
   LockKeyhole,
-  RefreshCw,
   RotateCcw,
 } from 'lucide-react'
-import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import type {
   BackupInfo,
   BackupItem,
@@ -32,10 +30,7 @@ const apps = {
   snapshots: ['Snapshot Replication', 'SYNO.SDS.DisasterRecovery.Application'],
   sync: ['Cloud Sync', 'SYNO.SDS.DSCloudSync.Instance'],
 }
-const idOf = (task: BackupTask | SyncConnection) => ({
-  name: task.name,
-  id: task.id,
-})
+const idOf = (task: BackupTask | SyncConnection) => ({ name: task.name, id: task.id })
 type TaskStatus = {
   last: string
   success: string
@@ -68,14 +63,7 @@ function Restore({
       close={close}
       confirm={item.name}
       disabled={!targets.data?.includes(target)}
-      body={{
-        ...idOf(task),
-        version: version.id,
-        folder,
-        path: item.path,
-        target,
-        folderItem: item.folder,
-      }}
+      body={{ ...idOf(task), version: version.id, folder, path: item.path, target, folderItem: item.folder }}
       submitted="Recovery submitted to Hyper Backup"
     >
       <Details
@@ -123,11 +111,7 @@ function Browse({
   const [path, setPath] = useState<BackupItem[]>([])
   const [file, setFile] = useState<BackupItem>()
   const folder = path.at(-1)?.path ?? ''
-  const query = useProtection<BackupItem[]>('explore', {
-    ...idOf(task),
-    version: version.id,
-    folder,
-  })
+  const query = useProtection<BackupItem[]>('explore', { ...idOf(task), version: version.id, folder })
   return (
     <>
       <div className="protectPath" aria-label="Backup folder">
@@ -269,7 +253,6 @@ function Backups() {
     <section>
       <header>
         <h2>Backup tasks</h2>
-        <small>Hyper Backup</small>
       </header>
       <Read query={jobs}>
         {({ tasks, restoring }) => (
@@ -411,14 +394,7 @@ function EditSnapshot({ share, item, close }: { share: string; item: SnapshotInf
       close={close}
       disabled={!deleting && note === item.description && locked === item.locked}
       confirm={deleting ? 'DELETE ' + share : share}
-      body={{
-        share,
-        time: item.time,
-        description: item.description,
-        wasLocked: item.locked,
-        note,
-        locked,
-      }}
+      body={{ share, time: item.time, description: item.description, wasLocked: item.locked, note, locked }}
     >
       <strong>{when(item.time)}</strong>
       {deleting ? (
@@ -703,40 +679,23 @@ export default function Protection() {
   const { part } = useApp()
   const tab =
     part === 'sync' ? 'sync' : part === 'snapshots' || part.startsWith('snapshots/') ? 'snapshots' : 'backup'
-  const client = useQueryClient()
-  const refreshing = useIsFetching({ queryKey: ['detail', 'protection'] }) > 0
   return (
     <div className="protectPage">
       <div className="protectBar">
         <nav className="protectTabs" aria-label="Data protection">
-          {Object.entries({
-            backup: 'Backups',
-            snapshots: 'Snapshots',
-            sync: 'Cloud Sync',
-          }).map(([id, title]) => (
-            <a
-              key={id}
-              href={id === 'backup' ? '#protection' : '#protection/' + id}
-              aria-current={tab === id ? 'page' : undefined}
-            >
-              {title}
-            </a>
-          ))}
+          {Object.entries({ backup: 'Backups', snapshots: 'Snapshots', sync: 'Cloud Sync' }).map(
+            ([id, title]) => (
+              <a
+                key={id}
+                href={id === 'backup' ? '#protection' : '#protection/' + id}
+                aria-current={tab === id ? 'page' : undefined}
+              >
+                {title}
+              </a>
+            ),
+          )}
         </nav>
         <div className="protectActions">
-          <button
-            aria-label="Refresh protection"
-            title="Refresh"
-            className="btn square"
-            disabled={refreshing}
-            onClick={() =>
-              void client.invalidateQueries({
-                queryKey: ['detail', 'protection'],
-              })
-            }
-          >
-            <RefreshCw className={refreshing ? 'spin' : ''} />
-          </button>
           <DSMlink app={apps[tab][1]} label={apps[tab][0]} />
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight, Folder, FolderOpen, HardDrive, Link2, Trash2 } from 'lucide-react'
 import { useDirectory } from './store'
-import { useApp } from './ui'
+import { useApp, Skeleton } from './ui'
 import { go } from './format'
 import type { Entry } from '../server/model.ts'
 import './files.css'
@@ -47,7 +47,9 @@ function TreeNode({ item, depth }: { item: Entry; depth: number }) {
               Retry
             </button>
           ) : isLoading ? (
-            <small className="fmTreeHint">Loading…</small>
+            <div className="fmTreeHint">
+              <Skeleton variant="line" />
+            </div>
           ) : !children?.length ? (
             <small className="fmTreeHint">No subfolders</small>
           ) : null}
@@ -80,7 +82,7 @@ export function FileTree() {
       </div>
       {(session.mode === 'demo' || session.apis?.includes('SYNO.FileStation.Sharing')) && (
         <div className="fmTreeLine">
-          <button onClick={() => window.dispatchEvent(new Event('dsui:file-links'))}>
+          <button onClick={() => go('sharing')}>
             <Link2 />
             Sharing links
           </button>

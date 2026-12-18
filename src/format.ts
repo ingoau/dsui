@@ -42,7 +42,7 @@ export async function api<T = any>(path: string, body: unknown = {}, signal?: Ab
   const result = await response.json()
   if (!response.ok) {
     if (response.status === 401 && path !== 'login') window.dispatchEvent(new Event('expired'))
-    throw new Error(result.error || 'Request failed')
+    throw Object.assign(new Error(result.error || 'Request failed'), { code: result.code })
   }
   return result
 }

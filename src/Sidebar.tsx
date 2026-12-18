@@ -1,4 +1,5 @@
 import { appDestination, appPinKey } from './appRuntime'
+import { Menu } from '@base-ui/react/menu'
 import { useNotifications } from './Jobs'
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import {
@@ -16,6 +17,10 @@ import {
   FolderClosed,
   FolderPlus,
   GripVertical,
+  Keyboard,
+  LogOut,
+  Settings,
+  Server,
   PanelLeft,
   Pin,
   PinOff,
@@ -29,11 +34,11 @@ import {
   X,
   ListChecks,
 } from 'lucide-react'
-import { Dialog, useApp, type Pref } from './ui'
+import { Dialog, useApp } from './ui'
 import './sidebarEdit.css'
 import { adminPage, destination, destinations, groups, isAdmin, linkLabel, pinnedId } from './navigation'
 import { dismissTransfer, useTransfers } from './fileTransfers'
-import { shortcut } from './format'
+import { shortcut, go } from './format'
 import { FileTree } from './FileTree'
 
 export function Brand() {
@@ -70,6 +75,7 @@ export function PinLink({ id: key, label }: { id: string; label: string }) {
       type="button"
       className="icon"
       title={action}
+      aria-pressed={pinned}
       aria-label={action}
       onClick={() => {
         const group = layout[1]
@@ -79,12 +85,11 @@ export function PinLink({ id: key, label }: { id: string; label: string }) {
         notice(pinned ? 'Removed from pinned' : 'Pinned to sidebar')
       }}
     >
-      {pinned ? <PinOff /> : <Pin />}
+      <Pin fill={pinned ? 'currentColor' : 'none'} />
     </button>
   )
 }
 
-type Prefs = Pref & { hideManagement?: boolean }
 export type SidebarEditorMode = 'sidebar' | 'addpin'
 type Layout = ReturnType<typeof useLayout>['layout']
 const MAIN = 0,
@@ -109,8 +114,7 @@ const rowKey = (gi: number, id: string) => gi + ':' + id
 function SidebarEdit({ mode, done }: { mode: SidebarEditorMode; done: () => void }) {
   const { layout, save } = useLayout()
   const { prefs, setPrefs, session, data } = useApp()
-  const hideManagement = !!(prefs as Prefs).hideManagement
-  const setMore = setPrefs as (patch: Partial<Prefs>) => void
+  const hideManagement = prefs.hideManagement
   const admin = isAdmin(session)
   const list = destinations(data, session)
   const [adding, setAdding] = useState(mode === 'addpin' ? PINS : -1)
@@ -444,7 +448,7 @@ function SidebarEdit({ mode, done }: { mode: SidebarEditorMode; done: () => void
                   type="button"
                   className="sbIcon"
                   data-act="remove"
-                  aria-label={'Remove ' + text}
+                  aria-label={(gi === PINS ? 'Unpin ' : 'Remove ') + text}
                   title={gi === PINS ? 'Unpin' : 'Remove'}
                   onClick={() => remove(gi, i)}
                 >
@@ -510,7 +514,7 @@ function SidebarEdit({ mode, done }: { mode: SidebarEditorMode; done: () => void
                 aria-checked={!hideManagement}
                 aria-label="Show Management section"
                 title={hideManagement ? 'Show section' : 'Hide section'}
-                onClick={() => setMore({ hideManagement: !hideManagement })}
+                onClick={() => setPrefs({ hideManagement: !hideManagement })}
               >
                 <i aria-hidden="true" />
               </button>
@@ -584,7 +588,7 @@ function SidebarEdit({ mode, done }: { mode: SidebarEditorMode; done: () => void
               type="button"
               className="sbText danger"
               onClick={() => {
-                setMore({ groups, pinOrder: [], pins: ['Media', 'Backups'], hideManagement: false })
+                setPrefs({ groups, pinOrder: [], pins: ['Media', 'Backups'], hideManagement: false })
                 setResetting(false)
                 setAdding(-1)
                 refocus('.sbHead h2')
@@ -636,6 +640,7 @@ export function Transfers({ close }: { close: () => void }) {
   )
 }
 export function Sidebar({
+  logout,
   mobile,
   close,
   lastSeen,
@@ -645,12 +650,13 @@ export function Sidebar({
   mobile: boolean
   close: () => void
   lastSeen: number
+  logout: () => void
   seen: () => void
   control?: ReactNode
 }) {
-  const app = useApp() as ReturnType<typeof useApp> & { sidebarEditor?: SidebarEditorMode }
+  const app = useApp()
   const { prefs, setPrefs, page, part, session, modal, data, errors, sidebarEditor: editing } = app
-  const hideManagement = !!(prefs as Prefs).hideManagement
+  const hideManagement = prefs.hideManagement
   const { layout, save } = useLayout()
   const list = destinations(data, session)
   const [drag, start] = useState('')
@@ -797,7 +803,7 @@ export function Sidebar({
               )}
             </nav>
           )}
-          <div className="asideFoot">
+          <div className="asideFoot" hidden={!!editing}>
             <button title="Transfers" onClick={() => open('transfers')}>
               <ArrowDownUp />
               <span>Transfers</span>
@@ -821,17 +827,79 @@ export function Sidebar({
               {unread && <i />}
             </button>
             <div className="dsProfile">
-              <button title={user} onClick={() => open('account')}>
-                <UserRound className="avatar" aria-hidden="true" />
-                <span>
-                  {user}
-                  <small>
-                    {session.mode === 'demo' ? 'Demo · ' : ''}
-                    {errors.system ? 'Unavailable' : data.system?.name || 'DiskStation'}
-                  </small>
-                </span>
-                <ChevronsUpDown />
-              </button>
+              <Menu.Root modal={false}>
+                <Menu.Trigger title={user} aria-label={'Account menu for ' + user}>
+                  <UserRound className="avatar" aria-hidden="true" />
+                  <span>
+                    {user}
+                    <small>
+                      {session.mode === 'demo' ? 'Demo · ' : ''}
+                      {errors.system ? 'Unavailable' : data.system?.name || 'DiskStation'}
+                    </small>
+                  </span>
+                  <ChevronsUpDown />
+                </Menu.Trigger>
+                <Menu.Portal container={app.shell}>
+                  <Menu.Positioner
+                    className="positioner"
+                    side="top"
+                    align="start"
+                    sideOffset={6}
+                    collisionPadding={8}
+                  >
+                    <Menu.Popup aria-label="Account" className="options accountMenu">
+                      <div className="accountIdentity">
+                        <strong>{user}</strong>
+                        <small>
+                          {session.mode === 'demo'
+                            ? 'Demo · Changes last until reload'
+                            : data.system?.name || 'DiskStation'}
+                        </small>
+                      </div>
+                      <Menu.Separator className="accountDivider" />
+                      <Menu.Item
+                        className="option"
+                        onClick={() => {
+                          close()
+                          go('system')
+                        }}
+                      >
+                        <Server />
+                        System information
+                      </Menu.Item>
+                      <Menu.Item
+                        className="option"
+                        onClick={() => {
+                          close()
+                          go('preferences')
+                        }}
+                      >
+                        <Settings />
+                        Preferences
+                      </Menu.Item>
+                      <Menu.Item className="option" onClick={() => open('keys')}>
+                        <Keyboard />
+                        Keyboard shortcuts <kbd>?</kbd>
+                      </Menu.Item>
+                      {session.url ? (
+                        <>
+                          <Menu.Separator className="accountDivider" />
+                          <Menu.Item
+                            className="option"
+                            onClick={() => {
+                              close()
+                              logout()
+                            }}
+                          >
+                            <LogOut />
+                            {session.mode === 'live' ? 'Sign out' : 'Connect to NAS'}
+                          </Menu.Item>
+                        </>
+                      ) : null}
+                    </Menu.Popup>
+                  </Menu.Positioner>
+                </Menu.Portal>
+              </Menu.Root>
               <button
                 className="icon"
                 title={editing ? 'Finish customizing' : 'Customize sidebar'}

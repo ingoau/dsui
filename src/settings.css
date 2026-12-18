@@ -4,7 +4,8 @@
 .shell .pageHeading.settingsHead {
   display: block;
   margin-bottom: 0;
-  padding: 0 0 16px;
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--line);
 }
 .settingsHead .crumbs {
   display: flex;
@@ -33,6 +34,9 @@
   flex-wrap: wrap;
   min-width: 0;
   min-height: 40px;
+}
+.settingsHead .headActions > a {
+  order: -1;
 }
 .settingsHead .titleLine > .icon {
   margin-left: -6px;
@@ -448,4 +452,172 @@
 .settingsHead + .adminTable,
 .settingsHead + .monitor {
   margin-top: 12px;
+}
+
+.groupIndex .panels {
+  display: block;
+  columns: 1;
+}
+.groupIndex .section > a {
+  padding: 12px 0;
+  gap: 16px;
+  justify-content: space-between;
+}
+.groupIndex .section > a span {
+  font-weight: 560;
+}
+.groupIndex .section > a span small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.groupIndex .section h2 {
+  padding: 0 0 10px;
+}
+.shareLocation {
+  display: grid;
+  gap: 6px;
+}
+.shareLocation .choice {
+  justify-content: space-between;
+  width: 100%;
+}
+.shareOptions {
+  border-top: 1px solid var(--line);
+}
+.shareOptions .setting {
+  min-height: 46px;
+  padding-block: 10px;
+  gap: 18px;
+}
+.shareOptions .setting small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.shareOptions .binOption {
+  padding-left: 20px;
+}
+.formError {
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: #d74a3214;
+  color: #b32f21;
+  font-size: 13px;
+}
+[data-mode='dark'] .formError {
+  color: #ffad9e;
+}
+.listTool .nasIcon {
+  background: transparent;
+  width: 23px;
+}
+.listTool .adminItem .rowTitle button {
+  color: var(--ink);
+  font-weight: 600;
+}
+.listTool .adminItem .rowTitle button:hover {
+  text-decoration: underline;
+}
+.shell .rowMore {
+  display: none;
+}
+.rowMenu .option {
+  min-width: 146px;
+  min-height: 42px;
+  cursor: pointer;
+  border: 0;
+}
+@media (max-width: 700px) {
+  .shell .pageHeading.settingsHead {
+    padding-top: 10px;
+  }
+  .settingsHead .titleLine {
+    gap: 5px;
+  }
+  .settingsHead .headActions {
+    gap: 4px;
+  }
+  .settingsHead .titleLine h1 {
+    flex: 1 1 120px;
+  }
+  .settingsHead .headActions > a {
+    font-size: 0;
+    gap: 0;
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+  }
+  .settingsHead .readOnlyTag {
+    order: 2;
+  }
+  .settingsHead .crumbs {
+    margin-left: 0;
+    min-height: 18px;
+  }
+  .settingsHead .lede {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 670px) {
+  .shell .rowMore {
+    display: inline-flex;
+    width: 38px;
+    height: 40px;
+  }
+  .listTool .adminItem {
+    flex-wrap: nowrap;
+    gap: 9px;
+  }
+  .listTool .adminItem > .rowTitle {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .listTool .adminItem > .rowTitle small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+  .listTool .adminItem > .inline {
+    width: auto;
+    flex-wrap: nowrap;
+  }
+  .shell .btn.rowAction {
+    display: none;
+  }
+  .cpIndex .topLinks {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+  }
+  .cpIndex .topLinks .btn {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 671px) {
+  .listTool .adminItem .pill {
+    min-width: 78px;
+    justify-content: center;
+  }
+  .listTool .adminItem .rowAction:nth-last-of-type(2) {
+    min-width: 78px;
+  }
+}
+
+.shareOptions .textLink {
+  font-size: inherit;
+  display: inline;
+}
+.shareOptions .textLink svg {
+  height: 12px;
+  width: 12px;
+  vertical-align: middle;
 }

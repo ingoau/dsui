@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type DragEvent,
+  type MouseEvent,
+} from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -80,7 +88,7 @@ function Progress() {
 
 type Clipboard = { job: 'copy' | 'move'; items: Entry[] }
 type Menu = { x: number; y: number; items: Entry[] }
-export function Files() {
+export function Files({ opener, tools }: { opener: ReactNode; tools: ReactNode }) {
   const { part: route, read, session, prefs, setPrefs, notice, data } = useApp()
   const query = route.startsWith('?q=') ? route.slice(3).trim() : ''
   const part = route.startsWith('?q=') ? '' : route
@@ -101,7 +109,7 @@ export function Files() {
   const [menu, showMenu] = useState<Menu>()
   const [edit, openEdit] = useState<Entry | 'new'>()
   const [details, inspect] = useState<Entry>()
-  const [links, share] = useState<Entry | true>()
+  const [links, share] = useState<Entry>()
   const [batch, review] = useState<Batch>()
   const [clipboard, copy] = useState<Clipboard>()
   const [dropTarget, highlight] = useState<string>()
@@ -161,11 +169,8 @@ export function Files() {
     }
   }, [query, globalAvailable])
   useEffect(() => {
-    const openLinks = () => share(true)
-    window.addEventListener('dsui:file-links', openLinks)
     window.addEventListener('dsui:leave-search', reset)
     return () => {
-      window.removeEventListener('dsui:file-links', openLinks)
       window.removeEventListener('dsui:leave-search', reset)
     }
   }, [])
@@ -365,7 +370,8 @@ export function Files() {
   return (
     <article
       ref={panel}
-      className={'card panel fmPanel' + (part && dropTarget === part ? ' fmOver' : '')}
+      aria-label="Files"
+      className={'fmPanel' + (part && dropTarget === part ? ' fmOver' : '')}
       onDragOver={(e) => dragOver(e, part)}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) highlight(undefined)
@@ -374,6 +380,7 @@ export function Files() {
     >
       <div className="toolbar fmNav">
         <div className="inline crumb">
+          {opener}
           <button
             className="icon"
             title="Back"
@@ -419,13 +426,14 @@ export function Files() {
             )
           })}
         </div>
-        <div className="inline">
+        <div className="inline fmNavActions">
+          {tools}
           {sharing && (
             <button
               className="icon"
               title="Sharing links"
               aria-label="Manage sharing links"
-              onClick={() => share(true)}
+              onClick={() => go('sharing')}
             >
               <Link2 />
             </button>
@@ -443,9 +451,14 @@ export function Files() {
           {part ? (
             !inBin(part) && (
               <>
-                <button className="btn" onClick={() => openEdit('new')}>
+                <button
+                  className="btn"
+                  aria-label="New folder"
+                  title="New folder"
+                  onClick={() => openEdit('new')}
+                >
                   <FolderPlus />
-                  New folder
+                  <span>New folder</span>
                 </button>
                 <input
                   type="file"
@@ -458,9 +471,14 @@ export function Files() {
                     e.target.value = ''
                   }}
                 />
-                <button className="btn primary" onClick={() => input.current?.click()}>
+                <button
+                  className="btn primary"
+                  title="Upload"
+                  aria-label="Upload"
+                  onClick={() => input.current?.click()}
+                >
                   <Upload />
-                  Upload
+                  <span>Upload</span>
                 </button>
               </>
             )
@@ -599,7 +617,9 @@ export function Files() {
               </button>
             </>
           )}
-          {!selected.length && !clipboard && <small>{entries.length} items</small>}
+          {!selected.length && !clipboard && (current.data || remote.results) && (
+            <small>{entries.length} items</small>
+          )}
         </div>
       )}
       {error || (!current.data && !remote.results) ? (
@@ -858,7 +878,7 @@ export function Files() {
           </footer>
         </Dialog>
       )}
-      {links && <ShareDialog entry={links === true ? undefined : links} close={() => share(undefined)} />}
+      {links && <ShareDialog entry={links} close={() => share(undefined)} />}
       {batch && (
         <TransferDialog
           request={batch}

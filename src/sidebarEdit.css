@@ -1,4 +1,14 @@
 /* Inline sidebar customisation (Stone). Rendered in place of the navigation links. */
+.shell.editingSidebar {
+  --sidebar: min(304px, calc(100vw - 16px));
+}
+.editingSidebar .asideFoot[hidden] {
+  display: none;
+}
+.editingSidebar .sbHead,
+.editingSidebar .sbFoot {
+  flex: none;
+}
 .sbEdit {
   flex: 1;
   display: flex;
@@ -74,6 +84,11 @@
   color: var(--muted);
 }
 .sbBody {
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;

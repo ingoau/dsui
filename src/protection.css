@@ -50,32 +50,7 @@
   flex: none;
 }
 .protectTabs {
-  display: flex;
-  gap: 18px;
   flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.protectTabs a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 0 2px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  font-weight: 550;
-  white-space: nowrap;
-  text-decoration: none;
-}
-.protectTabs a:hover {
-  color: var(--ink);
-}
-.protectTabs a[aria-current='page'] {
-  color: var(--ink);
-  border-color: var(--accent);
 }
 
 /* Lines and section headers */

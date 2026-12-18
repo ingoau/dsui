@@ -60,20 +60,26 @@ const dsmSections: Record<string, [string, string?]> = {
   nfs: ['FileService'],
   ftp: ['FileService'],
 }
-export function AdminLink({ id, label = 'Open in DSM' }: { id: string; label?: string }) {
+export function AdminLink({
+  id,
+  label = 'Open in DSM',
+  inline = false,
+}: {
+  id: string
+  label?: string
+  inline?: boolean
+}) {
   const { session } = useApp()
   if (session.mode !== 'live') return null
   if (!Object.hasOwn(dsmSections, id)) return <DSMlink label={label} />
   const [section, tab] = dsmSections[id]
-  const params = new URLSearchParams({
-    fn: 'SYNO.SDS.AdminCenter.' + section + '.Main',
-  })
+  const params = new URLSearchParams({ fn: 'SYNO.SDS.AdminCenter.' + section + '.Main' })
   if (tab) params.set('tab', tab)
   const url = new URL('/index.cgi', session.url)
   url.searchParams.set('launchApp', 'SYNO.SDS.AdminCenter.Application')
   url.searchParams.set('launchParam', params.toString())
   return (
-    <a className="btn" href={url.href} target="_blank" rel="noreferrer">
+    <a className={inline ? 'textLink' : 'btn'} href={url.href} target="_blank" rel="noreferrer">
       {label}
       <ArrowUpRight />
     </a>
@@ -117,18 +123,8 @@ export function StaleError({ message, retry }: { message: string; retry: () => v
   )
 }
 
-type Result = {
-  rows: Values[]
-  revision: string
-  message?: string
-  newEntry?: Values
-}
-type Change = {
-  verb: Operation
-  index: number
-  original: Values
-  revision: string
-}
+type Result = { rows: Values[]; revision: string; message?: string; newEntry?: Values }
+type Change = { verb: Operation; index: number; original: Values; revision: string }
 type Subject = { area: AdminArea; name?: string; groups?: boolean }
 
 function Control({ spec, draft, set }: { spec: Field; draft: Values; set: (next: Values) => void }) {
@@ -249,10 +245,7 @@ function Edit({
       const params = { ...subject, verb, index, revision, confirmed: true }
       // Passwords never enter the query or mutation caches.
       const response = password
-        ? await read('admin', {
-            ...params,
-            draft: { password: draft.password, current: draft.current },
-          })
+        ? await read('admin', { ...params, draft: { password: draft.password, current: draft.current } })
         : await run('admin', {
             ...params,
             draft: deletingAccount ? { confirmation: draft.confirmation } : removing ? undefined : draft,

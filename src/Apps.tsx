@@ -9,6 +9,17 @@ import { PinLink } from './Sidebar'
 import { destination, isAdmin } from './navigation'
 import type { Offer } from '../server/apps.ts'
 import type { Data } from '../server/model.ts'
+const nativeSummary: Record<string, string> = {
+  files: 'Browse shared folders and transfer files',
+  'monitor/docker': 'Containers, images and logs',
+  'packages/downloads': 'Download queue and transfer speeds',
+  'packages/photos': 'Albums and photo previews',
+  protection: 'Backup tasks and recovery',
+  'protection/snapshots': 'Snapshots and retention schedules',
+  'protection/sync': 'Cloud connections and sync status',
+  'monitor/logs': 'System, connection and file transfer logs',
+  'control/smb': 'Windows and macOS file sharing',
+}
 const center = 'SYNO.SDS.PkgManApp.Instance'
 function Host({ pkg }: { pkg: Data['packages'][number] }) {
   const { session, run } = useApp()
@@ -100,7 +111,7 @@ function Launcher() {
           ← All applications
         </button>
       ) : (
-        <div className="searchField">
+        <div className="searchField appSearch">
           <Search />
           <input placeholder="Search applications" value={text} onChange={(e) => filter(e.target.value)} />
         </div>
@@ -110,13 +121,19 @@ function Launcher() {
         const inlineURL = url ? (new URL(url).origin === session.url ? url : undefined) : portal
         const local = !url && native && (admin || native === 'files')
         return (
-          <section key={id}>
+          <section key={id} className="appEntry">
             <div className="row pkgLine">
               <Box />
               <div className="rowTitle">
                 <b>{title}</b>
                 <small>
-                  {local ? 'DSUI' : inlineURL ? 'Application portal' : url ? 'Web application' : 'DSM'}
+                  {local && native
+                    ? nativeSummary[native] || app.version
+                    : inlineURL
+                      ? 'Application portal'
+                      : url
+                        ? 'Web application'
+                        : 'DSM'}
                 </small>
               </div>
               <PinLink id={'apps/' + id} label={title} />
@@ -149,7 +166,11 @@ function Launcher() {
           </section>
         )
       })}
-      {!entries.length && <p className="empty">No applications available for this account.</p>}
+      {!entries.length && (
+        <p className="empty">
+          {text ? 'No applications match your search.' : 'No applications available for this account.'}
+        </p>
+      )}
     </article>
   )
 }
@@ -205,7 +226,7 @@ export default function Apps() {
           {installed?.map((p) => {
             const { native, launch } = launchTargets(p, session.mode === 'live' ? session.url : '')
             return (
-              <div key={p.id} className="row pkgLine">
+              <div key={p.id} className="row pkgLine installedPackage">
                 <Box />
                 <button className="rowTitle" onClick={() => go('packages', p.id)}>
                   <b>{p.name}</b>
