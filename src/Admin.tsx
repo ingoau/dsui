@@ -1,6 +1,19 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, Check, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Check,
+  Inbox,
+  KeyRound,
+  LoaderCircle,
+  Lock,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
 import { AccountTabs, Choice, Dialog, ErrorBox, DSMlink, Switch, useApp } from './ui'
 import {
   areas,
@@ -52,7 +65,9 @@ export function AdminLink({ id, label = 'Open in DSM' }: { id: string; label?: s
   if (session.mode !== 'live') return null
   if (!Object.hasOwn(dsmSections, id)) return <DSMlink label={label} />
   const [section, tab] = dsmSections[id]
-  const params = new URLSearchParams({ fn: 'SYNO.SDS.AdminCenter.' + section + '.Main' })
+  const params = new URLSearchParams({
+    fn: 'SYNO.SDS.AdminCenter.' + section + '.Main',
+  })
   if (tab) params.set('tab', tab)
   const url = new URL('/index.cgi', session.url)
   url.searchParams.set('launchApp', 'SYNO.SDS.AdminCenter.Application')
@@ -65,8 +80,55 @@ export function AdminLink({ id, label = 'Open in DSM' }: { id: string; label?: s
   )
 }
 
-type Result = { rows: Values[]; revision: string; message?: string; newEntry?: Values }
-type Change = { verb: Operation; index: number; original: Values; revision: string }
+/** A quiet empty state: an icon, a short title and an optional explanation. */
+export function EmptyState({
+  title,
+  detail,
+  icon: Icon = Inbox,
+  children,
+}: {
+  title: string
+  detail?: ReactNode
+  icon?: LucideIcon
+  children?: ReactNode
+}) {
+  return (
+    <div className="emptyState">
+      <Icon aria-hidden />
+      <b>{title}</b>
+      {detail && <p>{detail}</p>}
+      {children}
+    </div>
+  )
+}
+
+/** Shown above data that is still visible after a background reload failed. */
+export function StaleError({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <div role="alert" className="staleError">
+      <TriangleAlert aria-hidden />
+      <span>
+        Could not reload. Showing the last values DSUI received. <small>{message}</small>
+      </span>
+      <button type="button" className="btn" onClick={retry}>
+        Retry
+      </button>
+    </div>
+  )
+}
+
+type Result = {
+  rows: Values[]
+  revision: string
+  message?: string
+  newEntry?: Values
+}
+type Change = {
+  verb: Operation
+  index: number
+  original: Values
+  revision: string
+}
 type Subject = { area: AdminArea; name?: string; groups?: boolean }
 
 function Control({ spec, draft, set }: { spec: Field; draft: Values; set: (next: Values) => void }) {
@@ -187,7 +249,10 @@ function Edit({
       const params = { ...subject, verb, index, revision, confirmed: true }
       // Passwords never enter the query or mutation caches.
       const response = password
-        ? await read('admin', { ...params, draft: { password: draft.password, current: draft.current } })
+        ? await read('admin', {
+            ...params,
+            draft: { password: draft.password, current: draft.current },
+          })
         : await run('admin', {
             ...params,
             draft: deletingAccount ? { confirmation: draft.confirmation } : removing ? undefined : draft,
@@ -316,7 +381,7 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
         }}
       />
     )
-  if (!data || error) return <ErrorBox error={error?.message} retry={() => void refetch()} />
+  if (!data) return <ErrorBox error={error?.message} retry={() => void refetch()} />
   const edit = (verb: Operation, index: number, original: Values) =>
     start({ verb, index, original, revision: data.revision })
   const newEntry = data.newEntry ?? config.newRow
@@ -327,14 +392,15 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
         ? row.name === name
         : summary.join(' ').toLowerCase().includes(filter.trim().toLowerCase()),
     )
+  const titled = area === 'firewall' || area === 'users' || area === 'recipients'
+  const count = data.rows.length === 1 ? '1 entry' : data.rows.length + ' entries'
   return (
     <div className="adminTable">
-      <div className="toolbar">
-        {area === 'firewall' || area === 'users' || area === 'recipients' ? (
-          <h2>{config.title}</h2>
-        ) : (
-          <small>{data.rows.length === 1 ? '1 entry' : data.rows.length + ' entries'}</small>
-        )}
+      <div className="toolbar adminHead">
+        <div className="adminTitle">
+          {titled && <h2>{config.title}</h2>}
+          <small>{count}</small>
+        </div>
         <div className="inline">
           {(area === 'rules' || data.rows.length > 7 || filter) &&
             !['users', 'groups', 'shares'].includes(area) && (
@@ -355,6 +421,7 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
           <button
             className="btn square"
             aria-label={'Reload ' + config.title}
+            title={'Reload ' + config.title}
             disabled={isFetching}
             onClick={() => void refetch()}
           >
@@ -362,42 +429,69 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
           </button>
         </div>
       </div>
-      {data.message && <p>{data.message}</p>}
-      {!rows.length && <div className="empty">{filter ? 'No matches' : config.empty || 'No entries'}</div>}
-      {rows.map(({ row, index, summary: [title, label] }) => (
-        <div className="row" key={index}>
-          <div className="rowTitle">
-            <b>{title}</b>
-            {label && <small>{label}</small>}
-          </div>
-          {row.readOnly ? (
-            !!config.fields.length && <small>Read only</small>
-          ) : (
-            <div className="inline">
-              {area === 'users' && (
-                <button className="btn" onClick={() => edit('password', index, row)}>
-                  <KeyRound />
-                  Password
-                </button>
-              )}
-              <button className="btn" aria-label={'Edit ' + title} onClick={() => edit('update', index, row)}>
-                <Pencil />
-                Edit
-              </button>
-              {(config.newRow || row.removable === true || area === 'acl' || area === 'bonds') && (
-                <button
-                  className="btn square danger"
-                  title="Remove"
-                  aria-label={'Remove ' + title}
-                  onClick={() => edit('remove', index, row)}
-                >
-                  <Trash2 />
-                </button>
+      {error && <StaleError message={error.message} retry={() => void refetch()} />}
+      {data.message && <p className="adminMessage">{data.message}</p>}
+      {!rows.length &&
+        (filter ? (
+          <EmptyState
+            title="No matches"
+            detail={'Nothing in ' + config.title + ' matches “' + filter + '”.'}
+          />
+        ) : (
+          <EmptyState
+            title={config.empty ? config.empty.replace(/\.$/, '') : 'No entries'}
+            detail={
+              newEntry && config.action ? 'Use ' + config.action + ' to create the first one.' : undefined
+            }
+          />
+        ))}
+      {rows.length > 0 && (
+        <div className="adminRows">
+          {rows.map(({ row, index, summary: [title, label] }) => (
+            <div className="row" key={index}>
+              <div className="rowTitle">
+                <b>{title}</b>
+                {label && <small>{label}</small>}
+              </div>
+              {row.readOnly ? (
+                !!config.fields.length && (
+                  <small className="readOnlyTag">
+                    <Lock aria-hidden />
+                    Read only
+                  </small>
+                )
+              ) : (
+                <div className="inline">
+                  {area === 'users' && (
+                    <button className="btn" onClick={() => edit('password', index, row)}>
+                      <KeyRound />
+                      Password
+                    </button>
+                  )}
+                  <button
+                    className="btn"
+                    aria-label={'Edit ' + title}
+                    onClick={() => edit('update', index, row)}
+                  >
+                    <Pencil />
+                    Edit
+                  </button>
+                  {(config.newRow || row.removable === true || area === 'acl' || area === 'bonds') && (
+                    <button
+                      className="btn square danger"
+                      title="Remove"
+                      aria-label={'Remove ' + title}
+                      onClick={() => edit('remove', index, row)}
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          )}
+          ))}
         </div>
-      ))}
+      )}
     </div>
   )
 }

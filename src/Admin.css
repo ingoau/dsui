@@ -13,6 +13,7 @@
 }
 .adminTable > p,
 .adminEdit > p {
+  max-width: 72ch;
   color: var(--text);
   line-height: 1.55;
   margin: 10px 0;
@@ -29,6 +30,36 @@
   margin: 0;
   font-size: 15px;
 }
+.adminHead {
+  min-height: 40px;
+  margin-bottom: 8px;
+}
+.adminTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.adminTitle small {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.adminRows {
+  border-top: 1px solid var(--line);
+}
+.adminRows > .row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.adminRows > .row {
+  min-height: 52px;
+}
+.adminTable .readOnlyTag {
+  margin-left: auto;
+}
+.adminMessage {
+  color: var(--muted);
+}
 .adminTable input[type='search'] {
   max-width: 180px;
 }
@@ -37,6 +68,7 @@
 }
 .adminEdit {
   max-width: 680px;
+  padding-top: 4px;
 }
 .adminEdit h3 {
   margin: 12px 0 8px;
@@ -92,6 +124,28 @@
 }
 .adminTable > .toolbar > h2:only-child {
   font-size: 16px;
+}
+@media (max-width: 680px) {
+  .adminRows > .row > .inline {
+    width: auto;
+    margin-left: auto;
+  }
+}
+@media (max-width: 520px) {
+  .adminHead {
+    flex-wrap: wrap;
+  }
+  .adminHead > .inline {
+    margin-left: auto;
+    justify-content: flex-end;
+  }
+  .adminHead > .inline:has(input[type='search']) {
+    width: 100%;
+  }
+  .adminTable input[type='search'] {
+    max-width: none;
+    flex: 1;
+  }
 }
 .adminItem > .inline {
   gap: 6px;

@@ -1,0 +1,451 @@
+/* Control panel pages: flush sections on the page background, no inset cards. */
+
+/* ---------- Page header ---------- */
+.shell .pageHeading.settingsHead {
+  display: block;
+  margin-bottom: 0;
+  padding: 0 0 16px;
+}
+.settingsHead .crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.settingsHead .crumbs a {
+  color: var(--muted);
+}
+.settingsHead .crumbs a:hover {
+  color: var(--accent);
+}
+.settingsHead .crumbs svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.settingsHead .titleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  min-height: 40px;
+}
+.settingsHead .titleLine > .icon {
+  margin-left: -6px;
+}
+.shell .settingsHead h1 {
+  font-size: clamp(26px, 2.4vw, 34px);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.settingsHead .lede {
+  margin: 6px 0 0;
+  max-width: 64ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.settingsHead .headActions {
+  gap: 6px;
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+.readOnlyTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 540;
+  letter-spacing: 0;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.readOnlyTag svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- Page body ---------- */
+.settingsPage {
+  min-width: 0;
+}
+.settingsPage > .empty {
+  justify-content: flex-start;
+}
+.settingsForm,
+.settingsPage > .otherValues,
+.settingsPage > .saveBar,
+.readOnlyValues > .fields {
+  max-width: 860px;
+}
+.settingsGroup {
+  padding-top: 6px;
+}
+.settingsGroup + .settingsGroup {
+  margin-top: 18px;
+}
+.settingsGroup > h2,
+.settingsPage .adminHead h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 0 2px;
+  font-size: 14px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.settingsGroup > h2 small,
+.nested > h3 small {
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted);
+}
+
+/* Rows: label and help on the left, the control on the right. */
+.settingsPage .setting {
+  gap: 16px;
+  padding: 11px 0;
+  min-height: 52px;
+}
+.settingsPage .setting:last-child {
+  border-bottom: 1px solid var(--line);
+}
+/* A line under a section heading; content right below the page rule needs none. */
+.settingsGroup > h2 + .setting,
+.settingsGroup > h2 + .records,
+.settingsGroup > h2 + .emptyState,
+.nested > h3 + .fields > .setting:first-child,
+.nested > h3 + .records,
+.otherValues[open] > summary + .fields > .setting:first-child {
+  border-top: 1px solid var(--line);
+}
+.settingText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.settingText b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.settingText small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.settingsPage .setting[data-changed] {
+  box-shadow: inset 2px 0 var(--accent);
+  padding-left: 10px;
+  margin-left: -12px;
+}
+.settingsPage .setting > .switch {
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+}
+.settingsPage .setting > .switch span {
+  width: 14px;
+  height: 14px;
+}
+.settingsPage .setting > .textField,
+.settingsPage .setting > .choice {
+  width: min(300px, 46%);
+  flex: none;
+}
+.settingsPage .setting > .numberField {
+  width: 120px;
+  flex: none;
+  text-align: right;
+}
+
+/* Read-only values */
+.settingsPage .fields .setting b {
+  font-weight: 540;
+}
+.settingsPage .value {
+  max-width: 60%;
+  text-align: right;
+  color: var(--text);
+}
+.settingsPage .value.state {
+  color: var(--muted);
+}
+.settingsPage .value.state.on {
+  color: var(--ink);
+}
+.settingsPage .value.state::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: 1px;
+  background: var(--track);
+}
+.settingsPage .value.state.on::before {
+  background: var(--accent);
+}
+.nested {
+  margin: 14px 0 4px;
+}
+.nested > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.nested .fields {
+  padding: 0;
+  border: 0;
+}
+.readOnlyValues,
+.settingsSection {
+  margin-top: 6px;
+}
+.settingsSection {
+  margin-top: 28px;
+}
+.settingsSection .adminTable > .toolbar h2 {
+  margin: 0;
+}
+
+/* Record lists fill the width beside the sidebar. */
+.records .row {
+  min-height: 48px;
+}
+.records .row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Disclosure for extra DSM values next to an editable form */
+.otherValues {
+  margin-top: 26px;
+}
+.otherValues > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  list-style: none;
+  padding: 8px 0;
+  color: var(--ink);
+  font-weight: 560;
+}
+.otherValues > summary::-webkit-details-marker {
+  display: none;
+}
+.otherValues > summary svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform 0.12s;
+}
+.otherValues[open] > summary svg {
+  transform: none;
+}
+.otherValues > summary small {
+  font-weight: 450;
+  color: var(--muted);
+  font-size: 12px;
+}
+.otherValues .fields {
+  padding: 0;
+  border: 0;
+}
+
+/* Unsaved changes bar */
+.settingsPage .saveBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 4px;
+  background: var(--card);
+  border-color: var(--line);
+  box-shadow: 0 6px 24px -12px #0006;
+  z-index: 2;
+}
+.saveCount {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.reviewList {
+  margin: 8px 0;
+}
+.reviewList .value .muted {
+  text-decoration: line-through;
+}
+
+/* ---------- Shared empty and error states ---------- */
+.emptyState {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 22px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.emptyState > svg {
+  width: 18px;
+  height: 18px;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.emptyState > b {
+  color: var(--ink);
+  font-weight: 580;
+}
+.emptyState > p {
+  margin: 0;
+  max-width: 60ch;
+  line-height: 1.5;
+}
+.emptyState > .btn {
+  margin-top: 8px;
+}
+.staleError {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid color-mix(in srgb, #d15044 40%, var(--line));
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.staleError > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: #d15044;
+}
+.staleError > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.staleError small {
+  color: var(--muted);
+}
+
+/* ---------- Control panel index ---------- */
+.cpIndex .topLinks {
+  margin-bottom: 26px;
+}
+.cpIndex .panels {
+  column-gap: clamp(24px, 3vw, 44px);
+}
+.cpIndex .section {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 30px;
+}
+.cpIndex .section h2 {
+  font-size: 14px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  margin: 0 0 3px;
+  gap: 8px;
+}
+.cpIndex .section h2 svg {
+  width: 16px;
+  height: 16px;
+}
+.groupLede {
+  margin: 0 0 8px 24px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.cpIndex .section > a {
+  align-items: center;
+  min-height: 36px;
+  padding: 7px 2px 7px 24px;
+  color: var(--text);
+}
+.cpIndex .section > a:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.cpIndex .section > a small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.cpIndex .section > a:hover span {
+  color: var(--accent);
+}
+.cpIndex > .toolbar {
+  margin-bottom: 18px;
+}
+
+@media (max-width: 700px) {
+  .shell .pageHeading.settingsHead {
+    padding-bottom: 12px;
+  }
+  .settingsHead .titleLine {
+    column-gap: 6px;
+  }
+  .shell .settingsHead h1 {
+    font-size: 26px;
+  }
+  .settingsPage .setting {
+    gap: 12px;
+  }
+  .settingsPage .setting:has(> .textField),
+  .settingsPage .setting:has(> .choice) {
+    flex-wrap: wrap;
+  }
+  .settingsPage .setting > .textField,
+  .settingsPage .setting > .choice {
+    width: 100%;
+  }
+  .settingsPage .setting[data-changed] {
+    margin-left: -8px;
+    padding-left: 6px;
+  }
+  .settingsPage .value {
+    max-width: 55%;
+  }
+  .settingsPage .saveBar {
+    flex-wrap: wrap;
+  }
+  .saveCount {
+    flex-basis: 100%;
+  }
+  .groupLede {
+    margin-left: 24px;
+  }
+}
+
+/* Task scheduler reuses the Monitor view; drop its card frame here. */
+.settingsPage > .monitor.card {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.settingsHead + .adminTable,
+.settingsHead + .monitor {
+  margin-top: 12px;
+}
