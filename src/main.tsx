@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, type FormEvent } from 'react'
 import { Command } from 'cmdk'
 import { Dialog as Modal } from '@base-ui/react/dialog'
 import { createRoot } from 'react-dom/client'
@@ -54,8 +54,12 @@ import {
 import { Dashboard, ActivityRow } from './Dashboard'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createClient, useStore } from './store'
-import { Management, ControlPanel, SettingsNav } from './Management'
-import { Files } from './Files'
+
+const Files = lazy(() => import('./Files').then((m) => ({ default: m.Files })))
+const Management = lazy(() => import('./Management').then((m) => ({ default: m.Management })))
+const ControlPanel = lazy(() => import('./Management').then((m) => ({ default: m.ControlPanel })))
+const SettingsNav = lazy(() => import('./Management').then((m) => ({ default: m.SettingsNav })))
+
 const nav: [string, string, LucideIcon, string?][] = [
   ['overview', 'Overview', LayoutGrid, 'o'],
   ['files', 'File manager', FolderClosed, 'f'],
@@ -480,15 +484,16 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     }
     let g = 0
     function keyboard(e: KeyboardEvent) {
+      // A closed Base UI select may retain a hidden listbox for typeahead.
+      const overlay = document.querySelector('[role="dialog"], [aria-haspopup][aria-expanded="true"]')
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (!document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') || popup === 'search')
-          modal(popup ? '' : 'search')
+        if (!overlay || popup === 'search') modal(popup ? '' : 'search')
         return
       }
       if (e.key === '[' && menu && !(e.target instanceof HTMLInputElement)) toggle(false)
       if (
-        document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') ||
+        overlay ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
@@ -538,14 +543,16 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   const sidebar = (
     <aside>
       {control ? (
-        <SettingsNav
-          back={back}
-          close={() => {
-            toggle(false)
-            setFilter('')
-          }}
-          {...search}
-        />
+        <Suspense fallback={<ErrorBox />}>
+          <SettingsNav
+            back={back}
+            close={() => {
+              toggle(false)
+              setFilter('')
+            }}
+            {...search}
+          />
+        </Suspense>
       ) : (
         <>
           <div className="brandRow">
@@ -709,17 +716,19 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
                 </button>
               </div>
             )}
-            {current[0] === 'overview' ? (
-              <Dashboard />
-            ) : page === 'preferences' ? (
-              <SettingsView />
-            ) : page === 'files' ? (
-              <Files />
-            ) : page === 'control' ? (
-              <ControlPanel search={search} />
-            ) : (
-              <Management key={page} />
-            )}
+            <Suspense fallback={<ErrorBox />}>
+              {current[0] === 'overview' ? (
+                <Dashboard />
+              ) : page === 'preferences' ? (
+                <SettingsView />
+              ) : page === 'files' ? (
+                <Files />
+              ) : page === 'control' ? (
+                <ControlPanel search={search} />
+              ) : (
+                <Management key={page} />
+              )}
+            </Suspense>
           </main>
         </div>
         {popup && <Popup type={popup} key={popup} close={() => modal('')} logout={logout} />}

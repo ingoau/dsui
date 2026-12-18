@@ -1802,7 +1802,10 @@ summary {
   color: #eeb34b;
   fill: #f8bf5b;
 }
-.fileRow small {
+.fileMetadata {
+  display: contents;
+}
+.fileMetadata small {
   width: 15%;
   text-align: right;
 }
@@ -1861,8 +1864,27 @@ summary {
   .toolbar .searchField {
     width: 100%;
   }
-  .fileRow small {
-    display: none;
+  .fileRow.hasMeta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 4px;
+  }
+  .fileRow.hasMeta > button {
+    min-height: 32px;
+  }
+  .fileRow.hasMeta .inline {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .fileMetadata {
+    padding: 0 0 4px 36px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 9px;
+  }
+  .fileMetadata small {
+    width: auto;
+    font-size: 11px;
   }
   .toolbar .inline {
     max-width: 100%;
@@ -2124,4 +2146,44 @@ summary {
   .settings .searchField {
     height: 44px;
   }
+}
+.toolbar .listControls {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+.listControls .choice {
+  max-width: 150px;
+}
+.options [role='menuitem'] {
+  border-top: 1px solid var(--line);
+}
+.viewport {
+  position: relative;
+  max-height: max(240px, calc(100dvh - 310px));
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  scroll-padding: 4px;
+}
+.viewport:focus-visible {
+  outline: 2px solid #3f9ded88;
+}
+.virtualRow {
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+.virtualRow:not(.tiles) {
+  border-bottom: 1px solid var(--line);
+}
+.virtualRow.tiles {
+  padding-bottom: 12px;
+}
+.results .viewport {
+  max-height: 45dvh;
+}
+.results .viewport button,
+.results > div > button {
+  display: flex;
+  width: 100%;
 }

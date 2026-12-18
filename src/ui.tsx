@@ -15,7 +15,14 @@ export const widgets = [
   'Recent activity',
   'Quick access',
 ]
+export type ListPreference = {
+  sort: string
+  desc: boolean
+  hidden: string[]
+  grid: boolean
+}
 export const defaults = {
+  views: {} as Record<string, ListPreference>,
   theme: 'Light',
   accent: 'Teal',
   compact: false,

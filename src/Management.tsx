@@ -1,3 +1,4 @@
+import { Rows, useList, type ListKind } from './List'
 import { usePanel, useDetail } from './store'
 import { useEffect, useState, useRef } from 'react'
 import {
@@ -37,7 +38,7 @@ import {
 } from './ui'
 import { HealthCard, StorageCard, Traffic, Resources, ActivityRow } from './Dashboard'
 import { go, nice, bytes } from './format'
-import type { Resource } from '../server/model.ts'
+import type { Data } from '../server/model.ts'
 const names: Record<string, string> = {
   enable_samba: 'Enable SMB file service',
   enable_nfs: 'Enable NFS',
@@ -536,7 +537,12 @@ function Create({ type, close }: { type: string; close: () => void }) {
     </Dialog>
   )
 }
-function ListView({ kind }: { kind: Resource }) {
+type ManagedKind = Exclude<ListKind, 'files'>
+type ManagedItem =
+  | Data['logs'][number]
+  | ({ name: string } & Partial<Data['users'][number] & Data['shares'][number] & Data['packages'][number]>)
+
+function ListView({ kind }: { kind: ManagedKind }) {
   const { data, run, session } = useApp()
   const [filter, set] = useState(''),
     [create, open] = useState(''),
@@ -545,9 +551,7 @@ function ListView({ kind }: { kind: Resource }) {
     shares = kind === 'shares',
     logs = kind === 'logs'
   const type = shares ? 'Share' : kind === 'groups' ? 'Group' : 'User'
-  const rows = ((data[kind] as any[]) || []).filter((x) =>
-    Object.values(x).some((v) => String(v).toLowerCase().includes(filter.toLowerCase())),
-  )
+  const { rows, controls, visible, resetKey } = useList<ManagedItem>(kind, data[kind], filter)
   return (
     <>
       <div className="toolbar">
@@ -561,6 +565,7 @@ function ListView({ kind }: { kind: Resource }) {
           />
         </div>
         <div className="inline">
+          {controls}
           {(users || shares) && (
             <button className="btn primary" onClick={() => open(type)}>
               <Plus />
@@ -580,74 +585,78 @@ function ListView({ kind }: { kind: Resource }) {
       </div>
       <Wait forKey={kind}>
         {!rows.length && <div className="empty">No entries found</div>}
-        {rows.map((r, i) => {
-          if (logs) return <ActivityRow key={i} entry={r} />
-          const Icon = shares ? Folder : users ? (kind === 'users' ? UserRound : Users) : Box
-          const running = /running|^run$|started/i.test(r.status)
-          return (
-            <div key={r.id || r.name} className="row">
-              <span className="nasIcon">
-                <Icon className={shares ? 'folderIcon' : ''} />
-              </span>
-              <div className="rowTitle">
-                {shares ? (
-                  <button className="textLink" onClick={() => go('files', '/' + r.name)}>
-                    {r.name}
-                  </button>
-                ) : (
-                  <b>{r.name}</b>
-                )}
-                <small>
-                  {[r.description, r.email, r.version, r.volume, r.used ? bytes(r.used) : '']
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </div>
-              <div className="inline">
-                {kind === 'users' && (
-                  <>
-                    <Status value={r.disabled ? 'Disabled' : 'Active'} />
-                    {r.name !== session.user && (
-                      <Action
-                        label={r.disabled ? 'Enable' : 'Disable'}
-                        title={(r.disabled ? 'Enable ' : 'Disable ') + r.name + '?'}
-                        act={() => run('account', { name: r.name, disabled: !r.disabled })}
-                        danger={!r.disabled}
-                      />
-                    )}
-                  </>
-                )}
-                {kind === 'groups' && (
-                  <button className="btn" onClick={() => show(['members', r.name])}>
-                    Members
-                  </button>
-                )}
-                {shares && (
-                  <>
-                    <button className="btn" onClick={() => show(['permission', r.name])}>
-                      Permissions
+        <Rows rows={rows} resetKey={resetKey} label={logs ? 'Activity' : nice(kind)}>
+          {({ original: r, id }) => {
+            if ('message' in r) return <ActivityRow key={id} entry={r} visible={visible} />
+            const Icon = shares ? Folder : users ? (kind === 'users' ? UserRound : Users) : Box
+            const running = /running|^run$|started/i.test(r.status ?? '')
+            return (
+              <div key={r.id || r.name} className="row">
+                <span className="nasIcon">
+                  <Icon className={shares ? 'folderIcon' : ''} />
+                </span>
+                <div className="rowTitle">
+                  {shares ? (
+                    <button className="textLink" onClick={() => go('files', '/' + r.name)}>
+                      {r.name}
                     </button>
-                    <button className="btn" onClick={() => show(['snapshots', r.name])}>
-                      Snapshots
+                  ) : (
+                    <b>{r.name}</b>
+                  )}
+                  <small>
+                    {(['description', 'email', 'version', 'volume', 'used'] as const)
+                      .filter((id) => r[id] !== undefined && visible(id))
+                      .map((id) => (id === 'used' ? bytes(r.used!) : r[id]))
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </div>
+                <div className="inline">
+                  {kind === 'users' && (
+                    <>
+                      {visible('status') && <Status value={r.disabled ? 'Disabled' : 'Active'} />}
+                      {r.name !== session.user && (
+                        <Action
+                          label={r.disabled ? 'Enable' : 'Disable'}
+                          title={(r.disabled ? 'Enable ' : 'Disable ') + r.name + '?'}
+                          act={() => run('account', { name: r.name, disabled: !r.disabled })}
+                          danger={!r.disabled}
+                        />
+                      )}
+                    </>
+                  )}
+                  {kind === 'groups' && (
+                    <button className="btn" onClick={() => show(['members', r.name])}>
+                      Members
                     </button>
-                  </>
-                )}
-                {kind === 'packages' && (
-                  <>
-                    <Status value={r.status} />
-                    {r.startable !== false && (running || /stop/i.test(r.status)) && (
-                      <Action
-                        label={running ? 'Stop' : 'Start'}
-                        title={(running ? 'Stop ' : 'Start ') + r.name + '?'}
-                        act={() => run('package', { action: running ? 'stop' : 'start', id: r.id })}
-                      />
-                    )}
-                  </>
-                )}
+                  )}
+                  {shares && (
+                    <>
+                      <button className="btn" onClick={() => show(['permission', r.name])}>
+                        Permissions
+                      </button>
+                      <button className="btn" onClick={() => show(['snapshots', r.name])}>
+                        Snapshots
+                      </button>
+                    </>
+                  )}
+                  {kind === 'packages' && (
+                    <>
+                      {visible('status') && <Status value={r.status} />}
+                      {r.startable !== false && (running || /stop/i.test(r.status ?? '')) && (
+                        <Action
+                          label={running ? 'Stop' : 'Start'}
+                          title={(running ? 'Stop ' : 'Start ') + r.name + '?'}
+                          act={() => run('package', { action: running ? 'stop' : 'start', id: r.id })}
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          )
-        })}
+            )
+          }}
+        </Rows>
       </Wait>
       {create && <Create type={create} close={() => open('')} />}
       {detail && <Detail op={detail[0]} name={detail[1]} close={() => show(undefined)} />}
@@ -827,7 +836,7 @@ export function Management() {
       </div>
     )
   const kind =
-    page === 'activity' ? 'logs' : page === 'users' && part === 'groups' ? 'groups' : (page as Resource)
+    page === 'activity' ? 'logs' : page === 'users' && part === 'groups' ? 'groups' : (page as ManagedKind)
   const list = <ListView key={kind} kind={kind} />
   return (
     <article className="card panel">

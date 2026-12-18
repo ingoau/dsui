@@ -4,5 +4,5 @@
     "module": "ESNext", "moduleResolution": "bundler", "allowImportingTsExtensions": true,
     "jsx": "react-jsx", "strict": true, "noUnusedLocals": true, "noEmit": true, "skipLibCheck": true
   },
-  "include": ["src", "server", "tests"]
+  "include": ["src", "server", "tests", "vite.config.ts"]
 }
