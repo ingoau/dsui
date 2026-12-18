@@ -21,7 +21,7 @@ import {
   FolderCog,
 } from 'lucide-react'
 import { panels as settings, options, validValue, type Panel } from '../server/settings.ts'
-import { AccessDialog, AdminTable } from './Admin'
+import { AccessDialog, AdminLink, AdminTable } from './Admin'
 import { isAdmin } from './navigation'
 import { adminPanels, type AdminArea } from './AdminFields'
 import {
@@ -41,8 +41,8 @@ import { HealthCard, Traffic, Resources, ActivityRow } from './Dashboard'
 import { go, nice, bytes } from './format'
 import type { Data } from '../server/model.ts'
 const panels = [...settings, ...adminPanels]
-const writeScreens = new Set(['powerSchedule', 'cert', 'reverse'])
-const adminScreens = new Set([...writeScreens, 'ethernet', 'bonds', 'rules', 'webhooks'])
+const writeScreens = new Set(['powerSchedule', 'cert', 'reverse', 'ethernet', 'bonds'])
+const adminScreens = new Set([...writeScreens, 'rules', 'webhooks'])
 const names: Record<string, string> = {
   enable_samba: 'Enable SMB file service',
   enable_nfs: 'Enable NFS',
@@ -121,7 +121,7 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
             </a>
             <h1>{p.title}</h1>
           </div>
-          <DSMlink />
+          <AdminLink id={p.id} />
         </div>
         <article className="card panel">
           <AdminTable key={p.id} area={p.id as AdminArea} />
@@ -154,7 +154,7 @@ function GenericSettings({ panel: p }: { panel: Panel }) {
           <h1>{p.title}</h1>
         </div>
         <div className="inline">
-          <DSMlink />
+          <AdminLink id={p.id} />
           <button
             className="btn square"
             aria-label="Reload settings"
@@ -368,7 +368,7 @@ function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter
       {group && (
         <div className="toolbar">
           <SettingsSearch filter={filter} setFilter={setFilter} />
-          <DSMlink label="DSM Control Panel" />
+          <AdminLink id={group.toLowerCase()} label="DSM Control Panel" />
         </div>
       )}
       {!group && !filter.trim() && (
@@ -573,7 +573,7 @@ function ListView({ kind }: { kind: ManagedKind }) {
               Create {shares ? 'folder' : type.toLowerCase()}
             </button>
           )}
-          <DSMlink app={logs ? 'SYNO.SDS.LogCenter.Instance' : undefined} />
+          {logs ? <DSMlink app="SYNO.SDS.LogCenter.Instance" /> : <AdminLink id={kind} />}
         </div>
       </div>
       <Wait forKey={kind}>

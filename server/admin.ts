@@ -15,6 +15,8 @@ import {
   type Screen,
 } from './access.ts'
 import { firewall } from './adminFirewall.ts'
+import { adapters } from './adminNetwork.ts'
+import { acl } from './adminAcl.ts'
 
 // PowerSchedule replaces both lists in one call. Retain the original objects
 // (including any model-specific properties) and only edit the selected task.
@@ -195,37 +197,18 @@ async function reverse(c: DSM): Promise<Screen> {
   }
 }
 
-async function adapters(c: DSM, bond: boolean): Promise<Screen> {
-  const result = await c.call(bond ? 'SYNO.Core.Network.Bond' : 'SYNO.Core.Network.Ethernet', 'list', {}, 1)
-  const all = list(Array.isArray(result) ? result : (result.interfaces ?? result.bonds ?? result.ethernets))
-  return {
-    rows: all.map((r) => ({
-      name: text(r.ifname ?? r.name),
-      address: text(r.ip),
-      mask: text(r.mask),
-      gateway: text(r.gateway),
-      dhcp: r.use_dhcp === true,
-      primary: r.is_default_gateway === true,
-      vlan: r.enable_vlan ? text(r.vlan_id) : '',
-      mtu: text(r.mtu),
-      status: text(r.status),
-      mode: text(r.mode ?? r.bond_mode),
-      members: Array.isArray(r.slaves) ? r.slaves.map((m: unknown) => text(m)).join(', ') : text(r.slaves),
-      readOnly: true,
-    })),
-    message: 'For changes that may disconnect DSUI, open Control Panel → Network → Network Interface in DSM.',
-    async action() {
-      throw new HttpError(400, 'Manage network interfaces in DSM.')
-    },
-  }
-}
-
 async function recipients(c: DSM): Promise<Screen> {
   const api = 'SYNO.Core.Notification.Mail.Conf'
   const read = async () => {
-    const conf = await c.call(api, 'get')
-    // Some DSM releases use richer, profile-based recipient objects.
-    // Only edit the flat address list and never project SMTP credentials.
+    const conf = await c.call(api, 'get', {}, 2)
+    if (Array.isArray(conf.profiles)) {
+      const profiles = list(conf.profiles)
+      check(
+        profiles.every((p) => p.profile_id != null && typeof p.config?.mail === 'string'),
+        'This DSM uses a different recipient format. Edit notification profiles in DSM.',
+      )
+      return { profiles, active: conf.enable_mail === true }
+    }
     check(
       Array.isArray(conf.mail) && conf.mail.every((v: unknown) => typeof v === 'string'),
       'This DSM uses notification profiles. Edit recipients in DSM under Control Panel → Notification.',
@@ -234,7 +217,12 @@ async function recipients(c: DSM): Promise<Screen> {
   }
   const source = await read()
   return {
-    rows: [{ name: 'Recipients', addresses: source.mail.join(', ') }],
+    rows: source.profiles
+      ? source.profiles.map((p) => ({
+          name: text(p.name) || 'Recipients',
+          addresses: p.config.mail.split(';').filter(Boolean).join(', '),
+        }))
+      : [{ name: 'Recipients', addresses: source.mail.join(', ') }],
     source,
     message:
       'Use commas to separate addresses. Each recipient may receive private information about this NAS.',
@@ -247,9 +235,24 @@ async function recipients(c: DSM): Promise<Screen> {
         'Check the recipient addresses.',
       )
       check(new Set(mail.map((v) => v.toLowerCase())).size === mail.length, 'A recipient is listed twice.')
-      await c.call(api, 'set', { mail })
-      const current = await read()
-      confirm(current.active === source.active && JSON.stringify(current.mail) === JSON.stringify(mail))
+      if (source.profiles) {
+        const profiles = source.profiles.map((p, j) =>
+          i === j ? { ...p, config: { ...p.config, mail: mail.join(';') } } : p,
+        )
+        await c.call(api, 'set', { profiles }, 2)
+        const after = await read()
+        confirm(
+          after.active === source.active &&
+            after.profiles &&
+            profiles.every((p) =>
+              after.profiles!.some((r) => r.profile_id === p.profile_id && r.config.mail === p.config.mail),
+            ),
+        )
+      } else {
+        await c.call(api, 'set', { mail }, 1)
+        const current = await read()
+        confirm(current.active === source.active && JSON.stringify(current.mail) === JSON.stringify(mail))
+      }
     },
   }
 }
@@ -281,6 +284,8 @@ export async function admin(c: DSM, b: RecordData) {
   check(b && typeof b === 'object' && typeof b.area === 'string', 'Choose an admin area.')
   const op = b.area
   switch (op) {
+    case 'acl':
+      return withRevision(c, op, b, () => acl(c, b), ['create', 'update', 'remove'])
     case 'recipients':
       return withRevision(c, op, b, () => recipients(c), ['update'])
     case 'rules':
@@ -295,8 +300,9 @@ export async function admin(c: DSM, b: RecordData) {
     case 'firewall':
       return withRevision(c, op, b, () => firewall(c), ['create', 'update', 'remove'])
     case 'ethernet':
+      return withRevision(c, op, b, () => adapters(c, false), ['update'])
     case 'bonds':
-      return withRevision(c, op, b, () => adapters(c, op === 'bonds'), [])
+      return withRevision(c, op, b, () => adapters(c, true), ['create', 'update', 'remove'])
     default:
       return access(c, op, b)
   }

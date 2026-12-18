@@ -14,10 +14,37 @@ type Request = {
 
 // Each simulated session owns its configuration. Never keep submitted passwords.
 export function createAdminDemo(data: Data) {
+  const acl = {
+    owner: 'user',
+    name: '',
+    policy: 'allow',
+    level: '0',
+    this_folder: true,
+    child_files: false,
+    child_folders: false,
+    all_descendants: false,
+    read_data: true,
+    read_attr: true,
+    read_ext_attr: true,
+    read_perm: true,
+    exe_file: true,
+  }
   const overrides = new Map<string, Row[]>()
   const revisions = new Map<string, number>()
   function initial(area: string, groups?: boolean): Row[] {
     switch (area) {
+      case 'acl':
+        return [
+          { ...acl, name: 'editors', owner: 'group', write_data: true, child_files: true },
+          {
+            ...acl,
+            name: 'administrators',
+            owner: 'group',
+            readOnly: true,
+            change_perm: true,
+            take_ownership: true,
+          },
+        ]
       case 'recipients':
         return [{ name: 'Recipients', addresses: 'alex@example.com' }]
       case 'rules':
@@ -60,6 +87,8 @@ export function createAdminDemo(data: Data) {
           admin: i === 0,
           readOnly: i === 0,
         }))
+      case 'accountQuota':
+        return data.shares.map((s) => ({ name: s.name, target: 'share', quota: '0' }))
       case 'quotas':
         return data.users.map((u, i) => ({
           name: u.name,
@@ -148,11 +177,13 @@ export function createAdminDemo(data: Data) {
           mask: '255.255.255.0',
           gateway: i ? '' : '192.168.1.1',
           primary: !i,
-          dhcp: false,
+          dhcp: !!i,
+          dns: '',
+          tagged: !!i,
           vlan: i ? '30' : '',
           mtu: '1500',
           status: n.status,
-          readOnly: true,
+          readOnly: !i,
         }))
       case 'bonds':
         return []
@@ -171,7 +202,27 @@ export function createAdminDemo(data: Data) {
         ? base.map((r) => saved.find((s) => s.name === r.name) ?? r)
         : [...saved]
     const revision = revisions.get(key) ?? 0
-    if (!verb) return { rows: structuredClone(rows), revision: String(revision) }
+    if (!verb) {
+      const newEntry =
+        area === 'acl'
+          ? acl
+          : area === 'bonds' && !rows.length
+            ? {
+                available: 'LAN 3,LAN 4',
+                members: '',
+                mode: 'active-backup',
+                tagged: false,
+                vlan: '',
+                dhcp: true,
+                address: '',
+                dns: '',
+                gateway: '',
+                mask: '255.255.255.0',
+                mtu: '1500',
+              }
+            : undefined
+      return { rows: structuredClone(rows), revision: String(revision), newEntry }
+    }
     if (!b.confirmed || b.revision !== String(revision))
       throw Error('Settings changed. Reload before saving.')
     const row = rows[index]
@@ -185,6 +236,22 @@ export function createAdminDemo(data: Data) {
       rows.splice(index, 1)
     } else {
       const entry = { ...row, ...draft }
+      if (area === 'bonds' && verb === 'create') {
+        if (String(entry.members).split(',').length < 2) throw Error('Select two interfaces.')
+        entry.name = 'Bond 1'
+      }
+      if (
+        (area === 'ethernet' || area === 'bonds') &&
+        entry.tagged &&
+        !(Number(entry.vlan) >= 1 && Number(entry.vlan) <= 4094)
+      )
+        throw Error('Choose a VLAN ID between 1 and 4094.')
+      if (
+        area === 'acl' &&
+        verb === 'create' &&
+        !data[entry.owner === 'user' ? 'users' : 'groups'].some((u) => u.name === entry.name)
+      )
+        throw Error('Enter the name of a local account.')
       if (area === 'nfs') {
         if (!entry.sys && !entry.kerberos && !entry.integrity && !entry.privacy)
           throw Error('Choose at least one authentication method.')

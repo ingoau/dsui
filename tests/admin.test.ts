@@ -206,3 +206,172 @@ test('Email recipient updates retain SMTP secrets on the server and refuse unexp
   mail = [{ name: 'unexpected' }]
   await assert.rejects(admin(c, { area }), /profiles/)
 })
+
+test('Ethernet changes protect the management address and scope VLAN writes to a secondary adapter', async () => {
+  const c = new DSM('https://192.0.2.5:5001')
+  const ports = [
+    {
+      ifname: 'eth0',
+      ip: '192.0.2.5',
+      use_dhcp: true,
+      is_default_gateway: true,
+      enable_vlan: false,
+      mtu: 1500,
+    },
+    {
+      ifname: 'eth1',
+      ip: '198.51.100.12',
+      use_dhcp: true,
+      is_default_gateway: false,
+      enable_vlan: false,
+      mtu: 1500,
+    },
+  ]
+  let writes = 0
+  c.call = async (api, method, p: any) => {
+    assert.equal(api, 'SYNO.Core.Network.Ethernet')
+    if (method === 'list') return ports
+    assert.equal(method, 'set')
+    assert.equal(p.configs.length, 1)
+    assert.equal(p.configs[0].ifname, 'eth1')
+    assert.equal(p.configs[0].vlan_id, 20)
+    Object.assign(ports[1], p.configs[0])
+    writes++
+  }
+  const area = 'ethernet'
+  const { rows, revision } = await admin(c, { area })
+  const b = {
+    area,
+    index: 1,
+    revision,
+    verb: 'update',
+    confirmed: true,
+    draft: { ...rows![1], tagged: true, vlan: '20' },
+  }
+  await assert.rejects(admin(c, { ...b, index: 0 }), /Manage this entry/)
+  await assert.rejects(admin(c, { ...b, draft: { ...b.draft, vlan: '4095' } }), /4094/)
+  assert.equal(writes, 0)
+  await admin(c, b)
+  assert.equal(writes, 1)
+  c.base = 'https://192.0.2.8'
+  assert.ok((await admin(c, { area })).rows!.every((r) => r.readOnly))
+})
+
+test('Bonds exclude the active route and require a successful DSM feasibility check before creation or removal', async () => {
+  const c = new DSM('https://192.0.2.10')
+  c.info['SYNO.Core.Network.Bond'] = { minVersion: 1, maxVersion: 2, path: 'entry.cgi' }
+  const ports = ['eth0', 'eth1', 'eth2'].map((ifname, i) => ({
+    ifname,
+    ip: i ? '' : '192.0.2.10',
+    use_dhcp: true,
+    is_default_gateway: i === 0,
+    enable_vlan: false,
+    mtu: 1500,
+  }))
+  let bonds: Record<string, unknown>[] = []
+  const calls: string[] = []
+  c.call = async (api, method, p: any) => {
+    if (method === 'list') return api.endsWith('.Bond') ? bonds : ports
+    calls.push(method)
+    if (method === 'create')
+      bonds = [
+        {
+          ifname: 'bond0',
+          mode: p.mode,
+          slaves: p.slaves.map((ifname: string) => ({ ifname })),
+          ...p.ipconfig,
+        },
+      ]
+    if (method === 'delete') bonds = []
+    return {}
+  }
+  const area = 'bonds'
+  const { newEntry, revision } = await admin(c, { area })
+  const create = (members: string) =>
+    admin(c, { area, revision, verb: 'create', confirmed: true, draft: { ...newEntry, members } })
+  await assert.rejects(create('eth0,eth1'), /two available/)
+  assert.deepEqual(calls, [])
+  await create('eth1,eth2')
+  const state = await admin(c, { area })
+  assert.equal(state.rows![0].members, 'eth1, eth2')
+  await admin(c, { area, index: 0, revision: state.revision, verb: 'remove', confirmed: true })
+  assert.deepEqual(calls, ['create_check', 'create', 'delete_check', 'delete'])
+})
+
+test('Windows ACL writes target only the server-derived root and refuse a self-denial', async () => {
+  const c = new DSM('https://example.invalid')
+  c.user = 'admin'
+  let deny = true
+  const acl: Record<string, any>[] = []
+  const calls: string[] = []
+  c.call = async (api, method, p: any) => {
+    if (api === 'SYNO.Core.Share')
+      return { shares: [{ name: 'Docs', vol_path: '/volume1', is_aclmode: true }] }
+    if (api === 'SYNO.Core.User') return { users: [{ name: 'jamie' }] }
+    if (method === 'get') return { acl, is_acl: true, change_permission: true, is_inherited: true }
+    calls.push(method)
+    assert.equal(p.file_path, '/volume1/Docs')
+    assert.equal(p.acl_recur, false)
+    if (method === 'check_self_denied') return { is_denied: deny }
+    assert.equal(method, 'set')
+    acl.push({ ...p.rules[0], level: 0 })
+    return {}
+  }
+  const q = { area: 'acl', name: 'Docs' }
+  await assert.rejects(admin(c, { ...q, name: 'Docs_SYNOFM_other' }), /shared folder/)
+  const { newEntry, revision } = await admin(c, q)
+  const b = {
+    ...q,
+    revision,
+    verb: 'create',
+    confirmed: true,
+    draft: { ...newEntry, name: 'jamie', file_path: '/volume1/other' },
+  }
+  await assert.rejects(admin(c, b), /keep access/)
+  deny = false
+  await admin(c, b)
+  assert.deepEqual(calls, ['check_self_denied', 'check_self_denied', 'set'])
+  assert.equal(acl[0].permission.read_data, true)
+  assert.equal(acl[0].permission.take_ownership, false)
+})
+
+test('Account quotas send only one changed share, with MiB units', async () => {
+  const c = new DSM('https://example.invalid')
+  let quota = 128
+  c.call = async (_, method, p: any) => {
+    if (method === 'get')
+      return {
+        group_quota: [{ volume: '/volume1', support_share_quota: true, shares: [{ name: 'Docs', quota }] }],
+      }
+    assert.deepEqual(p, { name: 'editors', group_quota: [{ share: 'Docs', quota: 2048 }] })
+    quota = 2048
+  }
+  const q = { area: 'accountQuota', name: 'editors', groups: true }
+  const { revision } = await admin(c, q)
+  await admin(c, { ...q, verb: 'update', index: 0, revision, confirmed: true, draft: { quota: '2048' } })
+})
+
+test('Editing a single mail profile keeps other profiles and private SMTP keys out of the projected rows', async () => {
+  const c = new DSM('https://example.invalid')
+  let profiles = [
+    { name: 'Ops', profile_id: 1, config: { mail: 'a@example.test' } },
+    { name: 'Alerts', profile_id: 5, config: { mail: 'alerts@example.test', key: 'private-test-key' } },
+  ]
+  c.call = async (_, method, p: any) => {
+    if (method === 'get') return { profiles, enable_mail: true }
+    profiles = p.profiles
+  }
+  const q = { area: 'recipients' }
+  const { rows, revision } = await admin(c, q)
+  assert.ok(!JSON.stringify(rows).includes('private-test-key'))
+  await admin(c, {
+    ...q,
+    verb: 'update',
+    confirmed: true,
+    index: 0,
+    revision,
+    draft: { addresses: 'a@example.test, b@example.test' },
+  })
+  assert.equal(profiles[0].config.mail, 'a@example.test;b@example.test')
+  assert.equal(profiles[1].config.key, 'private-test-key')
+})

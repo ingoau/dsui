@@ -99,3 +99,40 @@ test('group editing, typed removal, and cancel leave other accounts intact', asy
   await expect(page.getByRole('button', { name: 'Edit editors' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit administrators' })).toBeVisible()
 })
+
+test('a secondary VLAN and a bond are editable while the primary interface is protected', async ({
+  page,
+}) => {
+  await open(page, 'control/ethernet')
+  await expect(page.locator('.adminTable').getByText('Read only')).toHaveCount(1)
+  await page
+    .locator('.adminTable')
+    .getByRole('button', { name: /Edit LAN 2/ })
+    .click()
+  await page.getByLabel(/VLAN ID/).fill('44')
+  await press(page, 'Review changes')
+  await press(page, 'Apply changes')
+  await expect(page.locator('.adminTable')).toContainText('VLAN 44')
+  await page.goto('https://dsui.test/#control/bonds')
+  await press(page, 'Create bond')
+  await press(page, 'LAN 3')
+  await press(page, 'LAN 4')
+  await press(page, 'Review changes')
+  await press(page, 'Apply changes')
+  await expect(page.locator('.adminTable')).toContainText('Bond 1')
+})
+
+test('a shared folder ACL grants only explicitly selected permissions', async ({ page }) => {
+  await open(page, 'shares')
+  await press(page, 'Edit Media')
+  await press(page, 'Windows ACL')
+  await press(page, 'Add entry')
+  await page.getByLabel('Account name').fill('jamie')
+  await page.getByRole('switch', { name: 'Create files and write data' }).click()
+  await press(page, 'Review changes')
+  await expect(page.locator('.adminEdit')).toContainText('Create files and write data')
+  await press(page, 'Apply changes')
+  await expect(page.locator('.adminTable .row').filter({ hasText: 'jamie' })).toContainText(
+    'Create files and write data',
+  )
+})

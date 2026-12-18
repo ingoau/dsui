@@ -10,6 +10,7 @@ type Row = Record<string, string | boolean>
 type Verb = 'create' | 'update' | 'remove' | 'password'
 export type Screen = {
   rows: Row[]
+  newEntry?: Row
   source?: unknown
   message?: string
   action: (verb: Verb, index: number, draft: RecordData) => Promise<string | void>
@@ -169,7 +170,7 @@ async function permissions(c: DSM, b: RecordData): Promise<Screen> {
           action: 'enum',
           offset: 0,
           limit: -1,
-          with_inherit: false,
+          with_inherit: true,
           is_unite_permission: false,
         },
         1,
@@ -189,32 +190,38 @@ async function permissions(c: DSM, b: RecordData): Promise<Screen> {
   const rows = all.map((r) => ({
     name: text(r.name),
     permission: policy(r),
+    inherited: text(r.inherit),
     admin: !!r.is_admin,
     readOnly:
       !!r.is_custom ||
+      !!r.is_admin ||
       (text(r.name).toLowerCase() === c.user.toLowerCase() && b.groups !== true) ||
       (text(r.name).toLowerCase() === 'administrators' && b.groups === true),
   }))
   const custom = all.some((r) => r.is_custom)
   return {
-    rows: custom ? rows.map((r) => ({ ...r, readOnly: true })) : rows,
+    rows,
     source: all,
     message: custom
-      ? 'Custom ACLs detected. To preserve their per-file permissions, edit this access list in DSM.'
+      ? 'Open Windows ACL to inspect and edit custom entries. Changes here affect only the selected principal.'
       : 'These are direct share permissions. Other user and group rules may also apply.',
     async action(verb, i, d) {
       check(
-        verb === 'update' && !rows[i].readOnly && !custom,
-        'Manage custom ACLs and administrator access in DSM.',
+        verb === 'update' && !rows[i].readOnly,
+        'Use Windows ACL for custom rules and DSM for administrator access.',
       )
       const level = one(d.permission, ['Read & write', 'Read only', 'Deny', 'Not set'])
-      const permissions = all.map((r, index) => ({
-        name: r.name,
-        ...(r.inherit !== undefined ? { inherit: r.inherit } : {}),
-        is_deny: i === index ? level === 'Deny' : !!r.is_deny,
-        is_writable: i === index ? level === 'Read & write' : !!r.is_writable,
-        is_readonly: i === index ? level === 'Read only' : !!r.is_readonly,
-      }))
+      // Share.Permission.set is a patch list. Resending unmodified entries
+      // would turn custom permissions into standard permissions.
+      const permissions = [
+        {
+          name: rows[i].name,
+          is_custom: false,
+          is_deny: level === 'Deny',
+          is_writable: level === 'Read & write',
+          is_readonly: level === 'Read only',
+        },
+      ]
       await c.call('SYNO.Core.Share.Permission', 'set', { ...target, permissions }, 1)
       const after = (await read()).find((r) => r.name === rows[i].name)
       confirm(after && policy(after) === level)
@@ -394,6 +401,47 @@ async function quotas(c: DSM, b: RecordData): Promise<Screen> {
   }
 }
 
+async function accountQuota(c: DSM, b: RecordData): Promise<Screen> {
+  const account = name(b.name)
+  const key = b.groups === true ? 'group_quota' : 'user_quota'
+  const api = 'SYNO.Core.Quota'
+  const read = async () => {
+    const result = await c.call(
+      api,
+      'get',
+      { name: account, support_share_quota: true, ...(b.groups === true ? { subject_type: 'group' } : {}) },
+      1,
+    )
+    return list(result[key] ?? result.quota).flatMap((volume) => {
+      const shared = volume.support_share_quota === true
+      return (shared ? list(volume.shares) : [volume]).map((item) => ({
+        name: text(shared ? item.name : volume.volume),
+        target: shared ? 'share' : 'volume',
+        quota: text(item.quota ?? 0),
+        readOnly:
+          (!!volume.deduped && volume.quota_status === 'v1') ||
+          volume.readonly === true ||
+          item.quota === undefined ||
+          Number(item.quota) < 0,
+      }))
+    })
+  }
+  const rows = await read()
+  return {
+    rows,
+    message:
+      'Quotas are in MiB. Setting 0 removes this limit. Other group and volume limits can still apply.',
+    async action(_, i, d) {
+      const { name: target, target: scope } = rows[i]
+      const quota = integer(d.quota, 0, 2147483647)
+      await c.call(api, 'set', { name: account, [key]: [{ [scope]: target, quota }] }, 1)
+      confirm(
+        (await read()).some((r) => r.name === target && r.target === scope && Number(r.quota) === quota),
+      )
+    },
+  }
+}
+
 export { check, field, text, bool, one, integer, host, list, replace, confirm }
 
 const pending = new Set<string>()
@@ -413,7 +461,8 @@ export async function withRevision(
   try {
     const screen = await load()
     const token = revision([op, b.name, b.groups === true, screen.source ?? screen.rows])
-    if (!write) return { rows: screen.rows, message: screen.message, revision: token }
+    if (!write)
+      return { rows: screen.rows, newEntry: screen.newEntry, message: screen.message, revision: token }
     if (token !== b.revision) throw new HttpError(409, 'Settings changed in DSM. Reload before saving.')
     const verb = one(b.verb, allowed) as Verb
     const i = verb === 'create' ? -1 : integer(b.index, 0, screen.rows.length - 1)
@@ -438,6 +487,8 @@ export async function access(c: DSM, op: string, b: RecordData) {
       return withRevision(c, op, b, () => accounts(c, true), ['update', 'remove'])
     case 'quotas':
       return withRevision(c, op, b, () => quotas(c, b), ['update'])
+    case 'accountQuota':
+      return withRevision(c, op, b, () => accountQuota(c, b), ['update'])
     default:
       throw new HttpError(404, 'Unknown access operation.')
   }

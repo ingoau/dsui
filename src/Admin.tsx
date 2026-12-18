@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Check, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { AccountTabs, Choice, Dialog, ErrorBox, DSMlink, Switch, useApp } from './ui'
 import {
   areas,
@@ -15,7 +15,57 @@ import {
 } from './AdminFields.ts'
 import './Admin.css'
 
-type Result = { rows: Values[]; revision: string; message?: string }
+// Control Panel's PageListAppWindow takes a nested query string. Only
+// predefined destinations are used, never an arbitrary JS class or URL.
+const dsmSections: Record<string, [string, string?]> = {
+  ethernet: ['Network', 'InterfaceTab'],
+  bonds: ['Network', 'InterfaceTab'],
+  lan: ['Network', 'GeneralTab'],
+  proxy: ['Network', 'GeneralTab'],
+  network: ['Network'],
+  security: ['Security'],
+  firewall: ['Security', 'FirewallTab'],
+  profiles: ['Security', 'FirewallTab'],
+  cert: ['Security', 'CertificateTab'],
+  reverse: ['Login', 'advanced'],
+  portal: ['Login', 'applications'],
+  powerSchedule: ['HardwareControl', 'scheduleTab'],
+  power: ['HardwareControl', 'generalTab'],
+  sleep: ['HardwareControl', 'hibernationTab'],
+  email: ['Notification', 'mailSettingTab'],
+  sms: ['Notification', 'smsSettingTab'],
+  push: ['Notification', 'pushSettingTab'],
+  webhooks: ['Notification', 'pushSettingTab'],
+  rules: ['Notification', 'filterTab'],
+  shares: ['Share'],
+  users: ['User', 'user_tab'],
+  groups: ['User', 'group_tab'],
+  tasks: ['TaskScheduler'],
+  updates: ['Update_Reset', 'UpdateTab'],
+  clock: ['Region', 'NTPTab'],
+  smb: ['FileService'],
+  nfs: ['FileService'],
+  ftp: ['FileService'],
+}
+export function AdminLink({ id, label = 'Open in DSM' }: { id: string; label?: string }) {
+  const { session } = useApp()
+  if (session.mode !== 'live') return null
+  if (!Object.hasOwn(dsmSections, id)) return <DSMlink label={label} />
+  const [section, tab] = dsmSections[id]
+  const params = new URLSearchParams({ fn: 'SYNO.SDS.AdminCenter.' + section + '.Main' })
+  if (tab) params.set('tab', tab)
+  const url = new URL('/index.cgi', session.url)
+  url.searchParams.set('launchApp', 'SYNO.SDS.AdminCenter.Application')
+  url.searchParams.set('launchParam', params.toString())
+  return (
+    <a className="btn" href={url.href} target="_blank" rel="noreferrer">
+      {label}
+      <ArrowUpRight />
+    </a>
+  )
+}
+
+type Result = { rows: Values[]; revision: string; message?: string; newEntry?: Values }
 type Change = { verb: Operation; index: number; original: Values; revision: string }
 type Subject = { area: AdminArea; name?: string; groups?: boolean }
 
@@ -30,20 +80,20 @@ function Control({ spec, draft, set }: { spec: Field; draft: Values; set: (next:
         <Switch checked={draft[key] === true} change={change} label={label} />
       </div>
     )
-  if (type === 'days') {
+  if (type === 'days' || type === 'ports') {
     const selected = new Set(value.split(',').filter(Boolean))
     return (
       <div className="adminDays">
         <b>{label}</b>
         <div role="group" aria-label={label}>
-          {weekDays.map((day, i) => (
+          {(type === 'ports' ? String(draft.available).split(',') : weekDays).map((day, i) => (
             <button
               key={day}
               type="button"
               className="btn"
-              aria-pressed={selected.has(String(i))}
+              aria-pressed={selected.has(type === 'ports' ? day : String(i))}
               onClick={() => {
-                const id = String(i)
+                const id = type === 'ports' ? day : String(i)
                 if (selected.has(id)) selected.delete(id)
                 else selected.add(id)
                 change([...selected].sort().join(','))
@@ -269,6 +319,7 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
   if (!data || error) return <ErrorBox error={error?.message} retry={() => void refetch()} />
   const edit = (verb: Operation, index: number, original: Values) =>
     start({ verb, index, original, revision: data.revision })
+  const newEntry = data.newEntry ?? config.newRow
   const rows = data.rows
     .map((row, index) => ({ row, index, summary: detail(area, row) }))
     .filter(({ row, summary }) =>
@@ -295,8 +346,8 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
                 placeholder="Filter…"
               />
             )}
-          {config.newRow && (
-            <button className="btn primary" onClick={() => edit('create', -1, config.newRow!)}>
+          {newEntry && (
+            <button className="btn primary" onClick={() => edit('create', -1, newEntry)}>
               <Plus />
               {config.action}
             </button>
@@ -333,7 +384,7 @@ export function AdminTable({ area, name, groups, onDeleted }: Subject & { onDele
                 <Pencil />
                 Edit
               </button>
-              {(config.newRow || row.removable === true) && (
+              {(config.newRow || row.removable === true || area === 'acl' || area === 'bonds') && (
                 <button
                   className="btn square danger"
                   title="Remove"
@@ -362,26 +413,44 @@ export function AccessDialog({
 }) {
   const [area, show] = useState(initial)
   const [scope, tab] = useState('users')
+  const { session } = useApp()
+  const account = initial === 'users' || initial === 'groups'
+  const tabs: AdminArea[] = account
+    ? [initial, 'accountQuota']
+    : ['shares', 'permissions', 'acl', 'quotas', 'nfs']
+  const perAccount =
+    area === 'quotas' && session.mode === 'live' && !session.apis?.includes('SYNO.Core.Share.Quota')
   return (
     <Dialog title={name} close={close} wide>
-      {initial !== 'users' && initial !== 'groups' && (
-        <div className="adminNav" role="group" aria-label="Shared folder settings">
-          {(['shares', 'permissions', 'quotas', 'nfs'] as const).map((id) => (
-            <button className="btn" key={id} aria-pressed={area === id} onClick={() => show(id)}>
-              {areas[id].title}
-            </button>
-          ))}
-        </div>
-      )}
-      {area === 'permissions' ? (
+      <div
+        className="adminNav"
+        role="group"
+        aria-label={account ? 'Account settings' : 'Shared folder settings'}
+      >
+        {tabs.map((id) => (
+          <button className="btn" key={id} aria-pressed={area === id} onClick={() => show(id)}>
+            {areas[id].title}
+          </button>
+        ))}
+      </div>
+      {perAccount ? (
+        <p>
+          This version of DSM manages quotas per account. In{' '}
+          <a href="#users" onClick={close}>
+            Users &amp; groups
+          </a>
+          , edit an account and open Quotas to set its limit for {name}.
+        </p>
+      ) : area === 'permissions' ? (
         <AccountTabs value={scope} change={tab}>
           <AdminTable key={scope} area={area} name={name} groups={scope === 'groups'} />
         </AccountTabs>
       ) : (
-        <AdminTable key={area} area={area} name={name} onDeleted={close} />
+        <AdminTable key={area} area={area} name={name} groups={initial === 'groups'} onDeleted={close} />
       )}
       <footer>
-        <DSMlink
+        <AdminLink
+          id={initial === 'users' || initial === 'groups' ? initial : 'shares'}
           label={
             initial === 'users' || initial === 'groups' ? 'Users & groups in DSM' : 'Shared folders in DSM'
           }

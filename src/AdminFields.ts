@@ -4,7 +4,9 @@ export type AdminArea =
   | 'groups'
   | 'shares'
   | 'quotas'
+  | 'accountQuota'
   | 'permissions'
+  | 'acl'
   | 'nfs'
   | 'cert'
   | 'reverse'
@@ -16,7 +18,7 @@ export type AdminArea =
   | 'rules'
   | 'webhooks'
 export type Operation = 'create' | 'update' | 'password' | 'remove'
-type Kind = 'text' | 'password' | 'email' | 'days' | 'number' | 'port' | 'time' | 'toggle'
+type Kind = 'text' | 'password' | 'email' | 'days' | 'ports' | 'number' | 'port' | 'time' | 'toggle'
 export type Field = [string, string, (Kind | Record<string, string>)?, boolean?]
 type Config = {
   title: string
@@ -42,7 +44,61 @@ export const passwordFields: Field[] = [
   ['password', 'New password', 'password'],
   ['repeat', 'Confirm new password', 'password'],
 ]
+const network: Field[] = [
+  ['dhcp', 'Automatic IPv4 (DHCP)', 'toggle'],
+  ['address', 'IPv4 address'],
+  ['mask', 'Subnet mask'],
+  ['gateway', 'Gateway', 'text', true],
+  ['dns', 'DNS server', 'text', true],
+  ['tagged', 'Enable VLAN tagging', 'toggle'],
+  ['vlan', 'VLAN ID (1–4094)', 'number'],
+  ['mtu', 'MTU (1280–9000)', 'number'],
+]
+const modes = {
+  'active-backup': 'Active / standby',
+  'balance-alb': 'Adaptive load balancing',
+  '802.3ad': 'IEEE 802.3ad (LACP)',
+  'balance-xor': 'Balance XOR',
+}
+const ovsModes = {
+  'ovs-active-backup': 'Active / standby',
+  'balance-tcp': 'Balance TCP',
+  'balance-slb': 'Balance SLB',
+}
+const aclRights: Record<string, string> = {
+  read_data: 'List folder and read data',
+  write_data: 'Create files and write data',
+  exe_file: 'Traverse folders and execute files',
+  append_data: 'Create folders and append data',
+  delete: 'Delete',
+  delete_sub: 'Delete subfolders and files',
+  read_attr: 'Read attributes',
+  write_attr: 'Write attributes',
+  read_ext_attr: 'Read extended attributes',
+  write_ext_attr: 'Write extended attributes',
+  read_perm: 'Read permissions',
+  change_perm: 'Change permissions',
+  take_ownership: 'Take ownership',
+}
+const aclTargets: Record<string, string> = {
+  this_folder: 'This folder',
+  child_files: 'Child files',
+  child_folders: 'Child folders',
+  all_descendants: 'All descendants',
+}
 export const areas: Record<AdminArea, Config> = {
+  acl: {
+    title: 'Windows ACL',
+    action: 'Add entry',
+    fields: [
+      ['owner', 'Principal', { user: 'Local user', group: 'Local group' }],
+      ['name', 'Account name'],
+      ['policy', 'Access', { allow: 'Allow', deny: 'Deny' }],
+      ...Object.entries({ ...aclTargets, ...aclRights }).map(([key, label]): Field => [key, label, 'toggle']),
+    ],
+    warning:
+      'This edits the access control list of the shared folder. Review the targets and inherited access before applying.',
+  },
   recipients: {
     title: 'Email recipients',
     fields: [['addresses', 'Email addresses', 'text', true]],
@@ -80,6 +136,7 @@ export const areas: Record<AdminArea, Config> = {
     warning: 'A denial overrides grants from other groups. This changes direct access to the shared folder.',
   },
   quotas: { title: 'User quotas', fields: [['quota', 'Quota (MiB, 0 for unlimited)', 'number']] },
+  accountQuota: { title: 'Quotas', fields: [['quota', 'Quota (MiB, 0 for unlimited)', 'number']] },
   nfs: {
     title: 'NFS rules',
     action: 'Add rule',
@@ -174,23 +231,37 @@ export const areas: Record<AdminArea, Config> = {
     warning:
       'Changes to the active profile can interrupt access to the NAS. Check the rule order before applying.',
   },
-  ethernet: { title: 'Ethernet & VLANs', fields: [] },
+  ethernet: {
+    title: 'Ethernet & VLANs',
+    fields: network,
+    warning:
+      'Changing the address or VLAN disconnects clients using this port. Configure the corresponding VLAN on your switch.',
+  },
   bonds: {
     title: 'Link aggregation',
-    fields: [],
-    empty: 'No bonded interfaces. Create a bond in DSM under Network → Network Interface.',
+    fields: [['members', 'Member ports', 'ports'], ['mode', 'Bond mode', modes], ...network],
+    action: 'Create bond',
+    empty: 'No bonded interfaces.',
+    warning:
+      'Changing a bond disrupts connections on its member ports. LACP and static aggregation require matching switch settings.',
   },
 }
 
 export function fieldsFor(area: AdminArea, verb: Operation, draft: Values) {
-  return (verb === 'password' ? passwordFields : areas[area].fields).filter(([key]) => {
-    if (key === 'current') return !!draft.self
-    if (key === 'quota') return !draft.noQuota
-    if (key === 'hsts') return draft.sourceProtocol === '1'
-    if (key === 'admin') return !!draft.bin
-    if (key === 'primary') return !draft.wasDefault
-    return true
-  })
+  return (verb === 'password' ? passwordFields : areas[area].fields)
+    .map((f): Field => (f[0] === 'mode' && draft.ovs ? ['mode', 'Bond mode', ovsModes] : f))
+    .filter(([key]) => {
+      if (area === 'acl' && (key === 'owner' || key === 'name')) return verb === 'create'
+      if (key === 'members') return verb === 'create'
+      if (['address', 'mask', 'gateway', 'dns'].includes(key)) return !draft.dhcp
+      if (key === 'vlan') return !!draft.tagged
+      if (key === 'current') return !!draft.self
+      if (key === 'quota') return !draft.noQuota
+      if (key === 'hsts') return draft.sourceProtocol === '1'
+      if (key === 'admin') return !!draft.bin
+      if (key === 'primary') return !draft.wasDefault
+      return true
+    })
 }
 
 export function dayNames(value: string) {
@@ -229,13 +300,36 @@ export function detail(area: AdminArea, row: Values): [string, string] {
           row.quota && row.quota !== '0' ? row.quota + ' MB limit' : '',
         ),
       ]
+    case 'accountQuota':
     case 'quotas':
       return [
         name,
         join(row.used && row.used + ' MiB used', row.quota === '0' ? 'Unlimited' : row.quota + ' MiB limit'),
       ]
+    case 'acl':
+      return [
+        join(name, row.owner, row.policy === 'allow' ? 'Allow' : 'Deny'),
+        join(
+          Number(row.level) > 0 ? 'Inherited' : 'Explicit',
+          Object.keys(aclTargets)
+            .filter((k) => row[k])
+            .map((k) => aclTargets[k])
+            .join(', '),
+          Object.keys(aclRights)
+            .filter((k) => row[k])
+            .map((k) => aclRights[k])
+            .join(', '),
+        ),
+      ]
     case 'permissions':
-      return [name, join(row.admin ? 'Administrator' : '', row.permission)]
+      return [
+        name,
+        join(
+          row.admin ? 'Administrator' : '',
+          row.permission,
+          row.inherited && row.inherited !== '-' ? 'Inherited ' + row.inherited : '',
+        ),
+      ]
     case 'nfs':
       return [
         String(row.client),
@@ -282,7 +376,7 @@ export function detail(area: AdminArea, row: Values): [string, string] {
     case 'ethernet':
     case 'bonds':
       return [
-        join(name, row.primary ? 'Default route' : '', row.vlan && 'VLAN ' + row.vlan),
+        join(name, row.primary ? 'Default route' : '', row.tagged && 'VLAN ' + row.vlan),
         join(
           row.status,
           row.address,
