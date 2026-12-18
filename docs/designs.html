@@ -994,72 +994,308 @@
       }
 
       .idx {
-        --paper: #f7f7f3;
-        --ink: #151615;
-        --accent: #ff522b;
+        --paper: #f9f9f6;
+        --ink: #20211f;
+        --accent: #e3623d;
         --sub: #61645f;
-        --thin: #cccec6;
+        --thin: #d4d5cf;
+        --sidebar: #ecece7;
+        --nav-ink: #363732;
+        --nav-icon: #5f625c;
+        --nav-hover: #e0e1db;
+        --current: #242522;
+        --current-ink: white;
+        --current-icon: #ff926e;
+        --edge: #d9d9d3;
         display: grid;
-        grid-template-columns: calc(136 * var(--u)) 1fr;
+        grid-template-columns: calc(142 * var(--u)) minmax(0, 1fr);
         background: var(--paper);
         color: var(--ink);
         border: 1px solid #d9d9d3;
         border-radius: 2px;
         letter-spacing: -0.025em;
       }
+      .idx button {
+        appearance: none;
+        background: transparent;
+        font: inherit;
+        letter-spacing: inherit;
+        color: inherit;
+        cursor: pointer;
+        text-align: left;
+        border: 0;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: calc(6 * var(--u));
+      }
+      .idx button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+
       .idx aside {
-        background: var(--accent);
-        color: #101110;
+        background: var(--sidebar);
+        color: var(--nav-ink);
         display: flex;
         flex-direction: column;
+        border-right: 1px solid var(--edge);
+        padding: 0 calc(8 * var(--u));
+        min-width: 0;
       }
       .idx .brand {
-        font-size: calc(27 * var(--u));
-        letter-spacing: -0.075em;
-        font-weight: 760;
-        padding: calc(16 * var(--u)) calc(13 * var(--u)) calc(39 * var(--u));
+        font-size: calc(23 * var(--u));
+        letter-spacing: -0.065em;
+        font-weight: 710;
+        color: var(--nav-ink);
+        padding: calc(16 * var(--u)) calc(5 * var(--u)) calc(26 * var(--u)) calc(7 * var(--u));
         line-height: 1;
+        gap: calc(6 * var(--u));
       }
       .idx .mark {
-        width: calc(23 * var(--u));
-        height: calc(23 * var(--u));
+        width: calc(21 * var(--u));
+        height: calc(21 * var(--u));
+        color: var(--accent);
       }
-      .idx .sideNav .row {
-        gap: calc(11 * var(--u));
-        padding: calc(8 * var(--u)) calc(13 * var(--u));
-        font-weight: 590;
+      .idx .collapse {
+        justify-content: center;
+        margin-left: auto;
+        color: var(--nav-icon);
+        width: calc(20 * var(--u));
+        height: calc(22 * var(--u));
+      }
+      .idx .sideNav {
+        display: grid;
+        gap: calc(2 * var(--u));
+      }
+      .idx .sideNav .row,
+      .idx .sc {
+        gap: calc(9 * var(--u));
+        padding: calc(8 * var(--u)) calc(9 * var(--u));
+        font-weight: 515;
         font-size: calc(11.5 * var(--u));
+        border-radius: calc(3 * var(--u));
+        width: 100%;
       }
-      .idx .sideNav .on {
-        color: white;
-        background: var(--ink);
+      .idx aside button:hover {
+        background: var(--nav-hover);
       }
-      .idx .mono {
-        font-size: calc(9.5 * var(--u));
-        letter-spacing: -0.02em;
-        font-weight: 450;
+      .idx .sideNav .ic,
+      .idx .sc .ic {
+        color: var(--nav-icon);
       }
-      .idx .sideNav .on .mono {
-        color: #ff744d;
+      .idx .sideNav .row[aria-current] {
+        color: var(--current-ink);
+        background: var(--current);
+        font-weight: 605;
+      }
+      .idx .sideNav [aria-current] .ic {
+        color: var(--current-icon);
       }
       .idx .spacer {
         margin-top: auto;
-        padding: calc(10 * var(--u)) calc(13 * var(--u)) calc(15 * var(--u));
-        font-weight: 550;
+        padding: calc(14 * var(--u)) 0;
+        font-weight: 545;
         font-size: calc(10.5 * var(--u));
       }
-      .idx .sc {
-        padding-bottom: calc(13 * var(--u));
-        border-bottom: 1px solid #15161578;
-        margin-bottom: calc(13 * var(--u));
+      .idx .account {
+        margin: calc(8 * var(--u)) calc(6 * var(--u)) 0;
+        padding: calc(12 * var(--u)) calc(2 * var(--u)) 0;
+        border-top: 1px solid var(--edge);
       }
       .idx .av {
-        color: #fff;
-        background: #181917;
-        padding: calc(4 * var(--u));
+        color: var(--current-ink);
+        background: var(--current);
+        padding: calc(5 * var(--u));
         font-size: calc(9 * var(--u));
         letter-spacing: -0.02em;
+        line-height: 1.3;
+        border-radius: 2px;
       }
+      .idx .key .ic {
+        width: calc(10 * var(--u));
+        height: calc(10 * var(--u));
+      }
+      .idx .key {
+        display: inline-flex;
+        align-items: center;
+        gap: calc(2 * var(--u));
+        font-size: calc(10 * var(--u));
+      }
+      .idx .viz {
+        filter: saturate(0.83);
+      }
+
+      .idx[data-tone="linen"] {
+        --sidebar: #efe3d6;
+        --edge: #dacfc1;
+        --nav-ink: #42352c;
+        --nav-icon: #716153;
+        --nav-hover: #e7d8c9;
+        --current: #372e28;
+        --current-icon: #ffa282;
+      }
+      .idx[data-tone="graphite"] {
+        --sidebar: #292b2b;
+        --edge: #414443;
+        --nav-ink: #f2f2ed;
+        --nav-icon: #b9bcb9;
+        --nav-hover: #383b3b;
+        --current: #474b4a;
+        --current-icon: #ff936e;
+      }
+
+      .idx .pageRows {
+        padding-top: calc(4 * var(--u));
+      }
+      .idx .pageLine {
+        gap: calc(12 * var(--u));
+        border-bottom: 1px solid var(--thin);
+        padding: calc(12 * var(--u)) 0;
+        font-size: calc(11.5 * var(--u));
+        font-weight: 540;
+      }
+      .idx .pageLine .sub {
+        font-weight: 450;
+      }
+      .idx .pageLine .auto {
+        font-weight: 580;
+      }
+      .idx .pageLine .ic {
+        color: var(--sub);
+      }
+      .idx .sampleView {
+        min-height: calc(573 * var(--u));
+      }
+      .idx .sampleView h2 {
+        margin-top: calc(18 * var(--u));
+        margin-bottom: calc(4 * var(--u));
+      }
+      .idx .header .find:hover {
+        color: var(--accent);
+      }
+      .idx .brand .collapse:hover {
+        color: var(--nav-ink);
+      }
+      .idx .brand .closeIcon,
+      .idx .drawerToggle,
+      .idx .mobileSearch {
+        display: none;
+      }
+
+      .idx .collapse .ic {
+        width: calc(14 * var(--u));
+        height: calc(14 * var(--u));
+      }
+      .idx main > [hidden],
+      .idx [hidden] {
+        display: none;
+      }
+      .idx .drawerToggle {
+        width: calc(26 * var(--u));
+        height: calc(32 * var(--u));
+      }
+
+      .idx .arrowBack {
+        font-size: calc(11 * var(--u));
+        font-weight: 520;
+      }
+      .idx .arrowBack:hover {
+        color: var(--sub);
+      }
+      .idx .palette {
+        background: #10110e42;
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        padding-top: calc(55 * var(--u));
+      }
+      .idx .popup {
+        background: var(--paper);
+        border: 1px solid var(--thin);
+        margin: auto;
+        max-width: calc(360 * var(--u));
+        width: 92%;
+        border-radius: calc(4 * var(--u));
+        box-shadow: 0 calc(10 * var(--u)) calc(31 * var(--u)) #1e211733;
+      }
+      .idx .prompt {
+        padding: calc(11 * var(--u));
+        border-bottom: 1px solid var(--thin);
+      }
+      .idx .prompt input {
+        min-width: 0;
+        flex: 1;
+        font: inherit;
+        font-size: calc(12 * var(--u));
+        background: none;
+        color: inherit;
+        border: 0;
+        outline: 0;
+      }
+      .idx .prompt .cancel {
+        font-size: calc(10 * var(--u));
+        color: var(--sub);
+      }
+      .idx .commands {
+        padding: calc(4 * var(--u));
+      }
+      .idx .commands button {
+        gap: calc(8 * var(--u));
+        width: 100%;
+        padding: calc(8 * var(--u));
+        font-weight: 530;
+      }
+      .idx .commands button.selected {
+        background: var(--ink);
+        color: white;
+      }
+      .idx .commands button.selected .ic {
+        color: #ff936e;
+      }
+      .idx .commands button:hover:not(.selected) {
+        background: #e7e7e1;
+      }
+      .idx .commands .empty {
+        padding: calc(9 * var(--u));
+        color: var(--sub);
+      }
+      @container (min-width:535px) {
+        .idx.iconOnly {
+          grid-template-columns: calc(50 * var(--u)) minmax(0, 1fr);
+        }
+        .idx.iconOnly .brand {
+          padding-inline: 0;
+          justify-content: center;
+        }
+        .idx.iconOnly .brand span,
+        .idx.iconOnly .brand .mark,
+        .idx.iconOnly .sideNav span,
+        .idx.iconOnly .sc span,
+        .idx.iconOnly .account span:not(.av) {
+          display: none;
+        }
+        .idx.iconOnly .collapse {
+          margin: auto;
+          width: 100%;
+          height: calc(23 * var(--u));
+        }
+        .idx.iconOnly .collapse .ic {
+          width: calc(16 * var(--u));
+          height: calc(16 * var(--u));
+        }
+        .idx.iconOnly .sideNav .row,
+        .idx.iconOnly .sc,
+        .idx.iconOnly .account {
+          justify-content: center;
+          padding-inline: 0;
+          margin-inline: 0;
+        }
+        .idx.iconOnly .matrix {
+          grid-template-columns: 1fr 2fr;
+        }
+      }
+
       .idx main {
         min-width: 0;
         padding: 0 calc(23 * var(--u)) calc(9 * var(--u));
@@ -1093,10 +1329,10 @@
         border-bottom: 2px solid var(--ink);
       }
       .idx h1 {
-        font-size: calc(37 * var(--u));
+        font-size: calc(34 * var(--u));
         line-height: 1;
-        letter-spacing: -0.07em;
-        font-weight: 700;
+        letter-spacing: -0.058em;
+        font-weight: 665;
       }
       .idx .up {
         color: white;
@@ -1116,7 +1352,7 @@
         gap: calc(18 * var(--u));
         align-items: center;
         padding: calc(17 * var(--u)) 0;
-        border-bottom: 1px solid var(--ink);
+        border-bottom: 1px solid #aaada6;
       }
       .idx .matrix .viz {
         width: 100%;
@@ -1127,9 +1363,9 @@
         font-weight: 610;
       }
       .idx .num {
-        font-size: calc(48 * var(--u));
-        font-weight: 650;
-        letter-spacing: -0.085em;
+        font-size: calc(45 * var(--u));
+        font-weight: 640;
+        letter-spacing: -0.072em;
         line-height: 1.16;
         margin: calc(3 * var(--u)) 0;
       }
@@ -1146,7 +1382,7 @@
       .idx .two {
         display: grid;
         grid-template-columns: 1.6fr 1fr;
-        border-bottom: 1px solid var(--ink);
+        border-bottom: 1px solid #aaada6;
       }
       .idx .net {
         padding: calc(15 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u)) 0;
@@ -1174,7 +1410,7 @@
         stroke-width: 2.4;
       }
       .idx .orange {
-        color: #d33911;
+        color: #bd441e;
       }
       .idx .net .viz {
         height: calc(98 * var(--u));
@@ -1185,7 +1421,7 @@
       }
       .idx .health {
         padding: calc(15 * var(--u)) 0 calc(9 * var(--u)) calc(19 * var(--u));
-        border-left: 1px solid var(--ink);
+        border-left: 1px solid #aaada6;
       }
       .idx .health > .row:first-child {
         margin-bottom: calc(8 * var(--u));
@@ -1207,7 +1443,7 @@
       }
       .idx .folders > .row {
         padding: calc(14 * var(--u)) 0 calc(10 * var(--u));
-        border-bottom: 1px solid var(--ink);
+        border-bottom: 1px solid #aaada6;
       }
       .idx .see {
         font-size: calc(10.5 * var(--u));
@@ -1836,6 +2072,89 @@
         .idx {
           grid-template-columns: 1fr;
         }
+
+        .idx aside {
+          display: none;
+          position: absolute;
+          z-index: 2;
+          inset: 0 auto 0 0;
+          width: calc(200 * var(--u));
+          padding: 0 calc(10 * var(--u));
+          overflow-y: auto;
+        }
+        .idx.drawer aside {
+          display: flex;
+        }
+        .idx.drawer .scrim {
+          display: block;
+          position: absolute;
+          inset: 0;
+          z-index: 1;
+          background: #15161442;
+          width: 100%;
+          height: 100%;
+        }
+        .idx .brand {
+          padding: calc(16 * var(--u)) calc(9 * var(--u)) calc(20 * var(--u));
+        }
+        .idx .brand .collapse {
+          height: calc(24 * var(--u));
+          width: calc(24 * var(--u));
+        }
+        .idx .collapse .ic {
+          display: none;
+        }
+        .idx .collapse .ic.closeIcon {
+          display: block;
+          width: calc(18 * var(--u));
+          height: calc(18 * var(--u));
+        }
+        .idx .drawerToggle,
+        .idx .header .mobileSearch {
+          display: inline-flex;
+          justify-content: center;
+        }
+        .idx .sideNav .row,
+        .idx .sc {
+          padding: calc(10 * var(--u));
+          font-size: calc(13 * var(--u));
+          gap: calc(12 * var(--u));
+        }
+        .idx .account {
+          font-size: calc(12 * var(--u));
+        }
+        .idx .header .find {
+          display: none;
+        }
+        .idx .sampleView {
+          min-height: calc(582 * var(--u));
+        }
+        .idx .pageLine {
+          font-size: calc(12 * var(--u));
+          gap: calc(7 * var(--u));
+          display: grid;
+          grid-template-columns: calc(19 * var(--u)) 1fr auto;
+        }
+        .idx .pageLine .sub {
+          grid-column: 2;
+          font-size: calc(11 * var(--u));
+        }
+        .idx .pageLine .auto {
+          grid-column: 3;
+          grid-row: 1/3;
+          text-align: right;
+        }
+        .idx .pageLine .ic {
+          grid-row: 1/3;
+        }
+        .idx .commands button {
+          font-size: calc(13 * var(--u));
+          padding: calc(10 * var(--u));
+        }
+        .idx .prompt input {
+          font-size: calc(14 * var(--u));
+        }
+
         .idx main {
           padding: 0 calc(15 * var(--u)) calc(8 * var(--u));
         }
@@ -1878,7 +2197,7 @@
         .idx .health {
           padding-left: 0;
           border-left: none;
-          border-top: 1px solid;
+          border-top: 1px solid #aaada6;
         }
         .idx .datum {
           font-size: calc(12 * var(--u));
@@ -2144,6 +2463,50 @@
           display: none;
         }
       }
+
+      .controls .tones:not([hidden]) {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        color: var(--muted-ink);
+      }
+      .tones > span {
+        padding-right: 4px;
+        font-size: 11px;
+      }
+      .controls .tones button {
+        padding: 7px;
+        color: var(--muted-ink);
+        font-size: 0;
+        gap: 0;
+      }
+      .controls .tones button span {
+        height: 13px;
+        width: 13px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1px #0002;
+      }
+      .controls .tones button[aria-pressed="true"] span {
+        outline: 1px solid var(--ink);
+        outline-offset: 2px;
+      }
+      @media (max-width: 708px) {
+        .tones > span {
+          display: none;
+        }
+      }
+      @media (max-width: 639px) {
+        .controls .tones button {
+          gap: 6px;
+          color: var(--ink);
+          font-size: 11px;
+          padding-inline: 6px;
+        }
+        .controls .tones button span {
+          width: 10px;
+          height: 10px;
+        }
+      }
       @media print {
         .controls,
         .hint {
@@ -2372,6 +2735,16 @@
           <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
           <path d="M8 16H3v5" />
         </g>
+
+        <g id="l-users">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87" />
+          <circle cx="9" cy="7" r="4" />
+        </g>
+        <g id="l-panel-left">
+          <rect width="18" height="18" x="3" y="3" rx="2" />
+          <path d="M9 3v18" />
+        </g>
+        <g id="l-x"><path d="M18 6 6 18M6 6l12 12" /></g>
         <g id="l-user">
           <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
           <circle cx="12" cy="7" r="4" />
@@ -2393,11 +2766,23 @@
         ><button data-id="3" aria-controls="study-3" aria-keyshortcuts="3" aria-pressed="false">
           <span style="background: #48745a"></span>Folio</button
         ><button data-id="4" aria-controls="study-4" aria-keyshortcuts="4" aria-pressed="false">
-          <span style="background: #ff522b"></span>Index</button
+          <span style="background: #e3623d"></span>Index</button
         ><button data-id="5" aria-controls="study-5" aria-keyshortcuts="5" aria-pressed="false">
           <span style="background: #ac8eff"></span>Vesper
         </button>
       </nav>
+      <div class="tones" role="group" aria-label="Index sidebar color">
+        <span>Sidebar</span>
+        <button data-tone="stone" aria-pressed="true" title="Stone">
+          <span style="background: #e0e1db"></span>Stone
+        </button>
+        <button data-tone="linen" aria-pressed="false" title="Linen">
+          <span style="background: #dec7b2"></span>Linen
+        </button>
+        <button data-tone="graphite" aria-pressed="false" title="Graphite">
+          <span style="background: #343736"></span>Graphite
+        </button>
+      </div>
       <div class="options">
         <button id="all" aria-pressed="false">
           <svg width="14" height="16" fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 18">
@@ -3366,53 +3751,90 @@
         </div>
       </section>
       <section class="stage" aria-label="04  Index   ·   Swiss typography" id="study-4">
-        <div class="ui idx">
-          <aside class="desk">
+        <div class="ui idx" data-tone="stone">
+          <aside id="index-sidebar">
             <div class="row brand">
               <svg aria-hidden="true" class="mark" viewBox="0 0 32 32" fill="currentColor">
-                <path d="M1 1h30v7H1zm0 11h22v8H1zm0 12h14v7H1z" /></svg
-              >Index
+                <path d="M1 1h30v7H1zm0 11h22v8H1zm0 12h14v7H1z" />
+              </svg>
+              <span>Index</span>
+              <button
+                type="button"
+                class="collapse"
+                aria-controls="index-sidebar"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                aria-expanded="true"
+              >
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-panel-left" /></svg
+                ><svg aria-hidden="true" class="ic closeIcon" viewBox="0 0 24 24"><use href="#l-x" /></svg>
+              </button>
             </div>
-            <div class="sideNav">
-              <div class="row on">
-                <span class="mono">01</span>Overview<svg aria-hidden="true" class="ic auto sm" viewBox="0 0 24 24">
-                  <use href="#l-arrow-right" />
-                </svg>
-              </div>
-              <div class="row"><span class="mono">02</span>Files</div>
-              <div class="row"><span class="mono">03</span>Storage</div>
-              <div class="row"><span class="mono">04</span>Network</div>
-              <div class="row"><span class="mono">05</span>Users</div>
-              <div class="row"><span class="mono">06</span>Activity</div>
-              <div class="row"><span class="mono">07</span>Packages</div>
-              <div class="row"><span class="mono">08</span>Settings</div>
-            </div>
+            <nav class="sideNav" aria-label="Index">
+              <button type="button" aria-label="Overview" title="Overview" class="row" aria-current="page">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-layout-grid" /></svg
+                ><span>Overview</span>
+              </button>
+              <button type="button" aria-label="Files" title="Files" class="row">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-folder" /></svg><span>Files</span>
+              </button>
+              <button type="button" aria-label="Storage" title="Storage" class="row">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-hard-drive" /></svg
+                ><span>Storage</span>
+              </button>
+              <button type="button" aria-label="Network" title="Network" class="row">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-network" /></svg
+                ><span>Network</span>
+              </button>
+              <button type="button" aria-label="Users" title="Users" class="row">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-users" /></svg><span>Users</span>
+              </button>
+              <button type="button" aria-label="Activity" title="Activity" class="row">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-activity" /></svg
+                ><span>Activity</span>
+              </button>
+              <button type="button" aria-label="Packages" title="Packages" class="row">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-package" /></svg
+                ><span>Packages</span>
+              </button>
+              <button type="button" aria-label="Settings" title="Settings" class="row">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-settings" /></svg
+                ><span>Settings</span>
+              </button>
+            </nav>
             <div class="spacer">
-              <div class="row sc">
-                <svg aria-hidden="true" class="ic sm" viewBox="0 0 24 24"><use href="#l-command" /></svg>Shortcuts
-              </div>
-              <div class="row account">
-                <span class="av">AM</span>Alex Morgan<svg aria-hidden="true" class="ic sm auto" viewBox="0 0 24 24">
-                  <use href="#l-chevrons-up-down" />
-                </svg>
-              </div>
+              <button type="button" class="row sc" aria-label="Shortcuts" title="Shortcuts">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-command" /></svg
+                ><span>Shortcuts</span>
+              </button>
+              <div class="row account"><span class="av">AM</span><span>Alex Morgan</span></div>
             </div>
           </aside>
+          <button type="button" class="scrim" hidden aria-label="Dismiss navigation"></button>
           <main>
             <div class="row header">
-              <svg aria-hidden="true" class="ic mo" viewBox="0 0 24 24"><use href="#l-menu" /></svg>
+              <button
+                type="button"
+                class="drawerToggle"
+                aria-controls="index-sidebar"
+                aria-label="Open sidebar"
+                aria-expanded="false"
+              >
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-menu" /></svg>
+              </button>
               <div class="row system">
                 Atlas<svg aria-hidden="true" class="ic sm" viewBox="0 0 24 24"><use href="#l-chevron-down" /></svg>
               </div>
               <span class="sub">DS1813+</span>
               <div class="row hl"><i class="dot" style="background: #168443"></i>Healthy</div>
-              <div class="row find auto desk">
+              <button type="button" class="row find auto" aria-label="Search pages">
                 <svg aria-hidden="true" class="ic sm" viewBox="0 0 24 24"><use href="#l-search" /></svg>Search<span
-                  class="mono key"
-                  >⌘ K</span
+                  class="key"
+                  ><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-command" /></svg>K</span
                 >
-              </div>
-              <svg aria-hidden="true" class="ic auto mo" viewBox="0 0 24 24"><use href="#l-search" /></svg
+              </button>
+              <button type="button" class="mobileSearch auto" aria-label="Search pages">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-search" /></svg></button
               ><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-bell" /></svg>
             </div>
             <div class="row bt head">
@@ -3792,7 +4214,29 @@
                 ><svg aria-hidden="true" class="ic sm" viewBox="0 0 24 24"><use href="#l-arrow-up-right" /></svg>
               </div>
             </div>
+            <div class="sampleView" hidden>
+              <div class="row bt head">
+                <h1></h1>
+                <button type="button" class="arrowBack">Back to overview</button>
+              </div>
+              <h2></h2>
+              <div class="pageRows"></div>
+            </div>
           </main>
+          <div class="palette" hidden>
+            <div class="popup" role="dialog" aria-modal="true" aria-label="Search Index">
+              <div class="row prompt">
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-search" /></svg
+                ><input aria-label="Search pages" placeholder="Search pages…" autocomplete="off" /><button
+                  type="button"
+                  class="cancel"
+                >
+                  Esc
+                </button>
+              </div>
+              <div class="commands"></div>
+            </div>
+          </div>
         </div>
       </section>
       <section class="stage" aria-label="05  Vesper   ·   Files and server inspector" id="study-5">
@@ -4207,7 +4651,7 @@
       </section>
     </div>
     <footer class="hint">
-      Static NAS concepts with sample data.
+      NAS prototypes with sample data.
       <span class="hotkeys">Use 1–5 or the arrow keys to switch designs. Press M for the phone view.</span>
     </footer>
     <script>
@@ -4217,9 +4661,230 @@
       const tabs = [...controls.querySelectorAll("[data-id]")];
       const phone = document.getElementById("phone");
       const all = document.getElementById("all");
-      let current = 1;
+
+      // Index has its own navigation state. All data is local to the study.
+      const index = document.querySelector("#study-4 .idx");
+      const indexSidebar = index.querySelector("aside");
+      const indexMain = index.querySelector("main");
+      const tones = document.querySelector(".tones");
+      const collapse = index.querySelector(".collapse");
+      const drawer = index.querySelector(".drawerToggle");
+      const scrim = index.querySelector(".scrim");
+      const palette = index.querySelector(".palette");
+      const query = palette.querySelector("input");
+      const destinations = [...index.querySelectorAll(".sideNav button")];
+      const phoneSize = () => index.parentElement.clientWidth <= 534;
+      const view = index.querySelector(".sampleView");
+      const overview = [...indexMain.children].filter((x) => !x.classList.contains("header") && x !== view);
+      const pages = {
+        Files: [
+          "Shared folders",
+          "folder",
+          [
+            ["Media", "4 hours ago", "6.2 TB"],
+            ["Backups", "4 minutes ago", "4.1 TB"],
+            ["Documents", "Yesterday", "2.0 TB"],
+            ["Photos", "18 minutes ago", "1.3 TB"],
+            ["Home", "Yesterday", "320 MB"],
+            ["Projects", "Yesterday", "154 MB"],
+            ["Incoming", "Today", "Empty"],
+          ],
+        ],
+        Storage: [
+          "Volume 1 · SHR-1",
+          "hard-drive",
+          [34, 35, 33, 36, 36, 35, 34, 33].map((temp, i) => ["Drive " + (i + 1), temp + "°C", "Healthy"]),
+        ],
+        Network: [
+          "Interfaces",
+          "network",
+          [
+            ["LAN 1", "192.168.1.24", "Connected"],
+            ["LAN 2", "No cable", "Offline"],
+          ],
+        ],
+        Users: [
+          "Local accounts",
+          "user",
+          [
+            ["Alex Morgan", "Administrators", "Online"],
+            ["Casey Lin", "Users", "Offline"],
+            ["Jamie Park", "Users", "Online"],
+          ],
+        ],
+        Activity: [
+          "Recent events",
+          "activity",
+          [
+            ["Backup completed", "Hyper Backup", "4 min ago"],
+            ["12 photos uploaded", "File Station", "18 min ago"],
+            ["Alex signed in", "Web browser", "32 min ago"],
+          ],
+        ],
+        Packages: [
+          "Installed packages",
+          "package",
+          ["File Station", "Hyper Backup", "Snapshot Replication", "Cloud Sync", "Docker"].map((name) => [
+            name,
+            "Synology",
+            "Running",
+          ]),
+        ],
+        Settings: [
+          "Control panel",
+          "settings",
+          [
+            ["Shared folders", "Volume 1", "7 folders"],
+            ["Users & groups", "Local accounts", "3 users"],
+            ["Network", "LAN 1", "Connected"],
+            ["Hardware & power", "Fan speed", "Quiet mode"],
+            ["Update & restore", "DSM", "7.1.1"],
+          ],
+        ],
+      };
+      function toggleDrawer(open) {
+        index.classList.toggle("drawer", open);
+        scrim.hidden = !open;
+        drawer.setAttribute("aria-expanded", String(open));
+        indexMain.inert = open;
+        if (open) collapse.focus({ preventScroll: true });
+      }
+      function updateCollapse() {
+        const rail = index.classList.contains("iconOnly");
+        collapse.title = phoneSize() ? "Close sidebar" : rail ? "Expand sidebar" : "Collapse sidebar";
+        collapse.setAttribute("aria-label", collapse.title);
+        collapse.setAttribute("aria-expanded", String(phoneSize() || !rail));
+      }
+      function goTo(btn) {
+        const page = btn.getAttribute("aria-label");
+        destinations.forEach((el) => el.removeAttribute("aria-current"));
+        btn.setAttribute("aria-current", "page");
+        toggleDrawer(false);
+        closePalette();
+        overview.forEach((el) => (el.hidden = page !== "Overview"));
+        view.hidden = page === "Overview";
+        if (!view.hidden) {
+          const [title, icon, items] = pages[page];
+          view.querySelector("h1").textContent = page;
+          view.querySelector("h2").textContent = title;
+          const rows = view.querySelector(".pageRows");
+          rows.replaceChildren();
+          const glyph = btn.querySelector("svg").cloneNode(true);
+          glyph.querySelector("use").setAttribute("href", "#l-" + icon);
+          for (const values of items) {
+            const line = document.createElement("div");
+            line.className = "row pageLine";
+            line.append(glyph.cloneNode(true));
+            values.forEach((s, i) => {
+              const value = document.createElement("span");
+              value.textContent = s;
+              value.className = ["", "sub", "auto"][i];
+              line.append(value);
+            });
+            rows.append(line);
+          }
+        }
+        if (phoneSize()) drawer.focus({ preventScroll: true });
+      }
+      const commandList = palette.querySelector(".commands");
+      let matches = [],
+        highlight = 0,
+        previousFocus;
+      function filterCommands() {
+        matches = destinations.filter((btn) =>
+          btn.textContent.toLowerCase().includes(query.value.trim().toLowerCase()),
+        );
+        commandList.replaceChildren();
+        matches.forEach((item, i) => {
+          const option = item.cloneNode(true);
+          option.className = i === highlight ? "selected" : "";
+          option.removeAttribute("aria-current");
+          option.addEventListener("click", () => goTo(item));
+          commandList.append(option);
+        });
+        if (!matches.length) {
+          const message = document.createElement("div");
+          message.className = "empty";
+          message.textContent = "No matches";
+          commandList.append(message);
+        }
+      }
+      function openPalette() {
+        previousFocus = document.activeElement;
+        toggleDrawer(false);
+        indexSidebar.inert = indexMain.inert = true;
+        query.value = "";
+        palette.hidden = false;
+        highlight = 0;
+        filterCommands();
+        query.focus({ preventScroll: true });
+      }
+      function closePalette() {
+        if (palette.hidden) return;
+        indexSidebar.inert = indexMain.inert = false;
+        palette.hidden = true;
+        previousFocus?.focus({ preventScroll: true });
+      }
+      query.addEventListener("input", () => {
+        highlight = 0;
+        filterCommands();
+      });
+      query.addEventListener("keydown", (e) => {
+        if (!matches.length) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          highlight = (highlight + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+          filterCommands();
+        } else if (e.key === "Enter") goTo(matches[highlight]);
+      });
+      palette.addEventListener("keydown", (e) => {
+        if (e.key !== "Tab") return;
+        const last = palette.querySelector(".commands button:last-child") || palette.querySelector(".cancel");
+        if (e.shiftKey && e.target === query) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && e.target === last) {
+          e.preventDefault();
+          query.focus();
+        }
+      });
+      palette.addEventListener("click", (e) => {
+        if (e.target === palette || e.target.closest(".cancel")) closePalette();
+      });
+      index.querySelectorAll(".sc,.find,.mobileSearch").forEach((btn) => btn.addEventListener("click", openPalette));
+      destinations.forEach((btn) => btn.addEventListener("click", () => goTo(btn)));
+      index.querySelector(".arrowBack").addEventListener("click", () => goTo(destinations[0]));
+      collapse.addEventListener("click", () => {
+        if (phoneSize()) {
+          toggleDrawer(false);
+          drawer.focus({ preventScroll: true });
+        } else index.classList.toggle("iconOnly");
+        updateCollapse();
+      });
+      drawer.addEventListener("click", () => toggleDrawer(true));
+      scrim.addEventListener("click", () => {
+        toggleDrawer(false);
+        drawer.focus({ preventScroll: true });
+      });
+      tones.querySelectorAll("button").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          closePalette();
+          index.dataset.tone = btn.dataset.tone;
+          tones.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(btn === b)));
+          if (phoneSize()) toggleDrawer(true);
+        }),
+      );
+      new ResizeObserver(() => {
+        if (!phoneSize() && index.classList.contains("drawer")) toggleDrawer(false);
+        updateCollapse();
+      }).observe(index);
+
+      let current;
       function show(id, scroll = true) {
         current = id;
+        tones.hidden = id !== 4 && id !== 0;
+        closePalette();
+        toggleDrawer(false);
         designs.forEach((design, k) => {
           design.hidden = !!id && id !== k + 1;
         });
@@ -4231,6 +4896,8 @@
         if (scroll) window.scrollTo(0, 0);
       }
       function resize() {
+        toggleDrawer(false);
+        closePalette();
         phone.setAttribute("aria-pressed", String(studies.classList.toggle("mobile")));
         window.scrollTo(0, 0);
       }
@@ -4238,13 +4905,35 @@
       all.addEventListener("click", () => show(current ? 0 : 1));
       phone.addEventListener("click", resize);
       document.addEventListener("keydown", (event) => {
+        if (current === 4 || current === 0) {
+          if (event.key === "Escape") {
+            if (!palette.hidden) closePalette();
+            else if (index.classList.contains("drawer")) {
+              toggleDrawer(false);
+              drawer.focus({ preventScroll: true });
+            }
+            return;
+          }
+          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+            event.preventDefault();
+            if (palette.hidden) openPalette();
+            else closePalette();
+            return;
+          }
+          if (!palette.hidden) return;
+          if (event.key === "[" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            if (phoneSize()) toggleDrawer(!index.classList.contains("drawer"));
+            else collapse.click();
+            return;
+          }
+        }
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         if (/^[1-5]$/.test(event.key)) show(Number(event.key));
         if (event.key === "ArrowLeft") show((((current || 1) + 3) % 5) + 1);
         if (event.key === "ArrowRight") show((current % 5) + 1);
         if (event.key.toLowerCase() === "m" && phone.offsetWidth) resize();
       });
-      show(1, false);
+      show(4, false);
     </script>
     <!--
 ISC License
