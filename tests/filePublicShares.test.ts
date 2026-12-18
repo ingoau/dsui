@@ -1,8 +1,9 @@
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { DSM, HttpError } from '../server/dsm.ts'
+import { fileOperation } from '../server/files.ts'
 import { guestURL, handlePublicShare, publicShareOperation } from '../server/publicShares.ts'
 
 test('file request links require verified upload-only mode, and unexpected read links are revoked', async () => {
@@ -31,18 +32,20 @@ test('file request links require verified upload-only mode, and unexpected read 
   await assert.rejects(publicShareOperation(c, 'fileRequest', { ...body, path: '/A/../B' }))
 })
 
-test('guest download uses only new portal cookies, protects the public origin and never forwards DSM pages as files', async (t) => {
+async function guestFixture(t: TestContext) {
   const origin = 'https://guests.test'
   const old = { ...process.env }
   const visits: { url: string; cookie?: string }[] = []
-  let accessible = true
+  const portal = { status: 200, accessible: true }
   const fake = createServer((req, res) => {
     visits.push({ url: req.url!, cookie: req.headers.cookie })
-    if (req.url === '/sharing/token') {
+    if (req.url === '/sharing/token' || req.url === '/fbsharing/token') {
+      res.statusCode = portal.status
+      if (portal.status === 302) res.setHeader('Location', '/unexpected')
       res.setHeader('set-cookie', 'visitor=temporary; Path=/; HttpOnly')
       return res.end('public portal')
     }
-    if (!accessible) return res.end('<html>Access denied</html>')
+    if (!portal.accessible) return res.end('<html>Access denied</html>')
     res.setHeader('Content-Disposition', 'attachment; filename="test"')
     res.setHeader('Set-Cookie', 'ds=not-for-the-guest')
     res.end('downloaded data')
@@ -75,16 +78,65 @@ test('guest download uses only new portal cookies, protects the public origin an
   const port = local.port
   const example = { id: 'token', url: 'https://nas.test/sharing/token', path: '/Media/Project file.txt' }
   const issue = (extra: object = {}) => guestURL({ ...example, ...extra }).publicURL?.split('#public/')[1]
-  const token = issue()
-  assert.ok(token)
-  assert.equal(issue({ url: example.url + '?sid=private' }), undefined)
-  assert.equal(issue({ url: 'javascript:alert(1)' }), undefined)
   function get(token: string, site = origin, op = 'publicShareDownload') {
     return fetch('http://127.0.0.1:' + port + '/' + op, {
       method: 'POST',
       headers: { origin: site, 'x-dsui': '1', 'x-dsui-share': token, cookie: 'dsui=admin' },
     })
   }
+  return { issue, get, visits, portal, example, origin, port, nas: process.env.DSM_URL }
+}
+
+test('initial guest view checks only the configured NAS and trusts explicit missing or gone responses', async (t) => {
+  const { issue, get, visits, portal, origin, nas } = await guestFixture(t)
+  for (const path of ['/sharing/token', '/fbsharing/token']) {
+    const token = issue({ url: nas + path })!
+    for (const status of [404, 410, 302, 401, 403, 503, 200]) {
+      portal.status = status
+      const response = await get(token, origin, 'publicShare')
+      assert.equal(response.status, status === 404 || status === 410 ? 404 : 200)
+      assert.equal(response.headers.get('set-cookie'), null)
+      assert.deepEqual(visits.splice(0), [{ url: path, cookie: undefined }])
+    }
+  }
+  portal.status = 401
+  for (const option of [{ has_password: true }, { file_request: true }]) {
+    const token = issue({ url: nas + '/sharing/token', ...option })!
+    const metadata = (await (await get(token, origin, 'publicShare')).json()) as Record<string, unknown>
+    assert.equal(metadata.direct, false)
+    assert.equal(metadata.portal, nas + '/sharing/token')
+  }
+})
+
+test('successful owner revocation invalidates every guest token and outstanding download ticket', async (t) => {
+  const { issue, get, visits, portal, port, nas } = await guestFixture(t)
+  const owner = new DSM(nas)
+  const host = 'http://127.0.0.1:' + port
+  process.env.DSUI_PUBLIC_ORIGIN = host
+  const token = issue()!
+  const another = issue({ url: nas + '/sharing/token' })!
+  const ticket = (await (await get(token, host, 'publicShareTicket')).json()) as { ticket: string }
+  owner.call = async () => ({ links: [{ id: 'token', error: 403 }] })
+  await assert.rejects(fileOperation(owner, 'fileUnshare', { id: 'token' }), /revoke/)
+  assert.equal((await get(token, host, 'publicShare')).status, 200)
+  assert.equal(visits.length, 0)
+  owner.call = async () => ({})
+  await fileOperation(owner, 'fileUnshare', { id: 'token' })
+  assert.equal(portal.status, 200)
+  for (const link of [token, another]) {
+    assert.equal((await get(link, host, 'publicShare')).status, 404)
+    assert.equal((await get(link, host, 'publicShareTicket')).status, 404)
+  }
+  assert.equal((await fetch(host + '/publicShareDownload/' + ticket.ticket)).status, 404)
+  assert.equal(visits.length, 0)
+})
+
+test('guest download uses only new portal cookies, protects the public origin and never forwards DSM pages as files', async (t) => {
+  const { issue, get, visits, portal, example, origin, port } = await guestFixture(t)
+  const token = issue()
+  assert.ok(token)
+  assert.equal(issue({ url: example.url + '?sid=private' }), undefined)
+  assert.equal(issue({ url: 'javascript:alert(1)' }), undefined)
   assert.equal((await get(token, 'https://untrusted.test')).status, 403)
   assert.equal((await get('broken')).status, 404)
   assert.equal((await get(issue({ date_expired: '2001-01-01' })!)).status, 404)
@@ -102,9 +154,9 @@ test('guest download uses only new portal cookies, protects the public origin an
     { url: '/sharing/token', cookie: undefined },
     { url: '/fsdownload/token/Project%20file.txt', cookie: 'visitor=temporary' },
   ])
-  accessible = false
+  portal.accessible = false
   assert.equal((await get(token)).status, 409)
-  accessible = true
+  portal.accessible = true
   const host = 'http://127.0.0.1:' + port
   process.env.DSUI_PUBLIC_ORIGIN = host
   assert.equal((await get(issue({ has_password: true })!, host, 'publicShareTicket')).status, 409)

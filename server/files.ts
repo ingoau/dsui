@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http'
 import { DSM, HttpError, listFiles, transport } from './dsm.ts'
-import { guestURL, requestLink } from './publicShares.ts'
+import { guestURL, requestLink, revokeGuestShare } from './publicShares.ts'
 import { browserDsmLink } from './urls.ts'
 import { DownloadTickets } from './downloadTickets.ts'
 
@@ -136,7 +136,7 @@ export async function fileOperation(c: DSM, op: string, b: any) {
       return (result.links || []).filter((l: any) => l.url && !l.error).map(link)
     }
     case 'fileUnshare':
-      await c.call(sharing, 'delete', { id: id(b.id) }, 3)
+      await revokeGuestShare(c, id(b.id))
       return {}
     case 'fileTransfer': {
       check(['copy', 'move', 'delete'].includes(b.action))

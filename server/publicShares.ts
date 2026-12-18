@@ -7,6 +7,7 @@ import { browserDsmLink } from './urls.ts'
 import { DownloadTickets } from './downloadTickets.ts'
 
 const sharing = 'SYNO.FileStation.Sharing'
+const sharingPath = /^\/(?:fb)?sharing\/[\w-]+\/?$/
 export const publicShareOps = new Set(['fileRequest'])
 const secret = process.env.DSUI_PUBLIC_SHARE_KEY
 const stable = !!secret && secret.length >= 32
@@ -25,6 +26,38 @@ type GuestLink = {
 }
 function fail(): never {
   throw new HttpError(404, 'This link is unavailable or has expired.')
+}
+
+// Some DSM versions serve a generic 200 portal even for deleted shares.
+// Remember successful revocations for immediate feedback across all tokens
+// for that link. DSM still authorizes each download after eviction or restart.
+const revoked = new Set<string>()
+export async function revokeGuestShare(c: DSM, id: string) {
+  const result = await c.call(sharing, 'delete', { id }, 3)
+  if (result?.links?.some((item: any) => item.error))
+    throw new HttpError(409, 'File Station could not revoke this link.')
+  revoked.add(c.base.replace(/\/$/, '') + '/' + id)
+  if (revoked.size > 4096) revoked.delete(revoked.values().next().value!)
+}
+
+function checkRevocation(link: GuestLink) {
+  if (revoked.has(link.nas + '/' + link.id)) fail()
+}
+
+async function checkPortal(link: GuestLink) {
+  // Only the NAS's own portal can give a reliable answer. An external sharing
+  // host may route the same path differently. Never follow redirects or use
+  // the guest's credentials when checking the configured NAS.
+  const portal = new URL(link.portal)
+  if (portal.origin !== new URL(link.nas).origin || !sharingPath.test(portal.pathname)) return
+  const response = await fetch(link.nas + portal.pathname, {
+    ...transport,
+    redirect: 'manual',
+    credentials: 'omit',
+    signal: AbortSignal.timeout(3000),
+  }).catch(() => undefined)
+  await response?.body?.cancel().catch(() => {})
+  if (response?.status === 404 || response?.status === 410) fail()
 }
 
 function seal(link: GuestLink) {
@@ -76,7 +109,7 @@ export function guestURL(item: any) {
     portal.password ||
     portal.search ||
     portal.hash ||
-    !/^\/(?:fb)?sharing\/[\w-]+\/?$/.test(portal.pathname) ||
+    !sharingPath.test(portal.pathname) ||
     !filename ||
     /[/\\\x00-\x1f]/.test(filename) ||
     filename === '.' ||
@@ -163,6 +196,7 @@ export async function publicShareOperation(c: DSM, op: string, b: any) {
 }
 
 async function guestDownload(link: GuestLink, res: ServerResponse) {
+  checkRevocation(link)
   if (link.request || link.password) throw new HttpError(409, 'Open File Station to continue.')
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -223,9 +257,11 @@ export async function handlePublicShare(op: string, req: IncomingMessage, res: S
   const token = req.headers['x-dsui-share']
   if (typeof token !== 'string' || token.length > 6000 || !/^[\w-]+$/.test(token)) fail()
   const link = open(token)
+  checkRevocation(link)
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Referrer-Policy', 'no-referrer')
   if (op === 'publicShare') {
+    await checkPortal(link)
     res.setHeader('Content-Type', 'application/json')
     res.end(
       JSON.stringify({
