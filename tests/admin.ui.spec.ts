@@ -5,12 +5,12 @@ test.use({
   serviceWorkers: 'block',
 })
 
-async function open(page: Page, hash: string) {
+async function open(page: Page, hash: string, user = 'alex') {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
     expect(url.origin).toBe('https://dsui.test')
     if (url.pathname === '/api/session')
-      return route.fulfill({ json: { mode: 'demo', user: 'alex', admin: true, url: '' } })
+      return route.fulfill({ json: { mode: 'demo', user, admin: true, url: '' } })
     expect(url.pathname).not.toMatch(/^\/api\//)
     return route.fulfill({ path: 'dist' + (url.pathname === '/' ? '/index.html' : url.pathname) })
   })
@@ -18,6 +18,22 @@ async function open(page: Page, hash: string) {
 }
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+
+test('a mixed-case login hides its own disable and administrator removal actions', async ({ page }) => {
+  await open(page, 'users', 'Alex')
+  const me = page.locator('.adminItem').filter({ hasText: 'alex' })
+  await expect(me.getByRole('button', { name: 'Edit alex' })).toBeVisible()
+  await expect(me.getByRole('button', { name: 'Disable' })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Groups' }).click()
+  await page
+    .locator('.adminItem')
+    .filter({ hasText: 'administrators' })
+    .getByRole('button', { name: 'Members' })
+    .click()
+  const row = page.getByRole('dialog').locator('.row').filter({ hasText: 'alex' })
+  await expect(row).toContainText('Member')
+  await expect(row.getByRole('button', { name: 'Remove' })).toHaveCount(0)
+})
 
 test('edit a power schedule and confirm before applying', async ({ page }) => {
   await open(page, 'control/powerSchedule')

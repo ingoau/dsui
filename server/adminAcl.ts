@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { DSM, HttpError, reads } from './dsm.ts'
+import { canonicalAccount } from './model.ts'
 import { bool, check, confirm, field, list, one, text, type Screen, type RecordData } from './access.ts'
 
 const rights = [
@@ -66,6 +67,7 @@ export async function acl(c: DSM, b: RecordData): Promise<Screen> {
     typeof state.is_inherited === 'boolean' &&
     !share.is_force_readonly &&
     share.encryption !== 1
+  const protectedNames = [canonicalAccount(c.user), 'administrators', 'admin']
   const rows = all.map((r) => ({
     name: text(r.owner_name),
     owner: text(r.owner_type),
@@ -76,7 +78,7 @@ export async function acl(c: DSM, b: RecordData): Promise<Screen> {
       r.level !== 0 ||
       r.owner_is_internal === true ||
       !['user', 'group'].includes(r.owner_type) ||
-      [c.user.toLowerCase(), 'administrators', 'admin'].includes(text(r.owner_name).toLowerCase()) ||
+      protectedNames.includes(canonicalAccount(text(r.owner_name))) ||
       !rights.every((k) => typeof r.permission?.[k] === 'boolean') ||
       !inheritance.every((k) => typeof r.inherit?.[k] === 'boolean'),
     ...Object.fromEntries(rights.map((k) => [k, r.permission?.[k] === true])),
@@ -136,7 +138,7 @@ export async function acl(c: DSM, b: RecordData): Promise<Screen> {
           const owner_type = one(d.owner, ['user', 'group'])
           const owner_name = field(d.name, 'local account')
           check(
-            ![c.user.toLowerCase(), 'administrators', 'admin'].includes(owner_name.toLowerCase()),
+            !protectedNames.includes(canonicalAccount(owner_name)),
             'Edit administrator permissions in DSM.',
           )
           const kind = owner_type === 'group' ? 'groups' : 'users'

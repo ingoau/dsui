@@ -2,6 +2,27 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DSM } from '../server/dsm.ts'
 import { access } from '../server/access.ts'
+import { operation } from '../server/operations.ts'
+
+test('a differently cased login cannot disable or demote itself', async () => {
+  const c = new DSM('https://example.invalid')
+  c.admin = true
+  c.user = 'Alex'
+  const calls: string[] = []
+  c.call = async (api, method, params: any) => {
+    calls.push(api + '.' + method)
+    if (method === 'set') assert.equal(params.name, 'Jamie')
+    return {}
+  }
+  await assert.rejects(operation(c, 'account', { name: 'alex', disabled: true }), /own account/)
+  await assert.rejects(
+    operation(c, 'membership', { user: 'alex', group: 'Administrators', member: false }),
+    /own administrator access/,
+  )
+  assert.deepEqual(calls, [])
+  await operation(c, 'account', { name: 'Jamie', disabled: true })
+  assert.deepEqual(calls, ['SYNO.Core.User.set'])
+})
 
 test('Access requires a current revision and confirmation before changing a share', async () => {
   const c = new DSM('https://example.invalid')

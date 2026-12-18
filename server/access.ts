@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isIP } from 'node:net'
 import { DSM, HttpError, reads } from './dsm.ts'
+import { canonicalAccount, sameAccount } from './model.ts'
 
 // Keep transport objects and opaque fields on the server. Only the display
 // projection and a revision travel to the browser. This is particularly
@@ -195,8 +196,8 @@ async function permissions(c: DSM, b: RecordData): Promise<Screen> {
     readOnly:
       !!r.is_custom ||
       !!r.is_admin ||
-      (text(r.name).toLowerCase() === c.user.toLowerCase() && b.groups !== true) ||
-      (text(r.name).toLowerCase() === 'administrators' && b.groups === true),
+      (sameAccount(text(r.name), c.user) && b.groups !== true) ||
+      (canonicalAccount(text(r.name)) === 'administrators' && b.groups === true),
   }))
   const custom = all.some((r) => r.is_custom)
   return {
@@ -315,14 +316,15 @@ async function accounts(c: DSM, group = false): Promise<Screen> {
     )
     return all
   }
-  const reserved = group ? ['administrators', 'users', 'http'] : ['admin', 'guest', c.user.toLowerCase()]
+  const reserved = group ? ['administrators', 'users', 'http'] : ['admin', 'guest', canonicalAccount(c.user)]
   const rows = (await read()).map((r) => ({
     name: text(r.name),
     email: text(r.email),
     description: text(r.description),
     expired: text(r.expired),
-    self: !group && text(r.name).toLowerCase() === c.user.toLowerCase(),
-    removable: !!r.name && !r.is_system && !r.is_internal && !reserved.includes(text(r.name).toLowerCase()),
+    self: !group && sameAccount(text(r.name), c.user),
+    removable:
+      !!r.name && !r.is_system && !r.is_internal && !reserved.includes(canonicalAccount(text(r.name))),
   }))
   return {
     rows,

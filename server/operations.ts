@@ -8,7 +8,7 @@ import { protection } from './protection.ts'
 import { fileOperation, fileOps } from './files.ts'
 import { DSM, HttpError, listFiles, normalize, reads } from './dsm.ts'
 import { panels, cleanSettings, validValue } from './settings.ts'
-import type { Resource } from './model.ts'
+import { canonicalAccount, sameAccount, type Resource } from './model.ts'
 function requireValue(ok: unknown, msg = 'Invalid parameters.'): asserts ok {
   if (!ok) throw new HttpError(400, msg)
 }
@@ -220,19 +220,22 @@ export async function operation(c: DSM, op: string, b: any) {
     case 'createGroup':
       await c.call('SYNO.Core.Group', 'create', { name: name(b.name), description: String(b.description) }, 1)
       break
-    case 'account':
-      requireValue(typeof b.disabled === 'boolean' && b.name !== c.user)
-      await c.call('SYNO.Core.User', 'set', { name: name(b.name), expired: b.disabled ? 'now' : 'normal' }, 1)
+    case 'account': {
+      const user = name(b.name)
+      requireValue(typeof b.disabled === 'boolean')
+      requireValue(!sameAccount(user, c.user), 'You cannot disable your own account here.')
+      await c.call('SYNO.Core.User', 'set', { name: user, expired: b.disabled ? 'now' : 'normal' }, 1)
       break
+    }
     case 'membership': {
       const group = name(b.group),
         user = name(b.user)
       requireValue(
-        typeof b.member === 'boolean' && group !== 'users',
+        typeof b.member === 'boolean' && canonicalAccount(group) !== 'users',
         'The default users group is automatic.',
       )
       requireValue(
-        !(user === c.user && group === 'administrators' && !b.member),
+        !(sameAccount(user, c.user) && canonicalAccount(group) === 'administrators' && !b.member),
         'You cannot remove your own administrator access here.',
       )
       const task = await c.call(
@@ -251,7 +254,7 @@ export async function operation(c: DSM, op: string, b: any) {
       }
       const updated = await c.call('SYNO.Core.Group.Member', 'list', { group, ingroup: true }, 1)
       requireValue(
-        updated.users.some((m: any) => m.name === user) === b.member,
+        updated.users.some((m: any) => typeof m.name === 'string' && sameAccount(m.name, user)) === b.member,
         'Membership unconfirmed. Reopen the group to check its status.',
       )
       return { users: updated.users.map((u: any) => ({ name: u.name })) }

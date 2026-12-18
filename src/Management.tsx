@@ -40,7 +40,7 @@ import {
 } from './ui'
 import { HealthCard, Traffic, Resources, ActivityRow } from './Dashboard'
 import { go, nice, bytes } from './format'
-import type { Data } from '../server/model.ts'
+import { canonicalAccount, sameAccount, type Data } from '../server/model.ts'
 const panels = [...settings, ...adminPanels]
 const writeScreens = new Set(['powerSchedule', 'cert', 'reverse', 'ethernet', 'bonds'])
 const adminScreens = new Set([...writeScreens, 'rules', 'webhooks'])
@@ -434,16 +434,21 @@ export function ControlPanel({ search }: { search: SettingsFilter }) {
   return current ? <SettingsPanel key={part} panel={current} /> : <PanelIndex search={search} />
 }
 function Members({ name, close }: { name: string; close: () => void }) {
-  const { run, data } = useApp()
+  const { run, data, session } = useApp()
+  const group = canonicalAccount(name)
   const { data: values, error, refetch } = useDetail('members', name, false)
+  const members = Array.isArray(values?.users)
+    ? new Set(values.users.map((m: any) => canonicalAccount(String(m.name ?? m))))
+    : null
   return (
     <Dialog title={name + ' · Members'} close={close} wide>
       {!values || error ? (
         <ErrorBox error={error?.message} retry={() => void refetch()} />
-      ) : Array.isArray(values.users) ? (
+      ) : members ? (
         <>
           {(data.users ?? []).map((u) => {
-            const member = values.users.some((m: any) => (m.name || m) === u.name)
+            const member = members.has(canonicalAccount(u.name))
+            const ownAdmin = member && group === 'administrators' && sameAccount(u.name, session.user)
             return (
               <div key={u.name} className="row">
                 <UserRound />
@@ -452,7 +457,7 @@ function Members({ name, close }: { name: string; close: () => void }) {
                   <small>{u.description}</small>
                 </div>
                 {member && <Status value="Member" />}
-                {name !== 'users' && (
+                {group !== 'users' && !ownAdmin && (
                   <Action
                     label={member ? 'Remove' : 'Add'}
                     danger={member}
@@ -624,7 +629,7 @@ function ListView({ kind }: { kind: ManagedKind }) {
                       >
                         Edit
                       </button>
-                      {r.name !== session.user && (
+                      {!sameAccount(r.name, session.user) && (
                         <Action
                           label={r.disabled ? 'Enable' : 'Disable'}
                           title={(r.disabled ? 'Enable ' : 'Disable ') + r.name + '?'}

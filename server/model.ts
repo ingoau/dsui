@@ -24,6 +24,11 @@ export type Share = { name: string; description: string; volume: string; bin: bo
 export type Entry = { path: string; name: string; folder: boolean; size: number; modified: number }
 export type Log = { time: number; user: string; message: string; level: string }
 export type Account = { name: string; email?: string; description: string; disabled?: boolean }
+// DSM can return a different spelling from the one used at sign-in. Keep the
+// original for display and requests, but compare principals consistently.
+export const canonicalAccount = (name: string) => name.normalize('NFKC').trim().toLowerCase()
+export const sameAccount = (a: string, b: string) => canonicalAccount(a) === canonicalAccount(b)
+
 export type Data = {
   system: {
     name: string
