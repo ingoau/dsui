@@ -1676,7 +1676,7 @@ progress::-webkit-progress-bar {
   background: var(--track);
 }
 progress::-webkit-progress-value {
-  background: var(--teal);
+  background: var(--chart, var(--accent));
 }
 .panels {
   columns: 3;

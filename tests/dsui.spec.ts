@@ -125,3 +125,65 @@ test('pinned apps and command results open DSUI tools directly', async ({ page }
   await expect(page).toHaveURL(/#packages\/photos$/)
   await expect(page.getByRole('heading', { name: 'Synology Photos' })).toBeVisible()
 })
+
+test('a permitted DSM portal opens inside the shell without sharing the DSUI session', async ({ page }) => {
+  const visits: string[] = []
+  await page.route('**/*', async (route) => {
+    const req = route.request(),
+      u = new URL(req.url())
+    if (u.origin === 'https://fixture.test') {
+      visits.push(u.pathname)
+      const headers = await req.allHeaders()
+      expect(headers.cookie).toBeUndefined()
+      expect(headers.referer).toBeUndefined()
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Task details</h1>' })
+    }
+    expect(u.origin).toBe('https://dsui.test')
+    if (u.pathname === '/api/session')
+      return route.fulfill({
+        json: {
+          user: 'sample',
+          admin: false,
+          mode: 'live',
+          url: 'https://fixture.test',
+          apis: [],
+          apps: [
+            {
+              id: 'Tools',
+              title: 'Reports',
+              launch: 'tool.Reports',
+              url: 'https://fixture.test/webman/3rdparty/Tools/report.html',
+            },
+            {
+              id: 'Tools:tool.Docs',
+              title: 'Documentation',
+              launch: 'tool.Docs',
+              url: 'https://fixture.test:8443/docs',
+            },
+          ],
+        },
+      })
+    if (u.pathname.startsWith('/api/'))
+      return route.fulfill({ json: demo[u.pathname.slice(5) as keyof typeof demo] || {} })
+    return route.fulfill({ path: 'dist' + (u.pathname === '/' ? '/index.html' : u.pathname) })
+  })
+  await page
+    .context()
+    .addCookies([{ name: 'harbor', value: 'fixture-session', url: 'https://dsui.test', httpOnly: true }])
+  await page.goto('https://dsui.test/#apps')
+  await expect(page.getByRole('button', { name: 'View here' })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Open site' }).last()).toHaveAttribute(
+    'href',
+    'https://fixture.test:8443/docs',
+  )
+  expect(visits).toHaveLength(0)
+  await click(page, 'View here')
+  await expect(page.frameLocator('iframe').getByRole('heading')).toHaveText('Task details')
+  expect(visits).toEqual(['/webman/3rdparty/Tools/report.html'])
+  await expect(page.locator('iframe')).toHaveAttribute(
+    'sandbox',
+    /^allow-forms allow-scripts allow-same-origin allow-downloads$/,
+  )
+  await click(page, '← All applications')
+  await expect(page.locator('iframe')).toHaveCount(0)
+})

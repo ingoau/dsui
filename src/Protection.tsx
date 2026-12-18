@@ -677,7 +677,7 @@ export default function Protection() {
               key={id}
               href={id === 'backup' ? '#protection' : '#protection/' + id}
               className="btn"
-              aria-current={tab === id ? 'page' : 'false'}
+              aria-current={tab === id ? 'page' : undefined}
             >
               {title}
             </a>

@@ -73,6 +73,10 @@
   padding: 0 0 8px;
   justify-content: flex-start;
 }
+.protectPage .protectTabs .btn {
+  width: auto;
+  margin-top: 0;
+}
 .protectTabs .btn[aria-current='page'] {
   background: var(--ink);
   color: var(--card);

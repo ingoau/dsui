@@ -44,6 +44,12 @@ test('inspect a drive and confirm a S.M.A.R.T. test, then start and pause a scru
 
 test('browse a version, select a recovery share and verify typed file confirmation', async ({ page }) => {
   await demo(page, 'protection')
+  const tabs = page.locator('.protectTabs a')
+  await expect(tabs).toHaveCount(3)
+  await expect(page.locator('.protectTabs [aria-current]')).toHaveText('Backups')
+  expect(
+    await tabs.evaluateAll((nodes) => new Set(nodes.map((tab) => tab.getBoundingClientRect().y)).size),
+  ).toBe(1)
   await press(page, 'Browse versions')
   await page.locator('.protectScroll').getByRole('button', { name: 'Media' }).click()
   await press(page, 'Restore')
