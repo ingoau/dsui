@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import { panels as settings, options, validValue, type Panel } from '../server/settings.ts'
 import { AccessDialog, AdminLink, AdminTable } from './Admin'
-import { isAdmin } from './navigation'
+import { isAdmin, sidebarTitle } from './navigation'
 import { adminPanels, type AdminArea } from './AdminFields'
 import {
   useApp,
@@ -283,7 +283,7 @@ function matchingPanels(filter: string, group?: string) {
   const words = filter.toLowerCase().trim().split(/\s+/)
   return panels.filter((p) => {
     if (group && p.group !== group) return false
-    const text = [p.title, p.group, p.api, ...p.edit.map(fieldLabel)].join(' ').toLowerCase()
+    const text = [p.title, sidebarTitle(p), p.group, p.api, ...p.edit.map(fieldLabel)].join(' ').toLowerCase()
     return words.every((word) => text.includes(word))
   })
 }
@@ -351,7 +351,7 @@ export function SettingsNav({
                   aria-current={part === p.id ? 'page' : undefined}
                   onClick={close}
                 >
-                  {p.title}
+                  {sidebarTitle(p)}
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <span className="muted">Unavailable</span>
                   ) : (

@@ -16,6 +16,7 @@ import {
   Plus,
   Search,
   Settings2,
+  UserRound,
   X,
   ListChecks,
 } from 'lucide-react'
@@ -440,15 +441,12 @@ export function Sidebar({
             </button>
             <div className="dsProfile">
               <button title={user} onClick={() => open('account')}>
-                <b>
-                  {user.slice(0, 1).toUpperCase()}
-                  {user.split(' ')[1]?.slice(0, 1)}
-                </b>
+                <UserRound className="avatar" aria-hidden="true" />
                 <span>
                   {user}
                   <small>
                     {session.mode === 'demo' ? 'Demo · ' : ''}
-                    {errors.system ? 'Unavailable' : data.system?.name || 'NAS'}
+                    {errors.system ? 'Unavailable' : data.system?.name || 'DiskStation'}
                   </small>
                 </span>
                 <ChevronsUpDown />

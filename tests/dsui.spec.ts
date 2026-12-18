@@ -36,6 +36,18 @@ async function start(page: Page, hash = 'overview', member = false) {
   return calls
 }
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+test('sidebar sections keep their original casing on desktop and mobile', async ({ page }) => {
+  await start(page)
+  const nav = page.getByRole('navigation')
+  await expect(nav.getByText('Pinned', { exact: true })).toHaveCSS('text-transform', 'none')
+  await expect(nav.getByText('Management', { exact: true })).toHaveCSS('text-transform', 'none')
+  await nav.getByRole('link', { name: 'Files', exact: true }).click()
+  await expect(nav.getByText('Shared folders', { exact: true })).toHaveCSS('text-transform', 'none')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('https://dsui.test/#control')
+  await click(page, 'Open navigation')
+  await expect(nav.getByText('File services', { exact: true })).toHaveCSS('text-transform', 'none')
+})
 test('sidebar persists custom sections, hides items and pins folders in order', async ({ page }) => {
   await start(page)
   await click(page, 'Customize sidebar')

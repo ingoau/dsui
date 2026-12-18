@@ -120,6 +120,9 @@ body,
   height: 64px;
   padding-left: 11px;
 }
+.dsNav .brand {
+  text-transform: lowercase;
+}
 .dsNav .dsSearch,
 .dsNav .returnLink {
   width: 100%;
@@ -145,9 +148,7 @@ body,
 }
 .dsNav nav small {
   margin: 16px 10px 5px;
-  font-size: 10px;
   line-height: 18px;
-  letter-spacing: 0.09em;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -218,18 +219,16 @@ body,
   text-align: left;
   gap: 8px;
 }
-.dsProfile button:first-child svg {
+.dsProfile button:first-child > svg:last-child {
   margin-left: auto;
   width: 14px;
 }
-.dsProfile b {
+.dsProfile .avatar {
   border-radius: 3px;
   background: var(--track);
   width: 30px;
   height: 30px;
-  display: grid;
-  place-items: center;
-  font-size: 11px;
+  padding: 6px;
   flex: none;
 }
 .dsProfile span {
@@ -461,7 +460,7 @@ body,
     justify-content: center;
     padding: 8px 0;
   }
-  .rail :is(.dsSearch span, .dsProfile .icon, .dsProfile svg, .asideFoot i, .asideFoot strong) {
+  .rail :is(.dsSearch span, .dsProfile .icon, .dsProfile button > svg:last-child, .asideFoot i, .asideFoot strong) {
     display: none;
   }
   .rail .dsNav nav {

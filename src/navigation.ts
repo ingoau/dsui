@@ -64,12 +64,22 @@ export const destination = (key: string) => {
   const [page, part] = key.split('/')
   return '#' + page + (part ? '/' + encodeURIComponent(key.slice(page.length + 1)) : '')
 }
+const panelLabels = new Map([
+  ['smb', 'SMB sharing'],
+  ['afp', 'AFP sharing'],
+  ['nfs', 'NFS sharing'],
+  ['ftp', 'FTP & FTPS access'],
+  ['sftp', 'SFTP access'],
+  ['ups', 'UPS power'],
+])
+export const sidebarTitle = (panel: { id: string; title: string }) => panelLabels.get(panel.id) ?? panel.title
+
 export function destinations(data: Partial<Data>, session: Session): Destination[] {
   const admin = isAdmin(session)
   return [
     ...nav.filter(([id]) => admin || !adminPage(id)),
     ...(session.apps ?? []).map((a) => ['apps/' + a.id, a.title, Boxes] as Destination),
-    ...(admin ? panels.map((p) => ['control/' + p.id, p.title, Settings] as Destination) : []),
+    ...(admin ? panels.map((p) => ['control/' + p.id, sidebarTitle(p), Settings] as Destination) : []),
     ...(admin
       ? (data.packages ?? [])
           .filter((p) => !session.apps?.some((a) => a.id === p.id || a.launch === p.launch))
