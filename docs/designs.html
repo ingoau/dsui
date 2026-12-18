@@ -994,11 +994,20 @@
       }
 
       .idx {
+        color-scheme: light;
         --paper: #f9f9f6;
         --ink: #20211f;
         --accent: #e3623d;
         --sub: #61645f;
         --thin: #d4d5cf;
+        --frame: #d9d9d3;
+        --rule: #aaada6;
+        --header-rule: #c8cac2;
+        --title-rule: var(--ink);
+        --key-border: #bbbdb5;
+        --healthy: #168443;
+        --rate: #bd441e;
+        --command-hover: #e7e7e1;
         --sidebar: #ecece7;
         --nav-ink: #363732;
         --nav-icon: #5f625c;
@@ -1011,7 +1020,7 @@
         grid-template-columns: calc(142 * var(--u)) minmax(0, 1fr);
         background: var(--paper);
         color: var(--ink);
-        border: 1px solid #d9d9d3;
+        border: 1px solid var(--frame);
         border-radius: 2px;
         letter-spacing: -0.025em;
       }
@@ -1145,6 +1154,76 @@
         --current-icon: #ff936e;
       }
 
+      .idx[data-mode="dark"] {
+        color-scheme: dark;
+        --paper: #1b1c1a;
+        --ink: #f1f0e9;
+        --accent: #ff8056;
+        --sub: #b4b6ae;
+        --thin: #393b36;
+        --frame: #3b3d38;
+        --rule: #555750;
+        --header-rule: #41433e;
+        --title-rule: #898b82;
+        --key-border: #5c5e57;
+        --healthy: #69ce93;
+        --rate: #ff906e;
+        --command-hover: #33342f;
+        --sidebar: #252623;
+        --nav-ink: #e5e5dd;
+        --nav-icon: #b7b9af;
+        --nav-hover: #32332f;
+        --current: #41423c;
+        --current-ink: #fffef7;
+        --current-icon: #ff926e;
+        --edge: #3b3d37;
+      }
+      .idx[data-mode="dark"][data-tone="linen"] {
+        --sidebar: #302923;
+        --nav-ink: #f3e7dc;
+        --nav-icon: #d2bda9;
+        --nav-hover: #3d342c;
+        --current: #514235;
+        --edge: #4c4037;
+      }
+      .idx[data-mode="dark"][data-tone="graphite"] {
+        --sidebar: #131515;
+        --nav-ink: #e4e7e7;
+        --nav-icon: #afb8b9;
+        --nav-hover: #222626;
+        --current: #333838;
+        --edge: #343838;
+      }
+      .idx[data-mode="dark"] .viz {
+        filter: none;
+      }
+      .idx[data-mode="dark"] .viz rect[fill="#fc502a"] {
+        fill: var(--accent);
+      }
+      .idx[data-mode="dark"] .matrix rect[fill="#dcdcd6"] {
+        fill: #42443e;
+      }
+      .idx[data-mode="dark"] .net rect[fill="#1a1a19"] {
+        fill: #dedfd5;
+      }
+      .idx[data-mode="dark"] .scrim,
+      .idx[data-mode="dark"] .palette {
+        background: #08090699;
+      }
+      .idx .themeSwitch {
+        justify-content: center;
+        width: calc(34 * var(--u));
+        height: calc(34 * var(--u));
+        margin-inline: calc(-8 * var(--u));
+      }
+      .idx .themeSwitch:hover {
+        color: var(--accent);
+      }
+      .idx[data-mode="dark"] .moon,
+      .idx[data-mode="light"] .sun {
+        display: none;
+      }
+
       .idx .pageRows {
         padding-top: calc(4 * var(--u));
       }
@@ -1247,14 +1326,14 @@
         font-weight: 530;
       }
       .idx .commands button.selected {
-        background: var(--ink);
-        color: white;
+        background: var(--current);
+        color: var(--current-ink);
       }
       .idx .commands button.selected .ic {
-        color: #ff936e;
+        color: var(--current-icon);
       }
       .idx .commands button:hover:not(.selected) {
-        background: #e7e7e1;
+        background: var(--command-hover);
       }
       .idx .commands .empty {
         padding: calc(9 * var(--u));
@@ -1302,7 +1381,7 @@
       }
       .idx .header {
         height: calc(48 * var(--u));
-        border-bottom: 1px solid #c8cac2;
+        border-bottom: 1px solid var(--header-rule);
         gap: calc(13 * var(--u));
         font-size: calc(10.5 * var(--u));
       }
@@ -1321,12 +1400,12 @@
         gap: calc(5 * var(--u));
       }
       .idx .key {
-        border: 1px solid #bbbdb5;
+        border: 1px solid var(--key-border);
         padding: 1px calc(4 * var(--u));
       }
       .idx .head {
         padding: calc(15 * var(--u)) 0 calc(14 * var(--u));
-        border-bottom: 2px solid var(--ink);
+        border-bottom: 2px solid var(--title-rule);
       }
       .idx h1 {
         font-size: calc(34 * var(--u));
@@ -1335,7 +1414,7 @@
         font-weight: 665;
       }
       .idx .up {
-        color: white;
+        color: var(--paper);
         background: var(--ink);
         padding: calc(7 * var(--u)) calc(11 * var(--u));
         font-weight: 560;
@@ -1352,7 +1431,7 @@
         gap: calc(18 * var(--u));
         align-items: center;
         padding: calc(17 * var(--u)) 0;
-        border-bottom: 1px solid #aaada6;
+        border-bottom: 1px solid var(--rule);
       }
       .idx .matrix .viz {
         width: 100%;
@@ -1382,7 +1461,7 @@
       .idx .two {
         display: grid;
         grid-template-columns: 1.6fr 1fr;
-        border-bottom: 1px solid #aaada6;
+        border-bottom: 1px solid var(--rule);
       }
       .idx .net {
         padding: calc(15 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u)) 0;
@@ -1410,7 +1489,7 @@
         stroke-width: 2.4;
       }
       .idx .orange {
-        color: #bd441e;
+        color: var(--rate);
       }
       .idx .net .viz {
         height: calc(98 * var(--u));
@@ -1421,7 +1500,7 @@
       }
       .idx .health {
         padding: calc(15 * var(--u)) 0 calc(9 * var(--u)) calc(19 * var(--u));
-        border-left: 1px solid #aaada6;
+        border-left: 1px solid var(--rule);
       }
       .idx .health > .row:first-child {
         margin-bottom: calc(8 * var(--u));
@@ -1443,7 +1522,7 @@
       }
       .idx .folders > .row {
         padding: calc(14 * var(--u)) 0 calc(10 * var(--u));
-        border-bottom: 1px solid #aaada6;
+        border-bottom: 1px solid var(--rule);
       }
       .idx .see {
         font-size: calc(10.5 * var(--u));
@@ -2197,7 +2276,7 @@
         .idx .health {
           padding-left: 0;
           border-left: none;
-          border-top: 1px solid #aaada6;
+          border-top: 1px solid var(--rule);
         }
         .idx .datum {
           font-size: calc(12 * var(--u));
@@ -3751,7 +3830,7 @@
         </div>
       </section>
       <section class="stage" aria-label="04  Index   ·   Swiss typography" id="study-4">
-        <div class="ui idx" data-tone="stone">
+        <div class="ui idx" data-tone="stone" data-mode="dark">
           <aside id="index-sidebar">
             <div class="row brand">
               <svg aria-hidden="true" class="mark" viewBox="0 0 32 32" fill="currentColor">
@@ -3826,7 +3905,7 @@
                 Atlas<svg aria-hidden="true" class="ic sm" viewBox="0 0 24 24"><use href="#l-chevron-down" /></svg>
               </div>
               <span class="sub">DS1813+</span>
-              <div class="row hl"><i class="dot" style="background: #168443"></i>Healthy</div>
+              <div class="row hl"><i class="dot" style="background: var(--healthy)"></i>Healthy</div>
               <button type="button" class="row find auto" aria-label="Search pages">
                 <svg aria-hidden="true" class="ic sm" viewBox="0 0 24 24"><use href="#l-search" /></svg>Search<span
                   class="key"
@@ -3834,8 +3913,28 @@
                 >
               </button>
               <button type="button" class="mobileSearch auto" aria-label="Search pages">
-                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-search" /></svg></button
-              ><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-bell" /></svg>
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-search" /></svg>
+              </button>
+              <button
+                type="button"
+                class="themeSwitch"
+                aria-label="Switch to light mode"
+                title="Switch to light mode (D)"
+                aria-keyshortcuts="D"
+              >
+                <svg aria-hidden="true" class="ic sun" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="4" />
+                  <path
+                    d="M12 2v2 M12 20v2 M4.93 4.93l1.41 1.41 M17.66 17.66l1.41 1.41 M2 12h2 M20 12h2 M6.34 17.66l-1.41 1.41 M19.07 4.93l-1.41 1.41"
+                  />
+                </svg>
+                <svg aria-hidden="true" class="ic moon" viewBox="0 0 24 24">
+                  <path
+                    d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+                  />
+                </svg>
+              </button>
+              <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#l-bell" /></svg>
             </div>
             <div class="row bt head">
               <h1>Overview</h1>
@@ -4664,6 +4763,14 @@
 
       // Index has its own navigation state. All data is local to the study.
       const index = document.querySelector("#study-4 .idx");
+      const themeSwitch = index.querySelector(".themeSwitch");
+      themeSwitch.addEventListener("click", () => {
+        const dark = index.dataset.mode !== "dark";
+        index.dataset.mode = dark ? "dark" : "light";
+        const label = dark ? "Switch to light mode" : "Switch to dark mode";
+        themeSwitch.setAttribute("aria-label", label);
+        themeSwitch.title = label + " (D)";
+      });
       const indexSidebar = index.querySelector("aside");
       const indexMain = index.querySelector("main");
       const tones = document.querySelector(".tones");
@@ -4921,6 +5028,10 @@
             return;
           }
           if (!palette.hidden) return;
+          if (event.key.toLowerCase() === "d" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            if (!event.repeat) themeSwitch.click();
+            return;
+          }
           if (event.key === "[" && !event.metaKey && !event.ctrlKey && !event.altKey) {
             if (phoneSize()) toggleDrawer(!index.classList.contains("drawer"));
             else collapse.click();
