@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { Command } from 'cmdk'
+import { Dialog as Modal } from '@base-ui/react/dialog'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
 import {
+  X,
   LayoutGrid,
   FolderClosed,
   HardDrive,
@@ -36,10 +39,22 @@ import {
 import type { Session } from '../server/model.ts'
 import { panels } from '../server/settings.ts'
 import { api, go, route, shortcut, ago } from './format'
-import { AppContext, defaults, Dialog, ErrorBox, Switch, useApp, widgets, type Pref } from './ui'
+import {
+  AppContext,
+  defaults,
+  Choice,
+  DSMlink,
+  Dialog,
+  ErrorBox,
+  Switch,
+  useApp,
+  widgets,
+  type Pref,
+} from './ui'
 import { Dashboard, ActivityRow } from './Dashboard'
-import { useStore } from './store'
-import { Management, ControlPanel } from './Management'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createClient, useStore } from './store'
+import { Management, ControlPanel, SettingsNav } from './Management'
 import { Files } from './Files'
 const nav: [string, string, LucideIcon, string?][] = [
   ['overview', 'Overview', LayoutGrid, 'o'],
@@ -114,9 +129,6 @@ function Welcome({ session, onSession }: { session: Session; onSession: (s: Sess
 }
 function Palette({ close }: { close: () => void }) {
   const { data, modal, prefs, setPrefs } = useApp()
-  const [query, search] = useState(''),
-    [current, select] = useState(0)
-  const list = useRef<HTMLDivElement>(null)
   const items: [string, LucideIcon, string, () => void][] = [
     ...nav.map(([k, t, I]) => [t, I, 'Go to', () => go(k)] as [string, LucideIcon, string, () => void]),
     ['Customize overview', SlidersHorizontal, 'Action', () => modal('customize')],
@@ -142,54 +154,56 @@ function Palette({ close }: { close: () => void }) {
     ),
   ]
   const keywords = new Map(panels.map((p) => [p.title, p.edit.join(' ').replaceAll('_', ' ')]))
-  const match = items.filter(([t, , cat]) =>
-    query
-      .toLowerCase()
-      .trim()
-      .split(/ +/)
-      .every((s) => (t + ' ' + cat + ' ' + (keywords.get(t) ?? '')).toLowerCase().includes(s)),
-  )
-  useEffect(() => {
-    list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
-  }, [current])
-  function choose(i: number) {
-    if (match[i]) {
-      close()
-      match[i][3]()
-    }
-  }
   return (
-    <Dialog title="Jump to" close={close} wide>
-      <div className="searchField">
-        <Search />
-        <input
-          placeholder="Search pages, settings, folders and actions…"
-          autoFocus
-          value={query}
-          onChange={(e) => {
-            search(e.target.value)
-            select(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') choose(current)
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              select((current + (e.key === 'ArrowDown' ? 1 : -1) + match.length) % (match.length || 1))
-            }
-          }}
-        />
-      </div>
-      <div ref={list} className="results">
-        {match.map(([name, Icon, group], i) => (
-          <button key={group + name} className={i === current ? 'chosen' : ''} onClick={() => choose(i)}>
-            <Icon />
-            {name}
-            <small>{group}</small>
-          </button>
-        ))}
-      </div>
-      {!match.length && <div className="empty">No matches found</div>}
-      <div className="hint">↑ ↓ to navigate · Enter to select · Esc to close</div>
+    <Dialog title="Command palette" close={close} wide palette>
+      <Command
+        label="Search pages, settings, folders and actions"
+        className="palette"
+        loop
+        filter={(_, search, terms) => {
+          const text = terms?.join(' ').toLowerCase() ?? ''
+          return Number(
+            search
+              .trim()
+              .toLowerCase()
+              .split(/\s+/)
+              .every((word) => text.includes(word)),
+          )
+        }}
+      >
+        <div className="searchField">
+          <Search />
+          <Command.Input placeholder="Search Harbor…" />
+          <Modal.Close
+            className="icon"
+            aria-label="Close"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.stopPropagation()
+            }}
+          >
+            <X />
+          </Modal.Close>
+        </div>
+        <Command.List label="Commands">
+          <Command.Empty className="empty">No matches found</Command.Empty>
+          {items.map(([name, Icon, group, choose]) => (
+            <Command.Item
+              key={group + ':' + name}
+              value={group + ':' + name}
+              keywords={[name, group, keywords.get(name) ?? '']}
+              onSelect={() => {
+                close()
+                choose()
+              }}
+            >
+              <Icon />
+              {name}
+              <small>{group}</small>
+            </Command.Item>
+          ))}
+        </Command.List>
+        <div className="hint">↑ ↓ to navigate · Enter to select · Esc to close</div>
+      </Command>
     </Dialog>
   )
 }
@@ -200,49 +214,34 @@ function SettingsView() {
       <h2>Appearance</h2>
       <div className="setting">
         <b>Theme</b>
-        <select
-          aria-label="Theme"
+        <Choice
+          label="Theme"
           value={prefs.theme}
-          onChange={(e) => setPrefs({ theme: e.target.value })}
-        >
-          {['Light', 'Dark', 'System'].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </div>
-      <div className="setting">
-        <b>Accent color</b>
-        <select
-          aria-label="Accent color"
-          value={prefs.accent}
-          onChange={(e) => setPrefs({ accent: e.target.value })}
-        >
-          {['Teal', 'Blue', 'Violet', 'Amber'].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </div>
-      <div className="setting">
-        <b>Compact layout</b>
-        <Switch
-          label="Compact layout"
-          checked={prefs.compact}
-          change={(compact) => setPrefs({ compact })}
+          change={(theme) => setPrefs({ theme })}
+          options={['Light', 'Dark', 'System']}
         />
       </div>
       <div className="setting">
+        <b>Accent color</b>
+        <Choice
+          label="Accent color"
+          value={prefs.accent}
+          change={(accent) => setPrefs({ accent })}
+          options={['Teal', 'Blue', 'Violet', 'Amber']}
+        />
+      </div>
+      <div className="setting">
+        <b>Compact layout</b>
+        <Switch label="Compact layout" checked={prefs.compact} change={(compact) => setPrefs({ compact })} />
+      </div>
+      <div className="setting">
         <b>Resource refresh interval</b>
-        <select
-          aria-label="Refresh interval"
-          value={prefs.interval}
-          onChange={(e) => setPrefs({ interval: +e.target.value })}
-        >
-          {[5, 10, 30, 60].map((n) => (
-            <option key={n} value={n}>
-              {n} seconds
-            </option>
-          ))}
-        </select>
+        <Choice
+          label="Refresh interval"
+          value={String(prefs.interval)}
+          change={(v) => setPrefs({ interval: Number(v) })}
+          options={[5, 10, 30, 60].map((n) => [String(n), n + ' seconds'])}
+        />
       </div>
       <div className="setting">
         <b>Overview widgets</b>
@@ -403,7 +402,19 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
     </Dialog>
   )
 }
+function SessionConsole(props: { session: Session; logout: () => void }) {
+  // Never share cached DSM responses between logins, or with the demo.
+  const [client] = useState(createClient)
+  useEffect(() => () => client.clear(), [client])
+  return (
+    <QueryClientProvider client={client}>
+      <Console {...props} />
+    </QueryClientProvider>
+  )
+}
+
 function Console({ session, logout }: { session: Session; logout: () => void }) {
+  const shell = useRef<HTMLDivElement>(null)
   const [{ page, part }, navigate] = useState(route)
   const [popup, modal] = useState(''),
     [menu, toggle] = useState(false),
@@ -421,7 +432,23 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
   const { data, errors, loading, refresh, last } = store
   const [seen, mark] = useState(0)
   const current = nav.find((x) => x[0] === page) || nav[0]
-  const title = current[1]
+  const control = page === 'control'
+  const panel = control ? panels.find((p) => p.id === part) : undefined
+  const title = panel?.title ?? current[1]
+  const [back, setBack] = useState('#overview')
+  const [filter, setFilter] = useState('')
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1060px)').matches)
+  const [hideSettings, setHideSettings] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1060px)')
+    function resize() {
+      setMobile(media.matches)
+      toggle(false)
+      setHideSettings(false)
+    }
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
   const demo = session.mode === 'demo'
   const user = demo ? 'Alex Morgan' : session.user
   useEffect(() => {
@@ -438,8 +465,15 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     document.title = title + ' · Harbor'
   }, [title])
   useEffect(() => {
-    const routeChange = () => {
-      navigate(route())
+    const routeChange = (event: HashChangeEvent) => {
+      const next = route()
+      const previous = new URL(event.oldURL).hash
+      if (next.page === 'control' && previous.split('/')[0] !== '#control') {
+        setBack(previous || '#overview')
+      }
+      setFilter('')
+      setHideSettings(false)
+      navigate(next)
       toggle(false)
       modal('')
       window.scrollTo(0, 0)
@@ -448,12 +482,13 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     function keyboard(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (!document.querySelector('dialog') || popup === 'search') modal(popup ? '' : 'search')
+        if (!document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') || popup === 'search')
+          modal(popup ? '' : 'search')
         return
       }
-      if (e.key === 'Escape') toggle(false)
+      if (e.key === '[' && menu && !(e.target instanceof HTMLInputElement)) toggle(false)
       if (
-        document.querySelector('dialog') ||
+        document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
@@ -466,7 +501,11 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
       }
       if (e.key === '?') modal('keys')
       if (e.key === '[')
-        window.innerWidth <= 1060 ? toggle((open) => !open) : set((p) => ({ ...p, rail: !p.rail }))
+        mobile
+          ? toggle(true)
+          : control
+            ? setHideSettings((hidden) => !hidden)
+            : set((p) => ({ ...p, rail: !p.rail }))
       if (Date.now() - g < 1200) {
         const n = nav.find((n) => n[3] === e.key)
         if (n) go(n[0])
@@ -480,7 +519,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
       window.removeEventListener('hashchange', routeChange)
       window.removeEventListener('keydown', keyboard)
     }
-  }, [popup])
+  }, [popup, menu, mobile, control])
   function links(start: number, end: number) {
     return nav.slice(start, end).map(([k, t, I]) => (
       <a
@@ -495,31 +534,37 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
       </a>
     ))
   }
-  return (
-    <AppContext.Provider value={{ ...store, session, page, part, prefs, setPrefs, modal, notice }}>
-      <div
-        data-theme={prefs.theme}
-        data-accent={prefs.accent}
-        className={[
-          'shell',
-          prefs.rail ? 'rail' : '',
-          prefs.compact ? 'compact' : '',
-          menu ? 'menuOpen' : '',
-        ].join(' ')}
-      >
-        {menu && <button className="scrim" onClick={() => toggle(false)} aria-label="Close navigation" />}
-        <aside>
+  const search = { filter, setFilter }
+  const sidebar = (
+    <aside>
+      {control ? (
+        <SettingsNav
+          back={back}
+          close={() => {
+            toggle(false)
+            setFilter('')
+          }}
+          {...search}
+        />
+      ) : (
+        <>
           <div className="brandRow">
             <Brand />
             <button
-              aria-label="Toggle sidebar"
+              aria-label={mobile ? 'Close navigation' : 'Toggle sidebar'}
               className="icon"
-              onClick={() => (window.innerWidth <= 1060 ? toggle(false) : setPrefs({ rail: !prefs.rail }))}
+              onClick={() => (mobile ? toggle(false) : setPrefs({ rail: !prefs.rail }))}
             >
-              <PanelLeft />
+              {mobile ? <X /> : <PanelLeft />}
             </button>
           </div>
-          <button className="device" onClick={() => modal('device')}>
+          <button
+            className="device"
+            onClick={() => {
+              toggle(false)
+              modal('device')
+            }}
+          >
             <span className="nasIcon">
               <Server />
             </span>
@@ -532,24 +577,63 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
             </div>
             <ChevronsUpDown />
           </button>
-          <nav>
+          <nav aria-label="Main navigation">
             <small>Workspace</small>
             {links(0, 5)}
             <small>Management</small>
             {links(5, 11)}
           </nav>
           <div className="asideFoot">
-            <button onClick={() => modal('keys')} title="Keyboard shortcuts">
+            <button
+              onClick={() => {
+                toggle(false)
+                modal('keys')
+              }}
+              title="Keyboard shortcuts"
+            >
               <Keyboard />
               <span>Shortcuts</span>
               <kbd>?</kbd>
             </button>
             {links(12, 13)}
           </div>
-        </aside>
+        </>
+      )}
+    </aside>
+  )
+  return (
+    <AppContext.Provider value={{ ...store, shell, session, page, part, prefs, setPrefs, modal, notice }}>
+      <div
+        ref={shell}
+        data-theme={prefs.theme}
+        data-accent={prefs.accent}
+        className={[
+          'shell',
+          control ? 'settings' : prefs.rail ? 'rail' : '',
+          prefs.compact ? 'compact' : '',
+          hideSettings ? 'hideSettings' : '',
+        ].join(' ')}
+      >
+        {mobile ? (
+          <Modal.Root open={menu} onOpenChange={toggle}>
+            <Modal.Portal container={shell}>
+              <Modal.Backdrop className="backdrop" />
+              <Modal.Popup className="drawer" aria-label={control ? 'Control panel' : 'Main navigation'}>
+                {sidebar}
+              </Modal.Popup>
+            </Modal.Portal>
+          </Modal.Root>
+        ) : (
+          !hideSettings && sidebar
+        )}
         <div className="surface">
           <header className="top">
-            <button className="icon mobile" aria-label="Open navigation" onClick={() => toggle(true)}>
+            <button
+              className="icon mobile"
+              aria-label="Open navigation"
+              aria-expanded={menu}
+              onClick={() => (mobile ? toggle(true) : setHideSettings(false))}
+            >
               <Menu />
             </button>
             <button className="search" aria-label="Open command palette" onClick={() => modal('search')}>
@@ -587,33 +671,36 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
             </button>
           </header>
           <main>
-            <div className="pageHeading">
-              <h1>{title}</h1>
-              <div className="inline">
-                {page === 'overview' && (
-                  <span className="updated">
-                    {demo ? '' : loading ? 'Refreshing…' : 'Updated ' + ago(last).toLowerCase()}
-                  </span>
-                )}
-                <button
-                  className="btn square"
-                  title="Refresh"
-                  aria-label="Refresh"
-                  onClick={() => {
-                    void refresh()
-                    if (demo) notice('Demo refreshed')
-                  }}
-                >
-                  <RefreshCw className={loading ? 'spin' : ''} />
-                </button>
-                {page === 'overview' && (
-                  <button className="btn customize" onClick={() => modal('customize')}>
-                    <SlidersHorizontal />
-                    Customize
+            {!panel && (
+              <div className="pageHeading">
+                <h1>{title}</h1>
+                <div className="inline">
+                  {control && <DSMlink label="DSM Control Panel" />}
+                  {page === 'overview' && (
+                    <span className="updated">
+                      {demo ? '' : loading ? 'Refreshing…' : 'Updated ' + ago(last).toLowerCase()}
+                    </span>
+                  )}
+                  <button
+                    className="btn square"
+                    title="Refresh"
+                    aria-label="Refresh"
+                    onClick={() => {
+                      void refresh()
+                      if (demo) notice('Demo refreshed')
+                    }}
+                  >
+                    <RefreshCw className={loading ? 'spin' : ''} />
                   </button>
-                )}
+                  {page === 'overview' && (
+                    <button className="btn customize" onClick={() => modal('customize')}>
+                      <SlidersHorizontal />
+                      Customize
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
             {Object.keys(errors).some((k) => errors[k as keyof typeof errors]) && (
               <div className="banner">
                 Some DSM data is unavailable.{' '}
@@ -629,7 +716,7 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
             ) : page === 'files' ? (
               <Files />
             ) : page === 'control' ? (
-              <ControlPanel />
+              <ControlPanel search={search} />
             ) : (
               <Management key={page} />
             )}
@@ -669,7 +756,7 @@ function Root() {
   return session.mode === 'login' ? (
     <Welcome session={session} onSession={set} />
   ) : (
-    <Console
+    <SessionConsole
       key={session.mode}
       session={session}
       logout={async () => {

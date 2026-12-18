@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { usePanel, useDetail } from './store'
+import { useEffect, useState, useRef } from 'react'
 import {
   Plus,
   ChevronRight,
@@ -13,13 +14,27 @@ import {
   Search,
   Bell,
   ArrowLeft,
+  RefreshCw,
+  X,
   Box,
   PlugZap,
   UserRound,
   FolderCog,
 } from 'lucide-react'
 import { panels, options, validValue, type Panel } from '../server/settings.ts'
-import { useApp, Wait, Dialog, Switch, ErrorBox, DSMlink, Action, Status, CardHead } from './ui'
+import {
+  useApp,
+  Wait,
+  AccountTabs,
+  Choice,
+  Dialog,
+  Switch,
+  ErrorBox,
+  DSMlink,
+  Action,
+  Status,
+  CardHead,
+} from './ui'
 import { HealthCard, StorageCard, Traffic, Resources, ActivityRow } from './Dashboard'
 import { go, nice, bytes } from './format'
 import type { Resource } from '../server/model.ts'
@@ -91,24 +106,8 @@ function Fields({ values }: { values: any }) {
 }
 function SettingsPanel({ panel: p }: { panel: Panel }) {
   const { run, session } = useApp()
-  const [saved, load] = useState<Record<string, any>>(),
-    [error, fail] = useState('')
+  const { data: saved, error, refetch, isFetching } = usePanel(p.id)
   const [changes, change] = useState<Record<string, any>>({})
-  const [reload, retry] = useState(0)
-  useEffect(() => {
-    let active = true
-    fail('')
-    run('panel', { id: p.id, reload: reload > 0 })
-      .then((v) => {
-        if (active) load(v)
-      })
-      .catch((e) => {
-        if (active) fail(e.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [reload])
   const canEdit = (k: string) => !!saved && validValue(p, k, saved[k])
   const fields = p.edit.filter(canEdit)
   const other = Object.fromEntries(Object.entries(saved ?? {}).filter(([k]) => !canEdit(k)))
@@ -118,139 +117,218 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
     change(next)
   }
   return (
-    <article className="card panel">
-      <div className="toolbar">
-        <button className="textLink" onClick={() => go('control')}>
-          <ArrowLeft />
-          All settings
-        </button>
-        <DSMlink />
+    <>
+      <div className="pageHeading">
+        <div className="settingTitle">
+          <a href="#control">
+            Control panel <ChevronRight /> {p.group}
+          </a>
+          <h1>{p.title}</h1>
+        </div>
+        <div className="inline">
+          <DSMlink />
+          <button
+            className="btn square"
+            aria-label="Reload settings"
+            title="Reload settings"
+            disabled={isFetching}
+            onClick={() => {
+              change({})
+              void refetch()
+            }}
+          >
+            <RefreshCw className={isFetching ? 'spin' : ''} />
+          </button>
+        </div>
       </div>
-      <div className="toolbar">
-        <h2>{p.title}</h2>
-        <button
-          className="btn"
-          onClick={() => {
-            change({})
-            retry(reload + 1)
-          }}
-        >
-          Reload
-        </button>
-      </div>
-      {!saved || error ? (
-        <ErrorBox error={error} retry={() => retry(reload + 1)} />
-      ) : (
-        <>
-          {fields.map((k) => {
-            const x = changes[k] ?? saved[k]
-            return (
-              <div className="setting" key={k}>
-                <b>{fieldLabel(k)}</b>
-                {options[k] ? (
-                  <select
-                    aria-label={fieldLabel(k)}
-                    value={x}
-                    onChange={(e) => update(k, typeof x === 'number' ? +e.target.value : e.target.value)}
-                  >
-                    {Object.entries(options[k]).map(([n, t]) => (
-                      <option key={n} value={n}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                ) : typeof x === 'boolean' ? (
-                  <Switch label={fieldLabel(k)} checked={x} change={(value) => update(k, value)} />
+      <article className="card panel">
+        {!saved || error || isFetching ? (
+          <ErrorBox error={error?.message} retry={() => void refetch()} />
+        ) : (
+          <>
+            {fields.map((k) => {
+              const x = changes[k] ?? saved[k]
+              return (
+                <div className="setting" key={k}>
+                  <b>{fieldLabel(k)}</b>
+                  {options[k] ? (
+                    <Choice
+                      label={fieldLabel(k)}
+                      value={String(x)}
+                      change={(v) => update(k, typeof x === 'number' ? Number(v) : v)}
+                      options={Object.entries(options[k])}
+                    />
+                  ) : typeof x === 'boolean' ? (
+                    <Switch label={fieldLabel(k)} checked={x} change={(value) => update(k, value)} />
+                  ) : (
+                    <input
+                      aria-label={fieldLabel(k)}
+                      type={typeof saved[k] === 'number' ? 'number' : 'text'}
+                      value={x}
+                      onChange={(e) =>
+                        update(
+                          k,
+                          typeof saved[k] === 'number' && e.target.value !== ''
+                            ? Number(e.target.value)
+                            : e.target.value,
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              )
+            })}
+            {Object.keys(changes).length > 0 && (
+              <footer className="saveBar">
+                <button className="btn" onClick={() => change({})}>
+                  Discard
+                </button>
+                <Action
+                  label="Apply changes"
+                  title={'Review ' + p.title}
+                  act={async () => {
+                    await run('save', {
+                      id: p.id,
+                      changes,
+                      previous: Object.fromEntries(Object.keys(changes).map((k) => [k, saved[k]])),
+                    })
+                    change({})
+                  }}
+                >
+                  {['lan', 'web', 'firewall', 'proxy', 'quick'].includes(p.id) && (
+                    <p className="danger">Changing network access can interrupt your connection.</p>
+                  )}
+                  <Fields values={changes} />
+                </Action>
+              </footer>
+            )}
+            {Object.keys(other).length > 0 && (
+              <div className="other">
+                {fields.length ? (
+                  <details>
+                    <summary>Additional DSM values · read only</summary>
+                    <Fields values={other} />
+                  </details>
                 ) : (
-                  <input
-                    aria-label={fieldLabel(k)}
-                    type={typeof saved[k] === 'number' ? 'number' : 'text'}
-                    value={x}
-                    onChange={(e) =>
-                      update(
-                        k,
-                        typeof saved[k] === 'number' && e.target.value !== ''
-                          ? Number(e.target.value)
-                          : e.target.value,
-                      )
-                    }
-                  />
+                  <>
+                    <p>Read only{session.mode === 'live' ? ' · Use DSM for changes.' : ''}</p>
+                    <Fields values={Array.isArray(saved) ? saved : other} />
+                  </>
                 )}
               </div>
-            )
-          })}
-          {Object.keys(changes).length > 0 && (
-            <footer className="saveBar">
-              <button className="btn" onClick={() => change({})}>
-                Discard
-              </button>
-              <Action
-                label="Apply changes"
-                title={'Review ' + p.title}
-                act={async () => {
-                  const result = await run('save', {
-                    id: p.id,
-                    changes,
-                    previous: Object.fromEntries(Object.keys(changes).map((k) => [k, saved[k]])),
-                  })
-                  load(result)
-                  change({})
-                }}
-              >
-                {['lan', 'web', 'firewall', 'proxy', 'quick'].includes(p.id) && (
-                  <p className="danger">Changing network access can interrupt your connection.</p>
-                )}
-                <Fields values={changes} />
-              </Action>
-            </footer>
-          )}
-          {Object.keys(other).length > 0 && (
-            <div className="other">
-              {fields.length ? (
-                <details>
-                  <summary>Additional DSM values · read only</summary>
-                  <Fields values={other} />
-                </details>
-              ) : (
-                <>
-                  <p>Read only{session.mode === 'live' ? ' · Use DSM for changes.' : ''}</p>
-                  <Fields values={Array.isArray(saved) ? saved : other} />
-                </>
-              )}
-            </div>
-          )}
-          {!Object.keys(saved).length && <div className="empty">No entries</div>}
-        </>
-      )}
-    </article>
+            )}
+            {!Object.keys(saved).length && <div className="empty">No entries</div>}
+          </>
+        )}
+      </article>
+    </>
   )
 }
 const groups = [...new Set(panels.map((p) => p.group))]
 const groupIcons = [FolderCog, Users, Network, ShieldCheck, PlugZap, Settings2, Bell, Box]
-function PanelIndex({ group }: { group?: string }) {
-  const { session } = useApp()
-  const [filter, set] = useState('')
-  const q = filter.toLowerCase().trim()
-  const list = panels.filter(
-    (p) =>
-      (!group || p.group === group) &&
-      [p.title, p.group, p.api, ...p.edit.map(fieldLabel)].join(' ').toLowerCase().includes(q),
+function matchingPanels(filter: string, group?: string) {
+  const words = filter.toLowerCase().trim().split(/\s+/)
+  return panels.filter((p) => {
+    if (group && p.group !== group) return false
+    const text = [p.title, p.group, p.api, ...p.edit.map(fieldLabel)].join(' ').toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+}
+
+type SettingsFilter = { filter: string; setFilter: (value: string) => void }
+
+function SettingsSearch({ filter, setFilter }: SettingsFilter) {
+  return (
+    <div className="searchField">
+      <Search />
+      <input
+        type="search"
+        aria-label="Search settings"
+        placeholder="Find a setting…"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+    </div>
   )
+}
+
+export function SettingsNav({
+  back,
+  close,
+  filter,
+  setFilter,
+}: SettingsFilter & { back: string; close: () => void }) {
+  const { part, session } = useApp()
+  const nav = useRef<HTMLElement>(null)
+  const list = matchingPanels(filter)
+  useEffect(() => {
+    const current = nav.current!
+    if (filter) current.scrollTop = 0
+    else current.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [part, filter])
   return (
     <>
-      <div className="toolbar">
-        <div className="searchField">
-          <Search />
-          <input
-            aria-label="Search settings"
-            placeholder="Find a setting…"
-            value={filter}
-            onChange={(e) => set(e.target.value)}
-          />
-        </div>
-        <DSMlink label="DSM Control Panel" />
+      <div className="brandRow">
+        <a href={back} className="returnLink" onClick={close}>
+          <ArrowLeft /> Main navigation
+        </a>
+        <button className="mobile icon" aria-label="Close navigation" onClick={close}>
+          <X />
+        </button>
       </div>
-      {!group && !q && (
+      <SettingsSearch filter={filter} setFilter={setFilter} />
+      <nav ref={nav} aria-label="Control panel">
+        <a href="#control" aria-current={!part ? 'page' : undefined} onClick={close}>
+          All settings
+        </a>
+        {groups.map((name, i) => {
+          const entries = list.filter((p) => p.group === name)
+          if (!entries.length) return null
+          const Icon = groupIcons[i]
+          return (
+            <div key={name}>
+              <small>
+                <Icon />
+                {name}
+              </small>
+              {entries.map((p) => (
+                <a
+                  key={p.id}
+                  href={'#control/' + p.id}
+                  aria-current={part === p.id ? 'page' : undefined}
+                  onClick={close}
+                >
+                  {p.title}
+                  {session.mode === 'live' && !session.apis?.includes(p.api) ? (
+                    <span className="muted">Unavailable</span>
+                  ) : (
+                    !p.edit.length && <Lock aria-label="Read only" />
+                  )}
+                </a>
+              ))}
+            </div>
+          )
+        })}
+        {!list.length && <p role="status">No settings found</p>}
+      </nav>
+    </>
+  )
+}
+
+function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter }) {
+  const [local, setLocal] = useState('')
+  const { filter, setFilter } = search ?? { filter: local, setFilter: setLocal }
+  const { session } = useApp()
+  const list = matchingPanels(filter, group)
+  return (
+    <>
+      {group && (
+        <div className="toolbar">
+          <SettingsSearch filter={filter} setFilter={setFilter} />
+          <DSMlink label="DSM Control Panel" />
+        </div>
+      )}
+      {!group && !filter.trim() && (
         <div className="topLinks">
           {[
             ['System information', 'system'],
@@ -279,7 +357,7 @@ function PanelIndex({ group }: { group?: string }) {
                 {name}
               </h2>
               {entries.map((p) => (
-                <button key={p.id} onClick={() => go('control', p.id)}>
+                <a key={p.id} href={'#control/' + p.id}>
                   <span>{p.title}</span>
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <small>Unavailable</small>
@@ -287,7 +365,7 @@ function PanelIndex({ group }: { group?: string }) {
                     !p.edit.length && <Lock />
                   )}
                   <ChevronRight />
-                </button>
+                </a>
               ))}
             </article>
           )
@@ -297,46 +375,20 @@ function PanelIndex({ group }: { group?: string }) {
     </>
   )
 }
-export function ControlPanel() {
+export function ControlPanel({ search }: { search: SettingsFilter }) {
   const { part } = useApp()
   const current = panels.find((p) => p.id === part)
-  return current ? <SettingsPanel key={part} panel={current} /> : <PanelIndex />
+  return current ? <SettingsPanel key={part} panel={current} /> : <PanelIndex search={search} />
 }
 function Detail({ op, name, close }: { op: string; name: string; close: () => void }) {
   const { run, data } = useApp()
-  const [values, set] = useState<any>(),
-    [error, fail] = useState(''),
-    [groups, tab] = useState(false)
-  useEffect(() => {
-    let active = true
-    set(undefined)
-    fail('')
-    run(op, { name, groups })
-      .then((v) => {
-        if (active) set(v)
-      })
-      .catch((e) => {
-        if (active) fail(e.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [groups])
+  const [groups, tab] = useState(false)
+  const { data: values, error, refetch } = useDetail(op, name, groups)
   const access = op === 'permission'
-  return (
-    <Dialog title={name + ' · ' + (access ? 'Permissions' : nice(op))} close={close} wide>
-      {access && (
-        <div className="tabs">
-          <button className={!groups ? 'active' : ''} onClick={() => tab(false)}>
-            Users
-          </button>
-          <button className={groups ? 'active' : ''} onClick={() => tab(true)}>
-            Groups
-          </button>
-        </div>
-      )}
-      {!values ? (
-        <ErrorBox error={error} />
+  const content = (
+    <>
+      {!values || error ? (
+        <ErrorBox error={error?.message} retry={() => void refetch()} />
       ) : op === 'members' && Array.isArray(values.users) ? (
         <>
           {(data.users ?? []).map((u) => {
@@ -358,9 +410,7 @@ function Detail({ op, name, close }: { op: string; name: string; close: () => vo
                         ? 'Remove ' + u.name + ' from ' + name + '?'
                         : 'Add ' + u.name + ' to ' + name + '?'
                     }
-                    act={async () =>
-                      set(await run('membership', { user: u.name, group: name, member: !member }))
-                    }
+                    act={async () => run('membership', { user: u.name, group: name, member: !member })}
                   />
                 )}
               </div>
@@ -397,6 +447,17 @@ function Detail({ op, name, close }: { op: string; name: string; close: () => vo
       ) : (
         <Fields values={values} />
       )}
+    </>
+  )
+  return (
+    <Dialog title={name + ' · ' + (access ? 'Permissions' : nice(op))} close={close} wide>
+      {access ? (
+        <AccountTabs value={groups ? 'groups' : 'users'} change={(v) => tab(v === 'groups')}>
+          {content}
+        </AccountTabs>
+      ) : (
+        content
+      )}
     </Dialog>
   )
 }
@@ -428,7 +489,7 @@ function Create({ type, close }: { type: string; close: () => void }) {
       >
         <label>
           Name
-          <input name="name" required pattern="[^/]+" maxLength={64} autoFocus />
+          <input name="name" required pattern="[^\/]+" maxLength={64} autoFocus />
         </label>
         <label>
           Description
@@ -438,13 +499,11 @@ function Create({ type, close }: { type: string; close: () => void }) {
           <>
             <label>
               Volume
-              <select name="volume">
-                {(data.storage?.volumes || []).map((v, i) => (
-                  <option key={i} value={v.path ?? '/volume' + (i + 1)}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
+              <Choice
+                name="volume"
+                label="Volume"
+                options={(data.storage?.volumes || []).map((v, i) => [v.path ?? '/volume' + (i + 1), v.name])}
+              />
             </label>
             <div className="setting">
               <b>Enable recycle bin</b>
@@ -490,16 +549,7 @@ function ListView({ kind }: { kind: Resource }) {
     Object.values(x).some((v) => String(v).toLowerCase().includes(filter.toLowerCase())),
   )
   return (
-    <article className="card panel">
-      {users && (
-        <div className="tabs">
-          {['users', 'groups'].map((k) => (
-            <button className={kind === k ? 'active' : ''} key={k} onClick={() => go('users', k)}>
-              {nice(k)}
-            </button>
-          ))}
-        </div>
-      )}
+    <>
       <div className="toolbar">
         <div className="searchField">
           <Search />
@@ -601,7 +651,7 @@ function ListView({ kind }: { kind: Resource }) {
       </Wait>
       {create && <Create type={create} close={() => open('')} />}
       {detail && <Detail op={detail[0]} name={detail[1]} close={() => show(undefined)} />}
-    </article>
+    </>
   )
 }
 export function Management() {
@@ -776,12 +826,18 @@ export function Management() {
         </article>
       </div>
     )
+  const kind =
+    page === 'activity' ? 'logs' : page === 'users' && part === 'groups' ? 'groups' : (page as Resource)
+  const list = <ListView key={kind} kind={kind} />
   return (
-    <ListView
-      key={part}
-      kind={
-        page === 'activity' ? 'logs' : page === 'users' && part === 'groups' ? 'groups' : (page as Resource)
-      }
-    />
+    <article className="card panel">
+      {page === 'users' ? (
+        <AccountTabs value={kind} change={(v) => go('users', v)}>
+          {list}
+        </AccountTabs>
+      ) : (
+        list
+      )}
+    </article>
   )
 }

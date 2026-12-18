@@ -1,3 +1,4 @@
+import { useDirectory } from './store'
 import { Ellipsis, Copy, MoveRight, Trash2 } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import {
@@ -21,38 +22,26 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../server/model.ts'
 import { bytes, go } from './format'
-import { useApp, Dialog, ErrorBox, DSMlink } from './ui'
+import { useApp, Choice, Dialog, ErrorBox, DSMlink } from './ui'
 export function Files() {
-  const { part, run, version, prefs, setPrefs, notice } = useApp()
+  const { part, run, prefs, setPrefs, notice } = useApp()
   const [selected, select] = useState<Entry>()
   const chain = part.split('/').filter(Boolean)
-  const [cache, save] = useState<Record<string, Entry[]>>({})
+  const { data: current, error, refetch } = useDirectory(part)
   const [search, filter] = useState(''),
     [grid, setGrid] = useState(false)
-  const [error, fail] = useState(''),
-    [issue, warn] = useState(''),
+  const [issue, warn] = useState(''),
     [busy, set] = useState(false)
   const [edit, open] = useState<Entry | 'new'>()
   const [file, upload] = useState<File>()
   const [sort, order] = useState<keyof Entry>('name'),
     [asc, direction] = useState(true)
   const input = useRef<HTMLInputElement>(null)
-  const current = cache[part]
   useEffect(() => {
-    let active = true
-    fail('')
     filter('')
-    run('files', { path: part })
-      .then((list) => {
-        if (active) save((c) => ({ ...c, [part]: list }))
-      })
-      .catch((e) => {
-        if (active) fail(e.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [part, version])
+    select(undefined)
+    close()
+  }, [part])
   const list = current
     ?.filter((f) => f.name.toLowerCase().includes(search.toLowerCase()))
     .sort(
@@ -73,7 +62,6 @@ export function Files() {
     try {
       await run(op, b)
       close()
-      save({})
       notice(op === 'upload' ? 'Uploaded' : op === 'mkdir' ? 'Folder created' : 'Renamed')
     } catch (e) {
       warn((e as Error).message)
@@ -167,15 +155,16 @@ export function Files() {
           />
         </div>
         <div className="inline">
-          <select
-            aria-label="Sort files"
+          <Choice
+            label="Sort files"
             value={sort}
-            onChange={(e) => order(e.target.value as keyof Entry)}
-          >
-            <option value="name">Name</option>
-            <option value="size">Size</option>
-            <option value="modified">Modified</option>
-          </select>
+            change={(v) => order(v as keyof Entry)}
+            options={[
+              ['name', 'Name'],
+              ['size', 'Size'],
+              ['modified', 'Modified'],
+            ]}
+          />
           <button aria-label="Reverse order" className="icon" onClick={() => direction(!asc)}>
             {asc ? <ArrowUp /> : <ArrowDown />}
           </button>
@@ -185,7 +174,7 @@ export function Files() {
         </div>
       </div>
       {!current || error ? (
-        <ErrorBox error={error} />
+        <ErrorBox error={error?.message} retry={() => void refetch()} />
       ) : list?.length ? (
         <div className={grid ? 'tiles' : ''}>
           {list.map((f) => {
@@ -283,7 +272,7 @@ export function Files() {
                 Name
                 <input
                   name="name"
-                  pattern="[^/]+"
+                  pattern="[^\/]+"
                   required
                   autoFocus
                   defaultValue={edit && edit !== 'new' ? edit.name : ''}
@@ -305,37 +294,15 @@ export function Files() {
     </article>
   )
 }
-function FileActions({
-  entry,
-  close,
-  onRename,
-}: {
-  entry: Entry
-  close: () => void
-  onRename: () => void
-}) {
+function FileActions({ entry, close, onRename }: { entry: Entry; close: () => void; onRename: () => void }) {
   const { run, refresh, notice } = useApp()
   const [action, setAction] = useState('')
   const [target, pick] = useState('')
-  const [dirs, load] = useState<Entry[]>()
+  const choosing = action === 'copy' || action === 'move'
+  const directory = useDirectory(target, choosing)
+  const dirs = directory.data?.filter((f) => f.folder && f.path !== entry.path)
   const [error, fail] = useState(''),
     [busy, set] = useState(false)
-  useEffect(() => {
-    if (!['copy', 'move'].includes(action)) return
-    let active = true
-    load(undefined)
-    fail('')
-    run('files', { path: target })
-      .then((rows: Entry[]) => {
-        if (active) load(rows.filter((f) => f.folder && f.path !== entry.path))
-      })
-      .catch((e) => {
-        if (active) fail(e.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [target, action])
   async function execute() {
     set(true)
     fail('')
@@ -383,8 +350,7 @@ function FileActions({
           {deleting ? (
             <p>
               Delete {entry.name}
-              {entry.folder ? ' and everything in it' : ''}? If the recycle bin is disabled this is
-              permanent.
+              {entry.folder ? ' and everything in it' : ''}? If the recycle bin is disabled this is permanent.
             </p>
           ) : (
             <>
@@ -407,7 +373,9 @@ function FileActions({
                     {f.name}
                   </button>
                 ))}
-                {!dirs && !error && <ErrorBox />}
+                {(!dirs || directory.error) && (
+                  <ErrorBox error={directory.error?.message} retry={() => void directory.refetch()} />
+                )}
                 {dirs && !dirs.length && <p>No subfolders</p>}
               </div>
             </>
@@ -422,7 +390,10 @@ function FileActions({
               disabled={
                 busy ||
                 (!deleting &&
-                  (!dirs || !target || target === entry.path.slice(0, entry.path.lastIndexOf('/'))))
+                  (!dirs ||
+                    !!directory.error ||
+                    !target ||
+                    target === entry.path.slice(0, entry.path.lastIndexOf('/'))))
               }
               onClick={execute}
             >

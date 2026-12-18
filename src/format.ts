@@ -31,10 +31,11 @@ export function route() {
 }
 export const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 export const nice = (name: string) => name.replaceAll('_', ' ').replace(/^./, (s) => s.toUpperCase())
-export async function api<T = any>(path: string, body: unknown = {}): Promise<T> {
+export async function api<T = any>(path: string, body: unknown = {}, signal?: AbortSignal): Promise<T> {
   const file = body instanceof FormData
   const response = await fetch('/api/' + path, {
     method: 'POST',
+    signal,
     headers: { 'X-Harbor': '1', ...(file ? {} : { 'Content-Type': 'application/json' }) },
     body: file ? body : JSON.stringify(body),
   })

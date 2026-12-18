@@ -4,7 +4,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ArrowRight,
-  ChevronDown,
   Check,
   Cpu,
   MemoryStick,
@@ -22,7 +21,7 @@ import {
   Ellipsis,
 } from 'lucide-react'
 import type { Metric, Log } from '../server/model.ts'
-import { useApp, Wait, CardHead } from './ui'
+import { useApp, Wait, CardHead, Choice } from './ui'
 import { ago, bytes, go, health } from './format'
 
 export function HealthCard() {
@@ -115,8 +114,7 @@ export function StorageCard() {
   const used = storage?.volumes.reduce((sum, v) => sum + v.used, 0) || 0
   const listed = (shares ?? []).filter((s) => s.used && s.used > 0).sort((a, b) => b.used! - a.used!)
   const sum = listed.reduce((n, s) => n + s.used!, 0)
-  const display =
-    sum <= used ? listed.slice(0, listed.length > 3 || used - sum > total * 0.001 ? 2 : 3) : []
+  const display = sum <= used ? listed.slice(0, listed.length > 3 || used - sum > total * 0.001 ? 2 : 3) : []
   const remainder = used - display.reduce((n, s) => n + s.used!, 0)
   const rows = [
     ...display.map((s) => ({ name: s.name, value: s.used!, path: s.name })),
@@ -239,16 +237,16 @@ export function Traffic() {
   return (
     <article className="card traffic">
       <CardHead title="Network traffic" to="resources">
-        <label className="selectMini">
-          <select aria-label="Time range" value={minutes} onChange={(e) => range(Number(e.target.value))}>
-            {[5, 15, 60, 360, 1440].map((n) => (
-              <option key={n} value={n}>
-                {n === 60 ? 'Last hour' : 'Last ' + (n < 60 ? n + ' min' : n / 60 + ' hours')}
-              </option>
-            ))}
-          </select>
-          <ChevronDown />
-        </label>
+        <Choice
+          mini
+          label="Time range"
+          value={String(minutes)}
+          change={(v) => range(Number(v))}
+          options={[5, 15, 60, 360, 1440].map((n) => [
+            String(n),
+            n === 60 ? 'Last hour' : 'Last ' + (n < 60 ? n + ' min' : n / 60 + ' hours'),
+          ])}
+        />
       </CardHead>
       <Wait forKey="metrics">
         {last && (
