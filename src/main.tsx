@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { Command } from 'cmdk'
+import { Dialog as Modal } from '@base-ui/react/dialog'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
 import {
+  X,
   LayoutGrid,
   FolderClosed,
   HardDrive,
@@ -36,7 +39,7 @@ import {
 import type { Session } from '../server/model.ts'
 import { panels } from '../server/settings.ts'
 import { api, go, route, shortcut, ago } from './format'
-import { AppContext, defaults, Dialog, ErrorBox, Switch, useApp, widgets, type Pref } from './ui'
+import { AppContext, defaults, Choice, Dialog, ErrorBox, Switch, useApp, widgets, type Pref } from './ui'
 import { Dashboard, ActivityRow } from './Dashboard'
 import { useStore } from './store'
 import { Management, ControlPanel } from './Management'
@@ -114,9 +117,6 @@ function Welcome({ session, onSession }: { session: Session; onSession: (s: Sess
 }
 function Palette({ close }: { close: () => void }) {
   const { data, modal, prefs, setPrefs } = useApp()
-  const [query, search] = useState(''),
-    [current, select] = useState(0)
-  const list = useRef<HTMLDivElement>(null)
   const items: [string, LucideIcon, string, () => void][] = [
     ...nav.map(([k, t, I]) => [t, I, 'Go to', () => go(k)] as [string, LucideIcon, string, () => void]),
     ['Customize overview', SlidersHorizontal, 'Action', () => modal('customize')],
@@ -142,54 +142,50 @@ function Palette({ close }: { close: () => void }) {
     ),
   ]
   const keywords = new Map(panels.map((p) => [p.title, p.edit.join(' ').replaceAll('_', ' ')]))
-  const match = items.filter(([t, , cat]) =>
-    query
-      .toLowerCase()
-      .trim()
-      .split(/ +/)
-      .every((s) => (t + ' ' + cat + ' ' + (keywords.get(t) ?? '')).toLowerCase().includes(s)),
-  )
-  useEffect(() => {
-    list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
-  }, [current])
-  function choose(i: number) {
-    if (match[i]) {
-      close()
-      match[i][3]()
-    }
-  }
   return (
-    <Dialog title="Jump to" close={close} wide>
-      <div className="searchField">
-        <Search />
-        <input
-          placeholder="Search pages, settings, folders and actions…"
-          autoFocus
-          value={query}
-          onChange={(e) => {
-            search(e.target.value)
-            select(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') choose(current)
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              select((current + (e.key === 'ArrowDown' ? 1 : -1) + match.length) % (match.length || 1))
-            }
-          }}
-        />
-      </div>
-      <div ref={list} className="results">
-        {match.map(([name, Icon, group], i) => (
-          <button key={group + name} className={i === current ? 'chosen' : ''} onClick={() => choose(i)}>
-            <Icon />
-            {name}
-            <small>{group}</small>
-          </button>
-        ))}
-      </div>
-      {!match.length && <div className="empty">No matches found</div>}
-      <div className="hint">↑ ↓ to navigate · Enter to select · Esc to close</div>
+    <Dialog title="Command palette" close={close} wide palette>
+      <Command
+        label="Search pages, settings, folders and actions"
+        className="palette"
+        loop
+        filter={(_, search, terms) => {
+          const text = terms?.join(' ').toLowerCase() ?? ''
+          return Number(
+            search
+              .trim()
+              .toLowerCase()
+              .split(/\s+/)
+              .every((word) => text.includes(word)),
+          )
+        }}
+      >
+        <div className="searchField">
+          <Search />
+          <Command.Input placeholder="Search pages, settings, folders and actions…" />
+          <Modal.Close className="icon" aria-label="Close" onKeyDown={(event) => event.stopPropagation()}>
+            <X />
+          </Modal.Close>
+        </div>
+        <Command.List label="Commands">
+          <Command.Empty className="empty">No matches found</Command.Empty>
+          {items.map(([name, Icon, group, choose]) => (
+            <Command.Item
+              key={group + ':' + name}
+              value={group + ':' + name}
+              keywords={[name, group, keywords.get(name) ?? '']}
+              onSelect={() => {
+                close()
+                choose()
+              }}
+            >
+              <Icon />
+              {name}
+              <small>{group}</small>
+            </Command.Item>
+          ))}
+        </Command.List>
+        <div className="hint">↑ ↓ to navigate · Enter to select · Esc to close</div>
+      </Command>
     </Dialog>
   )
 }
@@ -200,49 +196,34 @@ function SettingsView() {
       <h2>Appearance</h2>
       <div className="setting">
         <b>Theme</b>
-        <select
-          aria-label="Theme"
+        <Choice
+          label="Theme"
           value={prefs.theme}
-          onChange={(e) => setPrefs({ theme: e.target.value })}
-        >
-          {['Light', 'Dark', 'System'].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </div>
-      <div className="setting">
-        <b>Accent color</b>
-        <select
-          aria-label="Accent color"
-          value={prefs.accent}
-          onChange={(e) => setPrefs({ accent: e.target.value })}
-        >
-          {['Teal', 'Blue', 'Violet', 'Amber'].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </div>
-      <div className="setting">
-        <b>Compact layout</b>
-        <Switch
-          label="Compact layout"
-          checked={prefs.compact}
-          change={(compact) => setPrefs({ compact })}
+          change={(theme) => setPrefs({ theme })}
+          options={['Light', 'Dark', 'System']}
         />
       </div>
       <div className="setting">
+        <b>Accent color</b>
+        <Choice
+          label="Accent color"
+          value={prefs.accent}
+          change={(accent) => setPrefs({ accent })}
+          options={['Teal', 'Blue', 'Violet', 'Amber']}
+        />
+      </div>
+      <div className="setting">
+        <b>Compact layout</b>
+        <Switch label="Compact layout" checked={prefs.compact} change={(compact) => setPrefs({ compact })} />
+      </div>
+      <div className="setting">
         <b>Resource refresh interval</b>
-        <select
-          aria-label="Refresh interval"
-          value={prefs.interval}
-          onChange={(e) => setPrefs({ interval: +e.target.value })}
-        >
-          {[5, 10, 30, 60].map((n) => (
-            <option key={n} value={n}>
-              {n} seconds
-            </option>
-          ))}
-        </select>
+        <Choice
+          label="Refresh interval"
+          value={String(prefs.interval)}
+          change={(v) => setPrefs({ interval: Number(v) })}
+          options={[5, 10, 30, 60].map((n) => [String(n), n + ' seconds'])}
+        />
       </div>
       <div className="setting">
         <b>Overview widgets</b>
@@ -404,6 +385,7 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
   )
 }
 function Console({ session, logout }: { session: Session; logout: () => void }) {
+  const shell = useRef<HTMLDivElement>(null)
   const [{ page, part }, navigate] = useState(route)
   const [popup, modal] = useState(''),
     [menu, toggle] = useState(false),
@@ -448,12 +430,13 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     function keyboard(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (!document.querySelector('dialog') || popup === 'search') modal(popup ? '' : 'search')
+        if (!document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') || popup === 'search')
+          modal(popup ? '' : 'search')
         return
       }
       if (e.key === 'Escape') toggle(false)
       if (
-        document.querySelector('dialog') ||
+        document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
@@ -496,8 +479,9 @@ function Console({ session, logout }: { session: Session; logout: () => void }) 
     ))
   }
   return (
-    <AppContext.Provider value={{ ...store, session, page, part, prefs, setPrefs, modal, notice }}>
+    <AppContext.Provider value={{ ...store, shell, session, page, part, prefs, setPrefs, modal, notice }}>
       <div
+        ref={shell}
         data-theme={prefs.theme}
         data-accent={prefs.accent}
         className={[

@@ -1,5 +1,9 @@
-import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
-import { ArrowUpRight, ChevronRight, Check, LoaderCircle, TriangleAlert, X } from 'lucide-react'
+import { createContext, useContext, useState, useRef, type RefObject, type ReactNode } from 'react'
+import { Dialog as Modal } from '@base-ui/react/dialog'
+import { Select } from '@base-ui/react/select'
+import { Switch as Toggle } from '@base-ui/react/switch'
+import { Tabs } from '@base-ui/react/tabs'
+import { ArrowUpRight, ChevronDown, ChevronRight, Check, LoaderCircle, TriangleAlert, X } from 'lucide-react'
 import type { Data, Resource, Session } from '../server/model.ts'
 import { health, nice, go } from './format.ts'
 
@@ -22,6 +26,7 @@ export const defaults = {
 }
 export type Pref = typeof defaults
 export const AppContext = createContext<{
+  shell: RefObject<HTMLDivElement | null>
   data: Partial<Data>
   session: Session
   errors: Partial<Record<Resource, string>>
@@ -42,42 +47,130 @@ export function Dialog({
   close,
   children,
   wide = false,
+  palette = false,
 }: {
   title: string
   close: () => void
   children: ReactNode
   wide?: boolean
+  palette?: boolean
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const el = ref.current!
-    el.showModal()
-    el.querySelector<HTMLInputElement>('input:not([type=hidden])')?.focus()
-    return () => el.close()
-  }, [])
+  const { shell } = useApp()
+  const ref = useRef<HTMLDivElement>(null)
   return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      className={wide ? 'wide' : ''}
-      onCancel={(event) => {
-        event.preventDefault()
-        close()
-      }}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
+    <Modal.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
       }}
     >
-      <section className="dialogBody">
-        <header>
-          <h2>{title}</h2>
-          <button className="icon" aria-label="Close" onClick={close}>
-            <X />
-          </button>
-        </header>
-        {children}
-      </section>
-    </dialog>
+      <Modal.Portal container={shell}>
+        <Modal.Backdrop className="backdrop" />
+        <Modal.Popup
+          ref={ref}
+          className={'dialog' + (wide ? ' wide' : '')}
+          initialFocus={() =>
+            ref.current?.querySelector<HTMLInputElement>('input:not([type=hidden]):not(:disabled)') ?? true
+          }
+        >
+          {palette ? (
+            <>
+              <Modal.Title className="srOnly">{title}</Modal.Title>
+              {children}
+            </>
+          ) : (
+            <section className="dialogBody">
+              <header>
+                <Modal.Title>{title}</Modal.Title>
+                <Modal.Close className="icon" aria-label="Close">
+                  <X />
+                </Modal.Close>
+              </header>
+              {children}
+            </section>
+          )}
+        </Modal.Popup>
+      </Modal.Portal>
+    </Modal.Root>
+  )
+}
+
+export function Choice({
+  label,
+  options,
+  value,
+  change,
+  name,
+  mini,
+}: {
+  label: string
+  options: (string | [string, string])[]
+  value?: string
+  change?: (value: string) => void
+  name?: string
+  mini?: boolean
+}) {
+  const { shell } = useApp()
+  const items = options.map((option) =>
+    typeof option === 'string' ? { value: option, label: option } : { value: option[0], label: option[1] },
+  )
+  return (
+    <Select.Root<string>
+      items={items}
+      name={name}
+      value={value}
+      defaultValue={value === undefined ? items[0]?.value : undefined}
+      onValueChange={(v) => {
+        if (v !== null) change?.(v)
+      }}
+    >
+      <Select.Trigger aria-label={label} className={'choice btn' + (mini ? ' mini' : '')}>
+        <Select.Value />
+        <Select.Icon>
+          <ChevronDown />
+        </Select.Icon>
+      </Select.Trigger>
+      <Select.Portal container={shell}>
+        <Select.Positioner sideOffset={4} align="start" alignItemWithTrigger={false} className="positioner">
+          <Select.Popup className="options">
+            <Select.List>
+              {items.map((item) => (
+                <Select.Item className="option" key={item.value} value={item.value}>
+                  <Select.ItemText>{item.label}</Select.ItemText>
+                  <Select.ItemIndicator>
+                    <Check />
+                  </Select.ItemIndicator>
+                </Select.Item>
+              ))}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
+  )
+}
+
+export function AccountTabs({
+  value,
+  change,
+  children,
+}: {
+  value: string
+  change: (value: string) => void
+  children: ReactNode
+}) {
+  return (
+    <Tabs.Root value={value} onValueChange={change}>
+      <Tabs.List className="tabs" aria-label="Users and groups">
+        <Tabs.Tab value="users">Users</Tabs.Tab>
+        <Tabs.Tab value="groups">Groups</Tabs.Tab>
+      </Tabs.List>
+      {['users', 'groups'].map((key) => (
+        <Tabs.Panel key={key} value={key}>
+          {value === key && children}
+        </Tabs.Panel>
+      ))}
+    </Tabs.Root>
   )
 }
 export function Status({ value }: { value?: string }) {
@@ -224,15 +317,8 @@ export function Switch({
   label: string
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      role="switch"
-      aria-checked={checked}
-      className="switch"
-      onClick={() => change(!checked)}
-    >
-      <span />
-    </button>
+    <Toggle.Root aria-label={label} checked={checked} className="switch" onCheckedChange={change}>
+      <Toggle.Thumb />
+    </Toggle.Root>
   )
 }

@@ -19,7 +19,19 @@ import {
   FolderCog,
 } from 'lucide-react'
 import { panels, options, validValue, type Panel } from '../server/settings.ts'
-import { useApp, Wait, Dialog, Switch, ErrorBox, DSMlink, Action, Status, CardHead } from './ui'
+import {
+  useApp,
+  Wait,
+  AccountTabs,
+  Choice,
+  Dialog,
+  Switch,
+  ErrorBox,
+  DSMlink,
+  Action,
+  Status,
+  CardHead,
+} from './ui'
 import { HealthCard, StorageCard, Traffic, Resources, ActivityRow } from './Dashboard'
 import { go, nice, bytes } from './format'
 import type { Resource } from '../server/model.ts'
@@ -148,17 +160,12 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
               <div className="setting" key={k}>
                 <b>{fieldLabel(k)}</b>
                 {options[k] ? (
-                  <select
-                    aria-label={fieldLabel(k)}
-                    value={x}
-                    onChange={(e) => update(k, typeof x === 'number' ? +e.target.value : e.target.value)}
-                  >
-                    {Object.entries(options[k]).map(([n, t]) => (
-                      <option key={n} value={n}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                  <Choice
+                    label={fieldLabel(k)}
+                    value={String(x)}
+                    change={(v) => update(k, typeof x === 'number' ? Number(v) : v)}
+                    options={Object.entries(options[k])}
+                  />
                 ) : typeof x === 'boolean' ? (
                   <Switch label={fieldLabel(k)} checked={x} change={(value) => update(k, value)} />
                 ) : (
@@ -323,18 +330,9 @@ function Detail({ op, name, close }: { op: string; name: string; close: () => vo
     }
   }, [groups])
   const access = op === 'permission'
-  return (
-    <Dialog title={name + ' · ' + (access ? 'Permissions' : nice(op))} close={close} wide>
-      {access && (
-        <div className="tabs">
-          <button className={!groups ? 'active' : ''} onClick={() => tab(false)}>
-            Users
-          </button>
-          <button className={groups ? 'active' : ''} onClick={() => tab(true)}>
-            Groups
-          </button>
-        </div>
-      )}
+  const content = (
+    <>
+      {' '}
       {!values ? (
         <ErrorBox error={error} />
       ) : op === 'members' && Array.isArray(values.users) ? (
@@ -397,6 +395,17 @@ function Detail({ op, name, close }: { op: string; name: string; close: () => vo
       ) : (
         <Fields values={values} />
       )}
+    </>
+  )
+  return (
+    <Dialog title={name + ' · ' + (access ? 'Permissions' : nice(op))} close={close} wide>
+      {access ? (
+        <AccountTabs value={groups ? 'groups' : 'users'} change={(v) => tab(v === 'groups')}>
+          {content}
+        </AccountTabs>
+      ) : (
+        content
+      )}
     </Dialog>
   )
 }
@@ -438,13 +447,11 @@ function Create({ type, close }: { type: string; close: () => void }) {
           <>
             <label>
               Volume
-              <select name="volume">
-                {(data.storage?.volumes || []).map((v, i) => (
-                  <option key={i} value={v.path ?? '/volume' + (i + 1)}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
+              <Choice
+                name="volume"
+                label="Volume"
+                options={(data.storage?.volumes || []).map((v, i) => [v.path ?? '/volume' + (i + 1), v.name])}
+              />
             </label>
             <div className="setting">
               <b>Enable recycle bin</b>
@@ -490,16 +497,7 @@ function ListView({ kind }: { kind: Resource }) {
     Object.values(x).some((v) => String(v).toLowerCase().includes(filter.toLowerCase())),
   )
   return (
-    <article className="card panel">
-      {users && (
-        <div className="tabs">
-          {['users', 'groups'].map((k) => (
-            <button className={kind === k ? 'active' : ''} key={k} onClick={() => go('users', k)}>
-              {nice(k)}
-            </button>
-          ))}
-        </div>
-      )}
+    <>
       <div className="toolbar">
         <div className="searchField">
           <Search />
@@ -601,7 +599,7 @@ function ListView({ kind }: { kind: Resource }) {
       </Wait>
       {create && <Create type={create} close={() => open('')} />}
       {detail && <Detail op={detail[0]} name={detail[1]} close={() => show(undefined)} />}
-    </article>
+    </>
   )
 }
 export function Management() {
@@ -776,12 +774,18 @@ export function Management() {
         </article>
       </div>
     )
+  const kind =
+    page === 'activity' ? 'logs' : page === 'users' && part === 'groups' ? 'groups' : (page as Resource)
+  const list = <ListView key={kind} kind={kind} />
   return (
-    <ListView
-      key={part}
-      kind={
-        page === 'activity' ? 'logs' : page === 'users' && part === 'groups' ? 'groups' : (page as Resource)
-      }
-    />
+    <article className="card panel">
+      {page === 'users' ? (
+        <AccountTabs value={kind} change={(v) => go('users', v)}>
+          {list}
+        </AccountTabs>
+      ) : (
+        list
+      )}
+    </article>
   )
 }

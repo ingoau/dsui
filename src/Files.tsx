@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../server/model.ts'
 import { bytes, go } from './format'
-import { useApp, Dialog, ErrorBox, DSMlink } from './ui'
+import { useApp, Choice, Dialog, ErrorBox, DSMlink } from './ui'
 export function Files() {
   const { part, run, version, prefs, setPrefs, notice } = useApp()
   const [selected, select] = useState<Entry>()
@@ -167,15 +167,16 @@ export function Files() {
           />
         </div>
         <div className="inline">
-          <select
-            aria-label="Sort files"
+          <Choice
+            label="Sort files"
             value={sort}
-            onChange={(e) => order(e.target.value as keyof Entry)}
-          >
-            <option value="name">Name</option>
-            <option value="size">Size</option>
-            <option value="modified">Modified</option>
-          </select>
+            change={(v) => order(v as keyof Entry)}
+            options={[
+              ['name', 'Name'],
+              ['size', 'Size'],
+              ['modified', 'Modified'],
+            ]}
+          />
           <button aria-label="Reverse order" className="icon" onClick={() => direction(!asc)}>
             {asc ? <ArrowUp /> : <ArrowDown />}
           </button>
@@ -305,15 +306,7 @@ export function Files() {
     </article>
   )
 }
-function FileActions({
-  entry,
-  close,
-  onRename,
-}: {
-  entry: Entry
-  close: () => void
-  onRename: () => void
-}) {
+function FileActions({ entry, close, onRename }: { entry: Entry; close: () => void; onRename: () => void }) {
   const { run, refresh, notice } = useApp()
   const [action, setAction] = useState('')
   const [target, pick] = useState('')
@@ -383,8 +376,7 @@ function FileActions({
           {deleting ? (
             <p>
               Delete {entry.name}
-              {entry.folder ? ' and everything in it' : ''}? If the recycle bin is disabled this is
-              permanent.
+              {entry.folder ? ' and everything in it' : ''}? If the recycle bin is disabled this is permanent.
             </p>
           ) : (
             <>
