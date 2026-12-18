@@ -1,3 +1,4 @@
+import { appDestination } from './appRuntime'
 import { useNotifications } from './Jobs'
 import { useState, type ReactNode } from 'react'
 import {
@@ -314,20 +315,21 @@ export function Sidebar({
     )
       return null
     const [, label, I] = linkLabel(id, list)
+    const route = appDestination(id, session, data)
     return (
       <a
         key={id}
-        href={destination(id)}
+        href={destination(route)}
         title={label}
         aria-label={label}
         aria-current={
-          page + (part ? '/' + part : '') === id ||
-          (page === id && !!part && !layout.flatMap((x) => x.items).includes(page + '/' + part))
+          page + (part ? '/' + part : '') === route ||
+          (page === route && !!part && !layout.flatMap((x) => x.items).includes(page + '/' + part))
             ? 'page'
             : undefined
         }
         onClick={() => {
-          if (id === 'files') setTree(true)
+          if (route === 'files') setTree(true)
           close()
         }}
         draggable={gi >= 0}

@@ -1,3 +1,4 @@
+import { appDestination } from './appRuntime'
 import Jobs, { Notifications } from './Jobs'
 import { PublicShare } from './PublicShare'
 import { lazy, Suspense, useState, useEffect, useRef, type FormEvent } from 'react'
@@ -142,12 +143,28 @@ function Palette({ close }: { close: () => void }) {
     ['Customize sidebar', SlidersHorizontal, 'Action', () => modal('sidebar')],
     ['Transfers', ArrowDown, 'Action', () => modal('transfers')],
     ...(isAdmin(session) ? data.packages || [] : []).map(
-      (p) => [p.name, Boxes, 'App', () => go('packages', p.id)] as [string, LucideIcon, string, () => void],
+      (p) =>
+        [
+          p.name,
+          Boxes,
+          'App',
+          () => {
+            location.hash = destination(appDestination('apps/' + p.id, session, data))
+          },
+        ] as [string, LucideIcon, string, () => void],
     ),
     ...(session.apps ?? [])
-      .filter((a) => !isAdmin(session) || !data.packages?.some((p) => p.launch === a.launch))
+      .filter((a) => !isAdmin(session) || !data.packages?.some((p) => p.launch === a.launch || p.id === a.id))
       .map(
-        (a) => [a.title, Boxes, 'App', () => go('apps', a.id)] as [string, LucideIcon, string, () => void],
+        (a) =>
+          [
+            a.title,
+            Boxes,
+            'App',
+            () => {
+              location.hash = destination(appDestination('apps/' + a.id, session, data))
+            },
+          ] as [string, LucideIcon, string, () => void],
       ),
     ...(isAdmin(session) ? allPanels : []).map(
       (p) =>
@@ -207,10 +224,10 @@ function Palette({ close }: { close: () => void }) {
         </div>
         <Command.List label="Commands">
           <Command.Empty className="empty">No matches found</Command.Empty>
-          {items.map(([name, Icon, group, choose]) => (
+          {items.map(([name, Icon, group, choose], i) => (
             <Command.Item
-              key={group + ':' + name}
-              value={group + ':' + name}
+              key={group + ':' + name + ':' + i}
+              value={group + ':' + name + ':' + i}
               keywords={[name, group, keywords.get(name) ?? '']}
               onSelect={() => {
                 close()

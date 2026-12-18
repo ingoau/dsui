@@ -111,3 +111,17 @@ test('package catalog install and update stay in the demo', async ({ page }) => 
   await expect(page.getByText('Cloud Sync', { exact: true })).toBeVisible()
   await expect(page.getByText('4.2.0')).toBeVisible()
 })
+
+test('pinned apps and command results open DSUI tools directly', async ({ page }) => {
+  await start(page, 'apps')
+  await click(page, 'Pin Download Station')
+  const pin = page.getByRole('navigation').getByRole('link', { name: 'Download Station' })
+  await expect(pin).toHaveAttribute('href', '#packages/downloads')
+  await pin.click()
+  await expect(page.getByRole('heading', { name: 'Download Station' })).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await page.locator('[cmdk-input]').fill('Synology Photos')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#packages\/photos$/)
+  await expect(page.getByRole('heading', { name: 'Synology Photos' })).toBeVisible()
+})

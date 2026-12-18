@@ -1,3 +1,4 @@
+import { launchTargets } from './appRuntime'
 import {
   LayoutGrid,
   FolderClosed,
@@ -69,7 +70,18 @@ export function destinations(data: Partial<Data>, session: Session): Destination
     ...nav.filter(([id]) => admin || !adminPage(id)),
     ...(session.apps ?? []).map((a) => ['apps/' + a.id, a.title, Boxes] as Destination),
     ...(admin ? panels.map((p) => ['control/' + p.id, p.title, Settings] as Destination) : []),
-    ...(admin ? (data.packages ?? []).map((p) => ['packages/' + p.id, p.name, Boxes] as Destination) : []),
+    ...(admin
+      ? (data.packages ?? [])
+          .filter((p) => !session.apps?.some((a) => a.id === p.id || a.launch === p.launch))
+          .map(
+            (p) =>
+              [
+                (launchTargets(p, session.url).native || p.portal ? 'apps/' : 'packages/') + p.id,
+                p.name,
+                Boxes,
+              ] as Destination,
+          )
+      : []),
     ...(data.shares ?? []).map((s) => ['files//' + s.name, s.name, FolderClosed] as Destination),
   ]
 }

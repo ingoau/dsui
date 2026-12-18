@@ -19,7 +19,7 @@ function Host({ pkg }: { pkg: Data['packages'][number] }) {
       <div className="toolRow">
         <h2>{pkg.name}</h2>
         <Status value={pkg.status} />
-        <PinLink id={'packages/' + pkg.id} label={pkg.name} />
+        <PinLink id={(native || portal ? 'apps/' : 'packages/') + pkg.id} label={pkg.name} />
       </div>
       <p>
         {pkg.id} · {pkg.version}
@@ -78,7 +78,7 @@ function Launcher() {
     const pkg = data.packages?.find((p) => a.launch === p.launch || a.id === p.id)
     return {
       id: a.id,
-      title: pkg?.name ?? a.title,
+      title: a.url ? a.title : (pkg?.name ?? a.title),
       app: pkg ?? { id: a.id, name: a.title, status: 'running', version: '', launch: a.launch },
       url: a.url,
     }
@@ -107,8 +107,8 @@ function Launcher() {
       )}
       {entries.map(({ id, title, app, url }) => {
         const { native, launch, portal } = launchTargets(app, session.url)
-        const inlineURL = portal || (url && new URL(url).origin === session.url ? url : undefined)
-        const local = native && (admin || native === 'files')
+        const inlineURL = url ? (new URL(url).origin === session.url ? url : undefined) : portal
+        const local = !url && native && (admin || native === 'files')
         return (
           <section key={id}>
             <div className="row pkgLine">

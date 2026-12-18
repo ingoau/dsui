@@ -8,12 +8,17 @@ const aliases: Record<string, string> = {
 // Resolve only user-facing entries. Controllers, tray icons, preload helpers and secondary windows aren't launchers.
 export function applicationRegistry(base: string, desktop: any): AppEntry[] {
   const apps = new Map<string, AppEntry>()
+  const launches = new Set<string>()
   for (const [path, classes] of Object.entries<any>(desktop?.JSConfig || {})) {
-    const id = path.match(/^\/?webman\/3rdparty\/([\w.-]+)\//)?.[1]
-    if (!id || apps.has(id) || !classes) continue
-    for (const [launch, config] of Object.entries<any>(classes)) {
+    const pkg = path.match(/^\/?webman\/3rdparty\/([\w.-]+)(?:\/|$)/)?.[1]
+    if ((!pkg && path !== '.url') || !classes) continue
+    // A package can publish several distinct URL launchers in its .url section.
+    for (const [launch, config] of Object.entries<any>(classes['.url'] ?? classes)) {
+      if (launches.has(launch)) continue
       if (!config || !['app', 'url'].includes(config.type) || !/^\w+(?:\.[\w$]+)+$/.test(launch)) continue
-      if (config.type === 'app' && !/\.(Application|Instance)$/.test(launch)) continue
+      if (config.type === 'app' && (!pkg || apps.has(pkg) || !/\.(Application|Instance)$/.test(launch)))
+        continue
+      const id = pkg && !apps.has(pkg) ? pkg : (pkg || 'url') + ':' + launch
       if (
         /\.(?:TrayApp|AppPrivilege|ContainerDetail|SharingUpload|Spotlight|Widget|Controller|JobTray|Explore)(\.|$)/.test(
           launch,
@@ -33,7 +38,11 @@ export function applicationRegistry(base: string, desktop: any): AppEntry[] {
       if (config.type === 'url') {
         try {
           if (typeof config.url !== 'string' || !config.url) continue
-          const target = new URL(config.url, base + '/webman/3rdparty/' + id + '/')
+          const root = base + '/webman/'
+          const target = new URL(
+            config.url,
+            !pkg || config.url.startsWith('3rdparty/') ? root : root + '3rdparty/' + pkg + '/',
+          )
           if (
             target.protocol !== 'https:' ||
             target.hostname !== new URL(base).hostname ||
@@ -42,6 +51,7 @@ export function applicationRegistry(base: string, desktop: any): AppEntry[] {
           )
             continue
           if ([...target.searchParams.keys()].some((k) => /sid|token|passw/i.test(k))) continue
+          if (target.pathname.startsWith('/webapi/')) continue
           url = target.href
         } catch {
           continue
@@ -52,7 +62,7 @@ export function applicationRegistry(base: string, desktop: any): AppEntry[] {
           ? config.title.slice(0, 96)
           : aliases[id] || id.replace(/([a-z])([A-Z])/g, '$1 $2')
       apps.set(id, { id, title, launch, url, standalone: config.allowStandalone === true })
-      break
+      launches.add(launch)
     }
   }
   return [...apps.values()]
