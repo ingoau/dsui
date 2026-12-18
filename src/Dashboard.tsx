@@ -1,5 +1,5 @@
-import { ArrowUp, ArrowDown, FolderClosed } from 'lucide-react'
-import { useState, useId } from 'react'
+import { ArrowUp, ArrowDown, FolderClosed, Plus } from 'lucide-react'
+import { useState, useId, type ReactNode } from 'react'
 import {
   Activity,
   ArrowDownLeft,
@@ -13,23 +13,23 @@ import {
   Thermometer,
   MonitorCog,
   Server,
-  Folder,
   LogIn,
   ShieldCheck,
   FolderPlus,
   CloudCheck,
   TriangleAlert,
-  Ellipsis,
 } from 'lucide-react'
 import type { Metric, Log } from '../server/model.ts'
-import { useApp, Wait, CardHead, Choice } from './ui'
+import { useApp, Wait, CardHead, Choice, Skeleton } from './ui'
 import { ago, bytes, go, health } from './format'
+import './dashboard.css'
 
 export function HealthCard() {
   const {
     data: { system: s, storage },
     errors,
   } = useApp()
+  const checking = !storage && !errors.storage
   const healthy =
     !s?.temperatureWarning &&
     storage &&
@@ -44,16 +44,27 @@ export function HealthCard() {
       <Wait forKey="system">
         {s && (
           <>
-            <button className={'healthState ' + (!healthy ? 'caution' : '')} onClick={() => go('system')}>
-              {healthy ? <Check /> : <TriangleAlert />}
-              {healthy
-                ? 'Healthy'
-                : s?.temperatureWarning
-                  ? 'Temperature alert'
-                  : storage && !errors.storage
-                    ? 'Check storage'
-                    : 'Status pending'}
-            </button>
+            {/* Storage drives the verdict, so stay neutral until it has loaded rather than flag a false alert. */}
+            {!s.temperatureWarning && checking ? (
+              <button className="healthState pending" onClick={() => go('system')} aria-busy="true">
+                <Clock3 />
+                Checking storage…
+              </button>
+            ) : (
+              <button
+                className={'healthState ' + (healthy ? '' : errors.storage ? 'pending' : 'caution')}
+                onClick={() => go(errors.storage && !s.temperatureWarning ? 'storage' : 'system')}
+              >
+                {healthy ? <Check /> : <TriangleAlert />}
+                {healthy
+                  ? 'Healthy'
+                  : s.temperatureWarning
+                    ? 'Temperature alert'
+                    : errors.storage
+                      ? 'Storage status unavailable'
+                      : 'Check storage'}
+              </button>
+            )}
             <div className="healthDetails">
               <div className="specs">
                 {[
@@ -430,48 +441,80 @@ export function ActivityRow({
 function ActivityCard() {
   const { data } = useApp()
   return (
-    <article className="card recent">
-      <CardHead title="Recent activity">
-        <button className="textLink" onClick={() => go('activity')}>
+    <section className="dsActivity">
+      <div className="toolRow">
+        <h2>Recent activity</h2>
+        <a href="#activity">
           View all <ArrowRight />
-        </button>
-      </CardHead>
+        </a>
+      </div>
       <Wait forKey="logs">
-        {data.logs?.slice(0, 4).map((l, i) => (
-          <ActivityRow entry={l} key={i} />
-        ))}
-        {!data.logs?.length && <div className="empty">No activity yet</div>}
+        {data.logs?.length ? (
+          data.logs.slice(0, 4).map((l, i) => <ActivityRow entry={l} key={l.time + ':' + i} />)
+        ) : (
+          <p className="dashNote">No activity recorded yet</p>
+        )}
       </Wait>
-    </article>
+    </section>
+  )
+}
+const clean = (path: string) => path.split('/').filter(Boolean).join('/')
+/**
+ * Folder pins in sidebar order: `pinOrder` holds the sidebar's arrangement (`files//<path>` beside app
+ * ids), and pins it does not mention yet follow in the order they were added. Nested paths are kept and
+ * matched on their top-level shared folder, so a pin whose share is gone (or hidden) drops out quietly.
+ */
+export function quickFolders(pins: string[], order: string[], shares: { name: string }[] = []) {
+  const pinned = new Set(pins.map(clean).filter(Boolean))
+  const ordered = order.filter((id) => id.startsWith('files//')).map((id) => clean(id.slice(7)))
+  const names = new Set(shares.map((s) => s.name))
+  return [...new Set([...ordered.filter((p) => pinned.has(p)), ...pinned])].filter((p) =>
+    names.has(p.split('/')[0]),
   )
 }
 function QuickAccess() {
   const { data, prefs, modal } = useApp()
-  const names = prefs.pins.filter((n) => data.shares?.some((s) => s.name === n))
+  const folders = quickFolders(prefs.pins, prefs.pinOrder, data.shares)
+  const add = (
+    <button className="quickAdd" onClick={() => modal('addpin')}>
+      <Plus />
+      Add folder
+    </button>
+  )
   return (
-    <article className="card quick">
-      <CardHead title="Quick access">
-        <button className="icon" aria-label="Edit quick access" onClick={() => modal('pins')}>
-          <Ellipsis />
-        </button>
-      </CardHead>
+    <section className="dsQuick">
+      <div className="toolRow">
+        <h2>Quick access</h2>
+        {folders.length > 0 && add}
+      </div>
       <Wait forKey="shares">
-        {names.length ? (
-          <div className="folderGrid">
-            {names.map((name, i) => (
-              <button key={name} onClick={() => go('files', '/' + name)}>
-                <Folder style={{ color: ['#efa935', '#669afa', '#8976e5', '#21b797'][i % 4] }} />
-                <b>{name}</b>
-              </button>
-            ))}
+        {folders.length ? (
+          <div className="quickList">
+            {folders.map((path) => {
+              const parts = path.split('/')
+              const share = data.shares?.find((s) => s.name === parts[0])
+              return (
+                <button key={path} onClick={() => go('files', '/' + path)} title={'/' + path}>
+                  <FolderClosed />
+                  <b>{parts.at(-1)}</b>
+                  <small>
+                    {parts.length > 1
+                      ? parts.slice(0, -1).join(' / ')
+                      : share?.description || 'Shared folder'}
+                  </small>
+                  <ArrowUpRight />
+                </button>
+              )
+            })}
           </div>
         ) : (
-          <button className="btn" onClick={() => modal('pins')}>
-            Pin folders
-          </button>
+          <div className="quickEmpty">
+            <p className="dashNote">Pin folders from Files or the sidebar to open them from here.</p>
+            {add}
+          </div>
         )}
       </Wait>
-    </article>
+    </section>
   )
 }
 function Capacity() {
@@ -542,7 +585,9 @@ function TrafficBars() {
         />
       </div>
       <Wait forKey="metrics">
-        {sample && (
+        {!sample ? (
+          <p className="dashNote">Collecting traffic samples…</p>
+        ) : (
           <>
             <div className="trafficLegend">
               <b>
@@ -590,10 +635,29 @@ function TrafficBars() {
     </section>
   )
 }
+const percent = (n?: number) => (n == null || !Number.isFinite(n) ? '—' : Math.round(n) + '%')
 function Readings() {
-  const { data } = useApp()
+  const { data, errors } = useApp()
   const m = data.metrics?.at(-1),
     drives = data.storage?.drives
+  // Until a resource has answered, show a placeholder rather than a dash that reads as "no value".
+  const pending = (key: 'metrics' | 'storage' | 'system') => !data[key] && !errors[key]
+  const rows: [string, ReactNode][] = [
+    ['CPU', pending('metrics') ? null : percent(m?.cpu)],
+    ['Memory', pending('metrics') ? null : percent(m?.ram)],
+    ['Temperature', pending('system') ? null : data.system?.temp ? data.system.temp + '°C' : '—'],
+    [
+      'Healthy drives',
+      pending('storage')
+        ? null
+        : drives
+          ? drives.filter((d) => health(d.status) && (!d.smart || health(d.smart))).length +
+            ' / ' +
+            drives.length
+          : '—',
+    ],
+    ['Uptime', pending('system') ? null : data.system?.uptime || '—'],
+  ]
   return (
     <section className="dsSystem">
       <div className="toolRow">
@@ -602,23 +666,10 @@ function Readings() {
           <ArrowUpRight />
         </a>
       </div>
-      {[
-        ['CPU', m ? m.cpu + '%' : '—'],
-        ['Memory', m ? m.ram + '%' : '—'],
-        ['Temperature', data.system?.temp ? data.system.temp + '°C' : '—'],
-        [
-          'Healthy drives',
-          drives
-            ? drives.filter((d) => health(d.status) && (!d.smart || health(d.smart))).length +
-              ' / ' +
-              drives.length
-            : '—',
-        ],
-        ['Uptime', data.system?.uptime || '—'],
-      ].map(([k, v]) => (
+      {rows.map(([k, v]) => (
         <div className="toolRow" key={k}>
           <span>{k}</span>
-          <b>{v}</b>
+          {v == null ? <Skeleton variant="line" /> : <b>{v}</b>}
         </div>
       ))}
     </section>
