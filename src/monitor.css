@@ -1,13 +1,68 @@
+/* Operations: Docker, processes, logs and scheduler. */
+.mo-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.mo-bar > :not(.mo-tabs) {
+  flex: none;
+  margin-bottom: 6px;
+}
+.mo-tabs {
+  display: flex;
+  gap: 18px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mo-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 2px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.mo-tabs a:hover {
+  color: var(--ink);
+}
+.mo-tabs a[aria-current='page'] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
 .monitor .inline,
 .monitor .toolbar,
 .monitor .row {
   flex-wrap: wrap;
 }
 .monitor .toolbar {
-  gap: 10px;
+  gap: 8px 10px;
+}
+.monitor .mo-end {
+  justify-content: flex-end;
 }
 .monitor .rowTitle {
-  min-width: 120px;
+  min-width: min(180px, 100%);
+}
+.monitor .rowTitle b {
+  font-weight: 560;
+}
+.monitor .rowTitle small {
+  color: var(--muted);
+}
+.monitor .btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
 }
 .monitor .mo-metrics,
 .mo-entry > div:first-child,
@@ -20,15 +75,58 @@
   font-size: 12px;
   color: var(--muted);
 }
+.monitor .mo-metrics {
+  font-variant-numeric: tabular-nums;
+}
 .monitor .mo-filter {
   justify-content: flex-start;
+}
+.monitor .mo-filter label {
+  gap: 6px;
 }
 .monitor .mo-filter label input {
   margin: 0;
   width: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  color-scheme: light dark;
+}
+.mo-size {
+  font-size: 13px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  min-width: 64px;
+  text-align: right;
+}
+.mo-body {
+  min-width: 0;
+  transition: opacity 0.15s;
+}
+.mo-stale {
+  opacity: 0.6;
+}
+.mo-warning {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--gold);
+  border-radius: 6px;
+  background: var(--subtle);
+  font-size: 13px;
+}
+.mo-empty {
+  margin: 0;
+  padding: 28px 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .mo-entry {
-  padding: 11px 0;
+  padding: 10px 0;
   font-size: 13px;
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--line);
@@ -40,25 +138,39 @@
   white-space: pre-wrap;
 }
 .mo-level {
-  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 560;
+}
+.mo-level::first-letter {
   text-transform: uppercase;
-  font-size: 11px;
-  font-weight: 600;
 }
 .mo-alert {
-  color: #c97923;
+  color: #b86a14;
+  background: color-mix(in srgb, #c97923 14%, transparent);
+}
+.mo-error {
+  color: #cc4b46;
+  background: color-mix(in srgb, #cc4b46 13%, transparent);
 }
 .mo-pagination {
   justify-content: flex-end;
-  gap: 5px;
+  gap: 4px;
+  min-height: 36px;
 }
 .mo-pagination small {
   margin-right: auto;
+  font-variant-numeric: tabular-nums;
 }
 .mo-table {
-  overflow: auto;
+  overflow-x: auto;
   max-width: 100%;
-  margin-block: 8px;
+  margin-block: 4px 8px;
 }
 .mo-table table {
   border-collapse: collapse;
@@ -68,14 +180,80 @@
 }
 .mo-table :is(td, th) {
   text-align: right;
-  padding: 9px;
+  padding: 8px 10px;
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
 .mo-table :is(td, th):first-child {
   text-align: left;
+  padding-left: 0;
+}
+.mo-table :is(td, th):last-child {
+  padding-right: 0;
 }
 .mo-table th {
   color: var(--muted);
   font-weight: 550;
+  font-size: 12px;
+}
+
+/* Resource history */
+.historyPlot .toolRow {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.historyPlot h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.historyPlot .toolRow strong {
+  font-size: 13px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+.historyPlot .toolRow strong small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.historyPlot .toolRow small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.historyPlot svg {
+  touch-action: pan-y;
+}
+.historyWait {
+  display: grid;
+  place-items: center;
+  height: 132px;
+  margin-block: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 650px) {
+  .mo-tabs {
+    gap: 14px;
+  }
+  .monitor .toolbar > .searchField {
+    width: 100%;
+  }
+  .monitor .row {
+    gap: 8px 12px;
+  }
+  .monitor .row .rowTitle {
+    flex-basis: 100%;
+  }
+  .monitor .mo-filter label {
+    flex: 1 1 140px;
+  }
+  .monitor .mo-filter label input {
+    flex: 1;
+  }
+  .historyPlot .toolRow strong {
+    flex-basis: 100%;
+  }
 }

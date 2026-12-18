@@ -1,8 +1,19 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Choice, DSMlink, useApp } from './ui'
+import { Choice, DSMlink, Skeleton, useApp } from './ui'
+import './monitor.css'
 type Sample = { time: number; value: number }
-function Chart({ title, points, suffix }: { title: string; points: Sample[]; suffix: string }) {
+function Chart({
+  title,
+  points,
+  suffix,
+  loading,
+}: {
+  title: string
+  points: Sample[]
+  suffix: string
+  loading?: boolean
+}) {
   const [at, move] = useState<number>()
   const max = Math.max(suffix === '%' ? 100 : 1, ...points.map((p) => p.value))
   const current = points[at ?? -1] || points.at(-1)
@@ -10,15 +21,17 @@ function Chart({ title, points, suffix }: { title: string; points: Sample[]; suf
     <section className="historyPlot">
       <div className="toolRow">
         <h2>{title}</h2>
-        {current && (
+        {current && !loading && (
           <strong>
             {current.value.toFixed(1)}
-            {suffix} · {new Date(current.time).toLocaleString()}
+            {suffix} <small>· {new Date(current.time).toLocaleString()}</small>
           </strong>
         )}
       </div>
-      {points.length < 2 ? (
-        <p>Collecting samples…</p>
+      {loading ? (
+        <Skeleton variant="chart" />
+      ) : points.length < 2 ? (
+        <div className="historyWait">Collecting samples. The chart appears after the next update.</div>
       ) : (
         <>
           <svg
@@ -88,25 +101,28 @@ export default function ResourceHistory() {
         />
         <DSMlink app="SYNO.SDS.ResourceMonitor.Instance" label="Resource Monitor" />
       </div>
-      {archive.error && <p role="alert">{archive.error.message} Showing this session.</p>}
-      {archive.isFetching ? (
-        <p>Loading history…</p>
-      ) : (
-        (['cpu', 'ram', 'disk', 'down', 'up'] as const).map((k, i) => {
-          const item = archive.data?.[k as 'cpu' | 'ram']
-          if (archive.data && !item) return null
-          return (
-            <Chart
-              key={k}
-              title={['CPU', 'Memory', 'Disk activity', 'Download', 'Upload'][i]}
-              suffix={i < 3 ? '%' : ' MB/s'}
-              points={
-                item ?? items.filter((p) => Number.isFinite(p[k])).map((p) => ({ time: p.time, value: p[k] }))
-              }
-            />
-          )
-        })
+      {archive.error && (
+        <p className="mo-warning" role="alert">
+          {archive.error.message} Showing this session.
+        </p>
       )}
+      {(['cpu', 'ram', 'disk', 'down', 'up'] as const).map((k, i) => {
+        const loading = archive.isLoading
+        const item = archive.data?.[k as 'cpu' | 'ram']
+        if (archive.data && !item && !loading) return null
+        if (loading && i > 1) return null
+        return (
+          <Chart
+            key={k}
+            loading={loading}
+            title={['CPU', 'Memory', 'Disk activity', 'Download', 'Upload'][i]}
+            suffix={i < 3 ? '%' : ' MB/s'}
+            points={
+              item ?? items.filter((p) => Number.isFinite(p[k])).map((p) => ({ time: p.time, value: p[k] }))
+            }
+          />
+        )
+      })}
     </article>
   )
 }

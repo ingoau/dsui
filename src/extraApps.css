@@ -1,9 +1,18 @@
+/* Package views: Download Station and Synology Photos. */
 .extraApp,
 .extraForm {
   display: grid;
   gap: var(--gap);
+  align-content: start;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.extraApp {
+  gap: 12px;
+}
+.extraList {
+  display: grid;
+  min-width: 0;
 }
 .extraLine,
 .extraRight,
@@ -17,8 +26,15 @@
 }
 .extraLine {
   justify-content: space-between;
+}
+.extraHead {
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
-  padding: 6px 0 12px;
+}
+.extraSub {
+  min-height: 36px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
 }
 .extraLine h2,
 .extraLine h3,
@@ -26,33 +42,64 @@
   margin: 0;
 }
 .extraLine h2 {
-  font-size: 19px;
-  letter-spacing: -0.04em;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .extraLine h3 {
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.extraLine h3 small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.extraLine > small,
+.extraSub small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.extraGrow {
+  flex: 1;
+  min-width: 0;
 }
 .extraRight {
   margin-left: auto;
+  gap: 6px;
 }
 .extraRight > span {
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: var(--muted);
   gap: 4px;
+  margin-right: 4px;
+}
+.extraApp .btn svg,
+.extraRight > span svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.extraApp .btn.square {
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  flex: none;
 }
 .extraApp input[type='search'],
 .extraForm input {
   display: block;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--card);
-  padding: 8px;
+  min-height: 36px;
+  padding: 7px 10px;
   color: var(--ink);
   min-width: 0;
   max-width: 100%;
 }
 .extraApp input[type='search'] {
-  width: 260px;
+  width: 280px;
 }
 .extraForm label {
   font-size: 13px;
@@ -61,50 +108,120 @@
 .extraForm label .choice,
 .extraForm input {
   width: 100%;
-  margin-top: 5px;
+  margin-top: 6px;
 }
 .extraError {
-  padding: 8px;
-  border-left: 3px solid var(--accent);
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--gold, var(--accent));
+  border-radius: 6px;
   background: var(--subtle);
+  font-size: 13px;
 }
-.extraEmpty,
-.photoError {
-  padding: 20px;
-  color: var(--text);
+.extraEmpty {
+  margin: 0;
+  padding: 28px 0;
+  color: var(--muted);
+  font-size: 13px;
   text-align: center;
 }
+.photoError {
+  padding: 12px;
+  color: var(--muted);
+  text-align: center;
+  justify-content: center;
+  font-size: 12.5px;
+}
+.photoError svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Download queue */
 .queueTask,
 .photoAlbum {
   flex-wrap: nowrap;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
 }
 .queueName {
   flex: 1;
-  max-width: 650px;
+  max-width: 680px;
   min-width: 0;
+}
+.queueName strong {
+  font-weight: 560;
+  font-size: 13.5px;
 }
 .queueName small,
 .photoCaption {
   display: block;
-  margin-top: 3px;
-  color: var(--text);
-  font-size: 13px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 .queueName progress {
   display: block;
   width: 100%;
-  height: 8px;
-  margin-top: 6px;
+  height: 6px;
+  margin-top: 7px;
   accent-color: var(--accent);
+}
+.queueTask .btn {
+  min-height: 32px;
+  font-size: 12.5px;
+  padding: 5px 11px;
+}
+.queueTask .btn.square {
+  width: 32px;
+  min-width: 32px;
+  padding: 0;
+}
+.extraPages {
+  justify-content: flex-end;
+  padding-top: 10px;
+}
+.extraPages small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Photos */
+.photoAlbum {
+  width: 100%;
+  gap: 12px;
+  text-align: left;
+  font-size: 13.5px;
+}
+.photoAlbum > svg,
+.photoAlbum .extraRight svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+.photoAlbum strong {
+  font-weight: 560;
+}
+.photoAlbum small {
+  color: var(--muted);
 }
 .photoGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(164px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
   gap: 12px;
+  padding-top: 12px;
 }
 .photoGrid button {
   text-align: left;
   min-width: 0;
+  border-radius: 6px;
+}
+.photoGrid button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .photoTile,
 .photoView {
@@ -116,9 +233,11 @@
 }
 .photoTile {
   aspect-ratio: 4/3;
+  border-radius: 6px;
 }
 .photoView {
   min-height: 150px;
+  border-radius: 6px;
 }
 .photoView img {
   display: block;
@@ -134,49 +253,43 @@
   min-height: 0;
   min-width: 0;
 }
-.photoError {
-  justify-content: center;
-  font-size: 13px;
+.photoSkeleton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  background: linear-gradient(
+    90deg,
+    var(--subtle) 0%,
+    color-mix(in srgb, var(--subtle), var(--line) 60%) 50%,
+    var(--subtle) 100%
+  );
+  background-size: 200% 100%;
+  animation: photoPulse 1.4s ease-in-out infinite;
+}
+@keyframes photoPulse {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
 }
 .photoCaption {
+  margin-top: 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .photoGrid button:hover .photoCaption,
-.photoAlbum:hover {
+.photoAlbum:hover strong {
   color: var(--accent);
+}
+.photoView + .extraLine {
+  padding-top: 10px;
 }
 .extraApp label.btn:focus-within {
   outline: 2px solid var(--accent);
-}
-@media (max-width: 630px) {
-  .extraApp input[type='search'] {
-    width: 100%;
-  }
-  .extraApp .extraRight {
-    margin-left: 0;
-  }
-  .extraRight > span {
-    font-size: 12px;
-  }
-  .queueTask .extraRight {
-    flex-wrap: nowrap;
-    gap: 5px;
-  }
-  .extraLine h2 {
-    font-size: 17px;
-  }
-  .photoGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .photoAlbum .extraRight {
-    margin-left: auto;
-  }
-  .photoView + .extraLine small {
-    flex: 1;
-    text-align: center;
-  }
 }
 .extraApp label.btn {
   position: relative;
@@ -189,4 +302,41 @@
   height: 1px;
   min-width: 0;
   padding: 0;
+}
+
+@media (max-width: 630px) {
+  .extraApp input[type='search'] {
+    width: 100%;
+  }
+  .extraTools .extraRight {
+    margin-left: 0;
+    width: 100%;
+  }
+  .extraTools .extraRight .btn.primary {
+    margin-left: auto;
+  }
+  .queueTask .extraRight {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .queueTask .btn:not(.square) {
+    width: 32px;
+    min-width: 32px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+  .extraLine h2 {
+    font-size: 15px;
+  }
+  .photoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .photoAlbum .extraRight {
+    margin-left: auto;
+  }
+  .photoView + .extraLine small {
+    flex: 1;
+    text-align: center;
+  }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CircleAlert, HardDrive, Layers, RefreshCw } from 'lucide-react'
+import { CircleAlert, Database, HardDrive, Layers, RefreshCw } from 'lucide-react'
 import { bytes, go, nice } from './format'
 import { Choice, Dialog, DSMlink, Status, useApp, Wait } from './ui'
 import { Blank, Confirm, Details, Read, Submit, useProtection, when } from './protectionUI'
@@ -85,7 +85,11 @@ function ScheduledTests() {
                       label={plan.enabled ? 'Disable' : 'Enable'}
                       title={'Change schedule · ' + plan.name}
                       confirm={plan.name}
-                      body={{ id: plan.id, name: plan.name, enabled: !plan.enabled }}
+                      body={{
+                        id: plan.id,
+                        name: plan.name,
+                        enabled: !plan.enabled,
+                      }}
                     >
                       {plan.enabled
                         ? 'Disable future scheduled runs. This leaves any current test running.'
@@ -107,7 +111,7 @@ function ScheduledTests() {
               </div>
             ))
           ) : (
-            <Blank>No scheduled drive tests.</Blank>
+            <Blank>No scheduled drive tests. Schedule regular S.M.A.R.T. tests in Storage Manager.</Blank>
           )
         }
       </Read>
@@ -244,7 +248,12 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
   const scrub = (kind: string, label: string) => (
     <Confirm
       action="scrub"
-      body={{ kind, id: pool.id, revision: pool.revision, status: pool.scrubbing }}
+      body={{
+        kind,
+        id: pool.id,
+        revision: pool.revision,
+        status: pool.scrubbing,
+      }}
       label={label}
       title={label + ' · ' + pool.name}
       confirm={pool.name}
@@ -262,7 +271,7 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
         <h2>{pool.name}</h2>
         <Status value={pool.status} />
       </header>
-      <div className="protectTasks protectStack">
+      <div className="protectStack protectPool">
         <Details
           items={[
             [
@@ -276,7 +285,7 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
             ['Volumes', pool.volumes.map((v) => v.name).join(', ')],
           ]}
         />
-        <div className="protectActions">
+        <div className="protectActions protectStart">
           <button className="btn" onClick={() => setMode('replace')}>
             Replace drive
           </button>
@@ -345,6 +354,7 @@ export default function Storage() {
             <div className="protectLine" key={v.path || i}>
               <div>
                 <button className="protectLink" onClick={() => go('files')}>
+                  <Database />
                   {v.name}
                 </button>
                 <small>
@@ -357,7 +367,9 @@ export default function Storage() {
               <Status value={v.status} />
             </div>
           ))}
-          {!data.storage?.volumes.length && <Blank>No volumes.</Blank>}
+          {!data.storage?.volumes.length && (
+            <Blank>No volumes yet. Create a storage pool and volume in Storage Manager.</Blank>
+          )}
         </Wait>
       </section>
       {admin ? (
@@ -366,7 +378,7 @@ export default function Storage() {
             info.pools.length ? (
               info.pools.map((p) => <Pool key={p.revision} pool={p} drives={info.drives} />)
             ) : (
-              <Blank>No storage pools.</Blank>
+              <Blank>No storage pools found on this NAS.</Blank>
             )
           }
         </Read>
@@ -384,14 +396,22 @@ export default function Storage() {
       )}
       <section>
         <header>
-          <h2>Drives · {drives.length}</h2>
+          <h2>
+            Drives <small>· {drives.length}</small>
+          </h2>
           {admin && (
-            <button className="btn" onClick={() => void inventory.refetch()}>
-              <RefreshCw />
-              Refresh
+            <button
+              className="btn square"
+              aria-label="Refresh drives"
+              title="Refresh drives"
+              disabled={inventory.isFetching}
+              onClick={() => void inventory.refetch()}
+            >
+              <RefreshCw className={inventory.isFetching ? 'spin' : ''} />
             </button>
           )}
         </header>
+        {!drives.length && <Blank>No drives reported.</Blank>}
         {drives.map((d, i) => (
           <div className="protectLine" key={i}>
             <div>
@@ -407,7 +427,7 @@ export default function Storage() {
             <div className="protectActions">
               <Status value={d.status} />
               <button className="btn" onClick={() => go('storage', String(i + 1))}>
-                {state?.drives[i]?.testing ? 'Testing…' : 'S.M.A.R.T.'}
+                {state?.drives[i]?.testing ? 'Testing…' : 'Health'}
               </button>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle } from 'lucide-react'
-import { Dialog, ErrorBox, useApp } from './ui'
+import { Dialog, ErrorBox, Skeleton, useApp } from './ui'
 import './protection.css'
 
 export function useProtection<T>(action: string, params: object = {}, enabled = true, interval?: number) {
@@ -19,13 +19,34 @@ export function useProtection<T>(action: string, params: object = {}, enabled = 
 export function Read<T>({
   query,
   children,
+  variant,
 }: {
   query: { data: T | undefined; error: Error | null; refetch: () => unknown }
   children: (value: T) => ReactNode
+  variant?: 'chart'
 }) {
-  if (query.error || query.data === undefined)
-    return <ErrorBox error={query.error?.message} retry={query.refetch} />
-  return children(query.data)
+  if (query.data === undefined)
+    return query.error ? (
+      <ErrorBox error={query.error.message} retry={query.refetch} />
+    ) : (
+      <Skeleton variant={variant} />
+    )
+  return (
+    <>
+      {query.error && (
+        <p className="protectCaution" role="alert">
+          <CircleAlert />
+          <span>
+            Showing the last known state. {query.error.message}{' '}
+            <button type="button" className="textLink" onClick={() => void query.refetch()}>
+              Retry
+            </button>
+          </span>
+        </p>
+      )}
+      {children(query.data)}
+    </>
+  )
 }
 
 export function when(value: string | number | null) {
@@ -51,8 +72,13 @@ export function Details({ items }: { items: [string, ReactNode][] }) {
   )
 }
 
-export function Blank({ children }: { children: ReactNode }) {
-  return <p className="protectBlank">{children}</p>
+export function Blank({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="protectBlank">
+      <p>{children}</p>
+      {action}
+    </div>
+  )
 }
 
 type SubmitProps = {
@@ -99,8 +125,14 @@ export function Submit({
           setBusy(true)
           setError('')
           try {
-            const result = await run('protection', { ...body, action, confirm: typed })
-            void cache.invalidateQueries({ queryKey: ['detail', 'protection'] })
+            const result = await run('protection', {
+              ...body,
+              action,
+              confirm: typed,
+            })
+            void cache.invalidateQueries({
+              queryKey: ['detail', 'protection'],
+            })
             if (action === 'restore') void cache.invalidateQueries({ queryKey: ['files'] })
             const message =
               submitted ??

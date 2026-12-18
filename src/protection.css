@@ -1,3 +1,4 @@
+/* Data protection and storage tools: compact, flat rows on the page surface. */
 .protectPage,
 .protectForm,
 .protectStack {
@@ -5,6 +6,10 @@
   gap: var(--gap);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.protectPage {
+  gap: 18px;
+  align-content: start;
 }
 .protectPage section,
 .protectSection {
@@ -18,18 +23,67 @@
   margin: 0;
 }
 .protectPage h2 {
-  font-size: 17px;
-  letter-spacing: -0.04em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.protectPage h2 small {
+  color: var(--muted);
+  font-weight: 500;
 }
 .protectPage h3 {
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
 }
+
+/* Tab bar + tools */
+.protectBar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.protectBar > .protectActions {
+  padding-bottom: 6px;
+  flex-wrap: nowrap;
+  flex: none;
+}
+.protectTabs {
+  display: flex;
+  gap: 18px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.protectTabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 2px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.protectTabs a:hover {
+  color: var(--ink);
+}
+.protectTabs a[aria-current='page'] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+/* Lines and section headers */
 .protectPage section > header,
 .protectSection > header,
 .protectLine,
 .protectActions,
-.protectTabs,
-.protectNav,
+.protectHead,
 .protectForm footer {
   display: flex;
   align-items: center;
@@ -39,101 +93,282 @@
 .protectPage section > header,
 .protectSection > header,
 .protectLine,
-.protectNav,
-.protectTabs {
+.protectHead {
   justify-content: space-between;
 }
-.protectLine,
 .protectPage section > header,
 .protectSection > header {
-  padding: 11px 0;
+  min-height: 36px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
+}
+.protectPage section > header small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.protectLine {
+  padding: 10px 0;
+  min-height: 52px;
+  border-bottom: 1px solid var(--line);
+  gap: 8px 12px;
 }
 .protectLine > div:first-child {
   flex: 1;
-  min-width: min(160px, 100%);
+  min-width: min(180px, 100%);
+}
+.protectLine > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
 }
 .protectLine small,
-.protectPage .protectBlank,
-.protectStack .protectBlank,
-.protectPage .protectNav {
+.protectRowTitle small {
   display: block;
-  color: var(--text);
-  font-size: 13px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
 }
-.protectPage .protectBlank,
-.protectStack .protectBlank {
-  padding: 11px 0;
+.protectLine strong,
+.protectRowTitle strong {
+  font-weight: 560;
+  font-size: 13.5px;
 }
-.protectLine small {
-  margin-top: 3px;
+.protectActions {
+  gap: 6px;
 }
-.protectPage .protectTabs {
-  border-bottom: 1px solid var(--line);
-  padding: 0 0 8px;
-  justify-content: flex-start;
-}
-.protectPage .protectTabs .btn {
-  width: auto;
-  margin-top: 0;
-}
-.protectTabs .btn[aria-current='page'] {
-  background: var(--ink);
-  color: var(--card);
-  border-color: var(--ink);
-}
-.protectPage .protectTabs a:last-child:not([aria-current]) {
-  margin-left: auto;
-}
-.protectPage .protectTabs .btn {
-  white-space: normal;
-}
-.protectLine .protectActions {
+.protectLine .protectActions,
+.protectHead .protectActions {
   justify-content: flex-end;
 }
+.protectPage .btn,
+.protectStack .btn {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+}
+.protectPage .btn.square {
+  width: 32px;
+  min-width: 32px;
+  padding: 0;
+  flex: none;
+}
+.protectPage .btn svg,
+.protectStack .btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* Expandable task rows */
+.protectTasks {
+  border-bottom: 1px solid var(--line);
+}
+.protectPage .protectTasks .protectLine:last-child,
+.protectList .protectLine:last-child {
+  border: 0;
+}
+.protectHead {
+  flex-wrap: nowrap;
+}
+.protectRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  text-align: left;
+  color: var(--ink);
+}
+.protectRow:not(:disabled):hover strong {
+  color: var(--accent);
+}
+.protectRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.protectRow > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+.protectRowTitle {
+  flex: 1;
+  min-width: 0;
+}
+.protectRowTitle strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.protectRow .pill,
+.protectResult {
+  flex: none;
+}
+.protectTaskBody {
+  display: grid;
+  gap: 14px;
+  padding: 4px 0 16px 26px;
+}
+.protectStart {
+  justify-content: flex-start;
+}
+
+/* Links, names and paths */
 .protectPage .protectLink,
-.protectStack .protectLink {
+.protectStack .protectLink,
+.protectName {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   text-align: left;
-  font-size: inherit;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 560;
   overflow-wrap: anywhere;
 }
 .protectPage .protectLink:hover,
 .protectStack .protectLink:hover {
   color: var(--accent);
-  text-decoration: underline;
 }
-.protectPage .protectLink svg,
-.protectStack .protectLink svg {
+.protectLink svg,
+.protectName svg {
+  width: 16px;
+  height: 16px;
   flex: none;
+  color: var(--muted);
 }
+.protectName {
+  font-weight: 500;
+}
+.protectPath {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.protectPath span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.protectPath svg {
+  width: 14px;
+  height: 14px;
+}
+.protectPath button {
+  font-weight: 550;
+  color: var(--ink);
+  padding: 2px 0;
+}
+.protectPath button:hover {
+  color: var(--accent);
+}
+.protectList {
+  min-width: 0;
+}
+.protectList .protectLine {
+  flex-wrap: nowrap;
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+/* Labeled picker */
+.protectField {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.protectField > .choice,
+.protectField > select {
+  min-width: min(260px, 100%);
+}
+.protectToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+/* Progress, details and notes */
 .protectPage progress,
 .protectStack progress {
   display: block;
   width: 100%;
-  height: 7px;
-  margin-top: 6px;
+  max-width: 520px;
+  height: 6px;
+  margin-top: 7px;
   accent-color: var(--accent);
 }
 .protectDetails {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
-  gap: 10px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 12px 20px;
   font-size: 13px;
 }
 .protectDetails dt {
   font-size: 12px;
   color: var(--muted);
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 .protectDetails dd {
   margin: 0;
-  font-weight: 600;
+  font-weight: 560;
 }
+.protectPage .protectBlank,
+.protectStack .protectBlank,
+.protectForm .protectBlank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.protectBlank p {
+  max-width: 60ch;
+}
+.protectForm [role='alert'],
+.protectCaution {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink);
+  background: var(--subtle);
+  padding: 9px 11px;
+  border-radius: 6px;
+  border-left: 3px solid var(--gold);
+  font-size: 13px;
+}
+.protectForm [role='alert'] svg,
+.protectCaution svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+.protectCaution .textLink {
+  display: inline;
+}
+.protectPage .pill.bad,
+.protectStack .pill.bad {
+  color: #cc4b46;
+  background: color-mix(in srgb, #cc4b46 12%, transparent);
+}
+
+/* Dialog forms */
 .protectForm label {
   display: block;
   font-size: 13px;
@@ -144,80 +379,35 @@
 .protectForm label .choice {
   display: flex;
   width: 100%;
-  margin-top: 5px;
+  margin-top: 6px;
 }
 .protectForm input {
   background: var(--card);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 8px 10px;
+  border-radius: 6px;
+  min-height: 36px;
+  padding: 7px 10px;
   min-width: 0;
 }
 .protectForm footer {
   justify-content: flex-end;
+  margin-top: 4px;
 }
-.protectForm [role='alert'],
-.protectCaution {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  color: var(--ink);
-  background: var(--subtle);
-  padding: 10px;
-  border-left: 3px solid var(--gold);
-}
-.protectForm [role='alert'] svg,
-.protectCaution svg {
-  flex: none;
-}
-.protectScroll {
-  overflow: auto;
-  max-height: 320px;
-  min-width: 0;
-}
-.protectScroll .protectLine {
-  flex-wrap: nowrap;
-}
-.protectPath {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.protectPath button {
-  font-weight: 550;
-}
-.protectPath button:hover {
-  color: var(--accent);
-}
-.protectPage .protectTasks {
-  padding-block: 14px;
-  border-bottom: 1px solid var(--line);
-}
-.protectPage .protectTasks .protectLine:last-child,
-.protectScroll .protectLine:last-child {
-  border: 0;
-}
-.protectTaskBody {
-  margin-top: 8px;
-  display: grid;
-  gap: 14px;
-}
-.protectStack .protectLine .protectActions {
-  justify-content: flex-start;
-}
+
 @media (max-width: 650px) {
+  .protectPage {
+    gap: 14px;
+  }
+  .protectTabs {
+    gap: 14px;
+  }
   .protectPage .protectLine > .protectActions {
     width: 100%;
     justify-content: flex-start;
   }
-  .protectPage .protectTabs a:last-child:not([aria-current]) {
-    margin-left: 0;
-  }
-  .protectPage .protectTabs .btn {
-    font-size: 12px;
-    padding-inline: 9px;
+  .protectTaskBody {
+    padding-left: 0;
   }
   .protectForm,
   .protectStack {
@@ -226,12 +416,77 @@
   .protectDetails {
     grid-template-columns: 1fr 1fr;
   }
+  .protectField > .choice,
+  .protectField > select {
+    flex: 1;
+  }
 }
-.protectResult {
-  margin-left: auto;
+.protectPool {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 14px;
 }
-.protectPath span {
-  display: inline-flex;
+
+/* Background jobs */
+.jobsPage .protectCaution {
+  margin: 0 0 8px;
+}
+.jobRow {
+  display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  font-size: 13.5px;
+}
+.jobRow:last-of-type {
+  border-bottom: 0;
+}
+.jobRow > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+.jobRow > span {
+  flex: 1;
+  min-width: 0;
+}
+.jobRow b {
+  display: block;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.jobRow small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.jobRow small.danger {
+  color: #cc4b46;
+}
+.jobRow:hover b {
+  color: var(--accent);
+}
+.jobRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.jobEmpty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.jobsPage .toolbar .btn svg {
+  width: 15px;
+  height: 15px;
 }

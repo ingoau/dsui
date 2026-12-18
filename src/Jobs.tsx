@@ -1,7 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTransfers } from './fileTransfers'
 import { useProtection } from './protectionUI'
-import { Dialog, DSMlink, useApp } from './ui'
+import {
+  ArrowUpDown,
+  CalendarClock,
+  ChevronRight,
+  CircleAlert,
+  Cloud,
+  Database,
+  DatabaseBackup,
+  HardDrive,
+  Power,
+  RotateCcw,
+  type LucideIcon,
+} from 'lucide-react'
+import { Dialog, DSMlink, Skeleton, useApp } from './ui'
 import { ActivityRow } from './Dashboard'
 import { nice } from './format'
 import { isAdmin } from './navigation'
@@ -18,7 +31,11 @@ export function useNotifications() {
     refetchInterval: 60000,
   })
   const items = actual ? query.data : data.logs
-  return { items, error: query.error, latest: Math.max(0, ...(items ?? []).map((i) => i.time)) }
+  return {
+    items,
+    error: query.error,
+    latest: Math.max(0, ...(items ?? []).map((i) => i.time)),
+  }
 }
 export function Notifications({ close }: { close: () => void }) {
   const { session } = useApp()
@@ -28,10 +45,17 @@ export function Notifications({ close }: { close: () => void }) {
       {items?.map((e, i) => (
         <ActivityRow key={i} entry={e} />
       ))}
-      {error ? (
-        <p role="alert">{error.message}</p>
+      {error && !items ? (
+        <p role="alert" className="protectCaution">
+          <CircleAlert />
+          {error.message}
+        </p>
+      ) : !items ? (
+        <Skeleton />
       ) : (
-        !items?.length && <div className="empty">No recent notifications</div>
+        !items.length && (
+          <p className="jobEmpty">You’re all caught up. New DSM notifications will appear here.</p>
+        )
       )}
       <footer>
         {isAdmin(session) && (
@@ -44,6 +68,13 @@ export function Notifications({ close }: { close: () => void }) {
     </Dialog>
   )
 }
+type Job = {
+  title: string
+  state: string
+  href: string
+  icon: LucideIcon
+  alert?: boolean
+}
 export default function Jobs() {
   const { data, session, modal } = useApp()
   const installed = (id: string) => session.mode === 'demo' || !!data.packages?.some((p) => p.id === id)
@@ -51,58 +82,113 @@ export default function Jobs() {
   const backup = useProtection<BackupInfo>('tasks', {}, installed('HyperBackup'), 30000)
   const sync = useProtection<SyncConnection[]>('connections', {}, installed('CloudSync'), 20000)
   const items = useTransfers()
-  const jobs = [
+  const running = items.filter((t) => t.status === 'running').length
+  const jobs: Job[] = [
     ...(storage.data?.drives || [])
       .filter((d) => d.testing)
-      .map((d) => [d.name + ' · S.M.A.R.T. test', 'Running', '#storage']),
+      .map((d) => ({
+        title: d.name,
+        state: 'S.M.A.R.T. test running',
+        href: '#storage',
+        icon: HardDrive,
+      })),
     ...(storage.data?.pools || [])
       .filter((p) => p.busy || p.scrubbing === 'paused' || p.scrubbing?.includes('running'))
-      .map((p) => [
-        p.name,
-        nice(p.scrubbing || p.status) +
+      .map((p) => ({
+        title: p.name,
+        state:
+          nice(p.scrubbing || p.status) +
           (p.progress != null && p.progress >= 0 ? ' · ' + p.progress + '%' : ''),
-        '#storage',
-      ]),
-    ...(backup.data?.restoring ? [['Hyper Backup', 'Recovery in progress', '#protection']] : []),
-    ...(backup.data?.tasks || []).map((t) => [
-      t.name,
-      'Last backup · ' + nice(t.result || 'Unknown'),
-      '#protection',
-    ]),
-    ...(sync.data || []).map((c) => [
-      c.name || 'Cloud Sync',
-      nice(c.status) + (c.pending ? ' · ' + c.pending + ' pending' : ''),
-      '#protection/sync',
-    ]),
+        href: '#storage',
+        icon: Database,
+      })),
+    ...(backup.data?.restoring
+      ? [
+          {
+            title: 'Hyper Backup',
+            state: 'Recovery in progress',
+            href: '#protection',
+            icon: RotateCcw,
+          },
+        ]
+      : []),
+    ...(backup.data?.tasks || []).map((t) => ({
+      title: t.name,
+      state: 'Last backup · ' + nice(t.result || 'Unknown'),
+      href: '#protection',
+      icon: DatabaseBackup,
+      alert: /fail|error|partial/i.test(t.result),
+    })),
+    ...(sync.data || []).map((c) => ({
+      title: c.name || 'Cloud Sync',
+      state:
+        (c.status === 'uptodate' ? 'Up to date' : nice(c.status || 'Unknown')) +
+        (c.pending ? ' · ' + c.pending + ' pending' : ''),
+      href: '#protection/sync',
+      icon: Cloud,
+      alert: /error|fail/i.test(c.status),
+    })),
   ]
+  const queries = [
+    ['Storage', storage],
+    ['Hyper Backup', backup],
+    ['Cloud Sync', sync],
+  ] as const
+  const loading = queries.some(([, q]) => q.isLoading) && !jobs.length
   return (
-    <article className="card panel">
+    <article className="card panel jobsPage">
       <div className="toolbar">
         <a className="btn" href="#monitor/scheduler">
+          <CalendarClock />
           Task scheduler
         </a>
         <a className="btn" href="#control/powerSchedule">
+          <Power />
           Power schedule
         </a>
       </div>
-      {[storage.error, sync.error, backup.error].map(
-        (e, i) =>
-          e && (
-            <p key={i} role="alert">
-              {e.message}
+      {queries.map(
+        ([name, q]) =>
+          q.error && (
+            <p key={name} className="protectCaution" role="alert">
+              <CircleAlert />
+              <span>
+                {name} status is unavailable. {q.error.message}{' '}
+                <button type="button" className="textLink" onClick={() => void q.refetch()}>
+                  Retry
+                </button>
+              </span>
             </p>
           ),
       )}
-      {jobs.map(([title, state, href], i) => (
-        <a className="setting" href={href} key={i}>
-          <b>{title}</b>
-          <span>{state}</span>
-        </a>
-      ))}
-      <button className="setting" style={{ width: '100%' }} onClick={() => modal('transfers')}>
-        <b>File transfers</b>
-        <span>{items.filter((t) => t.status === 'running').length} running</span>
+      <button className="jobRow" onClick={() => modal('transfers')}>
+        <ArrowUpDown aria-hidden="true" />
+        <span>
+          <b>File transfers</b>
+          <small>{running ? running + ' running' : items.length ? 'No active transfers' : 'Idle'}</small>
+        </span>
+        <ChevronRight aria-hidden="true" />
       </button>
+      {loading ? (
+        <Skeleton />
+      ) : (
+        jobs.map(({ title, state, href, icon: Icon, alert }, i) => (
+          <a className="jobRow" href={href} key={i}>
+            <Icon aria-hidden="true" />
+            <span>
+              <b>{title}</b>
+              <small className={alert ? 'danger' : ''}>{state}</small>
+            </span>
+            <ChevronRight aria-hidden="true" />
+          </a>
+        ))
+      )}
+      {!loading && !jobs.length && (
+        <p className="jobEmpty">
+          No storage, backup or sync jobs to show. Scrubs, drive tests, backups and Cloud Sync connections
+          appear here.
+        </p>
+      )}
     </article>
   )
 }

@@ -16,19 +16,27 @@ import {
 } from 'lucide-react'
 import type { Albums, Download, Photos, Queue } from '../server/extraApps.ts'
 import { bytes, nice } from './format'
-import { Choice, Dialog, DSMlink, ErrorBox, useApp } from './ui'
+import { Choice, Dialog, DSMlink, ErrorBox, Skeleton, useApp } from './ui'
 import './extraApps.css'
 
 type Album = Albums['items'][number]
 type Picture = Photos['items'][number] & { src?: string }
 
-function Title({ app, refresh }: { app: 'downloads' | 'photos'; refresh?: () => void }) {
+function Title({
+  app,
+  refresh,
+  busy,
+}: {
+  app: 'downloads' | 'photos'
+  refresh?: () => void
+  busy?: boolean
+}) {
   const { data } = useApp()
   const pkg = data.packages?.find(
     (p) => p.id === (app === 'downloads' ? 'DownloadStation' : 'SynologyPhotos'),
   )
   return (
-    <header className="extraLine">
+    <header className="extraLine extraHead">
       <a href="#packages" className="btn">
         <ArrowLeft />
         Packages
@@ -36,8 +44,8 @@ function Title({ app, refresh }: { app: 'downloads' | 'photos'; refresh?: () => 
       <h2>{app === 'downloads' ? 'Download Station' : 'Synology Photos'}</h2>
       <div className="extraRight">
         {refresh && (
-          <button className="btn" onClick={refresh} aria-label="Refresh app">
-            <RefreshCw />
+          <button className="btn square" onClick={refresh} aria-label="Refresh app" title="Refresh">
+            <RefreshCw className={busy ? 'spin' : ''} />
           </button>
         )}
         {pkg?.launch && /^SYNO(?:\.[\w$]+)+$/.test(pkg.launch) && <DSMlink app={pkg.launch} />}
@@ -58,12 +66,12 @@ function Pages({
   set: (offset: number) => void
 }) {
   return !offset && !next ? null : (
-    <div className="extraLine">
+    <div className="extraLine extraPages">
       <button className="btn" disabled={!offset} onClick={() => set(offset - step)}>
         <ChevronLeft />
         Previous
       </button>
-      Page {offset / step + 1}
+      <small>Page {offset / step + 1}</small>
       <button className="btn" disabled={!next} onClick={() => set(offset + step)}>
         Next
         <ChevronRight />
@@ -197,8 +205,8 @@ function Downloads() {
   )
   return (
     <article className="extraApp">
-      <Title app="downloads" refresh={() => void queue.refetch()} />
-      <div className="extraLine">
+      <Title app="downloads" refresh={() => void queue.refetch()} busy={queue.isFetching} />
+      <div className="extraLine extraTools">
         <input
           type="search"
           placeholder="Filter page by name or status"
@@ -229,12 +237,24 @@ function Downloads() {
         </div>
       </div>
       {!dialog && warning}
-      {queue.error || !queue.data ? (
-        <ErrorBox error={queue.error?.message} retry={queue.refetch} />
+      {!queue.data ? (
+        queue.error ? (
+          <ErrorBox error={queue.error.message} retry={queue.refetch} />
+        ) : (
+          <Skeleton />
+        )
       ) : (
-        <>
-          <div className="extraLine">
-            <h3>Queue{queue.data.total !== null && ' · ' + queue.data.total}</h3>
+        <div className="extraList">
+          {queue.error && (
+            <p className="extraError" role="alert">
+              Showing the last loaded queue. {queue.error.message}
+            </p>
+          )}
+          <div className="extraLine extraSub">
+            <h3>
+              Queue
+              {queue.data.total !== null && <small> · {queue.data.total}</small>}
+            </h3>
             {demo && <small>Demo queue · No network transfers</small>}
           </div>
           {visible?.map((task) => {
@@ -274,7 +294,8 @@ function Downloads() {
                     </button>
                   )}
                   <button
-                    className="btn"
+                    className="btn square"
+                    title="Remove"
                     aria-label={'Remove ' + task.title}
                     disabled={busy}
                     onClick={() => {
@@ -290,7 +311,11 @@ function Downloads() {
           })}
           {!visible?.length && (
             <p className="extraEmpty">
-              {filter ? 'No matching downloads on this page.' : 'No downloads on this page.'}
+              {filter
+                ? 'No downloads on this page match “' + filter + '”.'
+                : offset
+                  ? 'No downloads on this page.'
+                  : 'The download queue is empty. Add a link to start a download.'}
             </p>
           )}
           <Pages
@@ -302,7 +327,7 @@ function Downloads() {
               setOffset(n)
             }}
           />
-        </>
+        </div>
       )}
       {dialog && (
         <Dialog title={dialog === 'add' ? 'Add download' : 'Remove this task?'} close={close}>
@@ -390,7 +415,7 @@ function PhotoPreview({ item, large = false }: { item: Picture; large?: boolean 
       Preview unavailable
     </span>
   ) : (
-    <span className="photoError">Loading…</span>
+    <span className="photoSkeleton" role="img" aria-label="Loading preview" />
   )
 }
 
@@ -466,21 +491,29 @@ function Pictures({ album, local, back }: { album: Album; local?: Picture[]; bac
   const items = local ?? query.data?.items
   return (
     <>
-      <div className="extraLine">
+      <div className="extraLine extraSub">
         <button className="btn" onClick={back}>
           <ChevronLeft />
           Albums
         </button>
-        <h3>{album.name}</h3>
+        <h3 className="extraGrow">{album.name}</h3>
         {!local && (
-          <button className="btn" onClick={() => void query.refetch()}>
-            <RefreshCw />
-            Refresh
+          <button
+            className="btn square"
+            aria-label="Refresh album"
+            title="Refresh album"
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCw className={query.isFetching ? 'spin' : ''} />
           </button>
         )}
       </div>
-      {!items || query.error ? (
-        <ErrorBox error={query.error?.message} retry={query.refetch} />
+      {!items ? (
+        query.error ? (
+          <ErrorBox error={query.error.message} retry={query.refetch} />
+        ) : (
+          <Skeleton />
+        )
       ) : (
         <>
           {!items.length && <p className="extraEmpty">This album has no visible items.</p>}
@@ -560,17 +593,21 @@ function PhotosApp() {
   }
   return (
     <article className="extraApp">
-      <Title app="photos" refresh={demo || album ? undefined : () => void query.refetch()} />
+      <Title
+        app="photos"
+        refresh={demo || album ? undefined : () => void query.refetch()}
+        busy={query.isFetching}
+      />
       {album ? (
         <Pictures album={album} local={local} back={() => setAlbum(undefined)} />
       ) : (
         <>
-          <div className="extraLine">
+          <div className="extraLine extraSub">
             <h3>Albums</h3>
             <small>{demo ? 'Demo · Local preview' : 'Personal space'}</small>
           </div>
           {demo && (
-            <div className="extraLine">
+            <div className="extraLine extraTools">
               <label className="btn">
                 <Plus />
                 Choose photos
@@ -599,12 +636,19 @@ function PhotosApp() {
               {error}
             </p>
           )}
-          {query.error || !albums ? (
-            <ErrorBox error={query.error?.message} retry={query.refetch} />
+          {!albums ? (
+            query.error ? (
+              <ErrorBox error={query.error.message} retry={query.refetch} />
+            ) : (
+              <Skeleton />
+            )
           ) : (
-            <>
+            <div className="extraList">
               {!albums.length && !demo && (
-                <p className="extraEmpty">No albums are available. Create one in Synology Photos.</p>
+                <p className="extraEmpty">No albums yet. Create one in Synology Photos to browse it here.</p>
+              )}
+              {!albums.length && demo && (
+                <p className="extraEmpty">Choose photos above to preview them as an album.</p>
               )}
               {albums.map((a) => (
                 <button key={a.id} className="extraLine photoAlbum" onClick={() => setAlbum(a)}>
@@ -621,7 +665,7 @@ function PhotosApp() {
                 </button>
               ))}
               <Pages set={setOffset} offset={offset} step={24} next={!!query.data?.next} />
-            </>
+            </div>
           )}
         </>
       )}

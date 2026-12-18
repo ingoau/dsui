@@ -2,8 +2,14 @@ import { AdminLink } from './Admin'
 import { PinLink } from './Sidebar'
 import './monitor.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Download, Search } from 'lucide-react'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight, Download, Pause, Play, Search } from 'lucide-react'
 import type {
   ContainerImage,
   LogLine,
@@ -15,8 +21,8 @@ import type {
   Unit,
   Usage,
 } from '../server/monitor.ts'
-import { Action, Choice, Dialog, DSMlink, ErrorBox, Status, useApp } from './ui'
-import { api, bytes } from './format'
+import { Action, Choice, Dialog, DSMlink, ErrorBox, Skeleton, Status, useApp } from './ui'
+import { api, bytes, nice } from './format'
 
 const pct = (n?: number | null) => (n == null ? '—' : Number(n.toFixed(2)) + '%')
 const size = (n?: number | null) => (n == null ? '—' : bytes(n))
@@ -44,7 +50,17 @@ function createSample() {
     canEdit: true,
   }))
   const history = new Map<number, Run[]>([
-    [0, [{ start: 'Yesterday 01:00', stop: 'Yesterday 01:06', code: '0', type: 'normal' }]],
+    [
+      0,
+      [
+        {
+          start: 'Yesterday 01:00',
+          stop: 'Yesterday 01:06',
+          code: '0',
+          type: 'normal',
+        },
+      ],
+    ],
   ])
   let power: Power[] = [{ action: 'start', hour: 7, min: 30, enabled: true, weekdays: '1,2,3,4,5' }]
   const now = Date.now()
@@ -55,7 +71,11 @@ function createSample() {
       case 'resources':
         return units
           .filter((u) => u.running)
-          .map((u, i) => ({ name: u.name, cpu: 1.25 + i * 2, memory: (72 + i * 123) * 1024 ** 2 }))
+          .map((u, i) => ({
+            name: u.name,
+            cpu: 1.25 + i * 2,
+            memory: (72 + i * 123) * 1024 ** 2,
+          }))
       case 'images':
         return units.map((u, i) => ({
           id: u.id,
@@ -129,7 +149,10 @@ function createSample() {
             continue
           sample.push({ time, user, message, level })
         }
-        return { items: sample.slice(b.offset, b.offset + b.limit), total: sample.length }
+        return {
+          items: sample.slice(b.offset, b.offset + b.limit),
+          total: sample.length,
+        }
       }
       default:
         throw Error('Operation unavailable.')
@@ -157,6 +180,7 @@ function useRead<T>(op: string, body: unknown = {}, poll = 0) {
     queryKey: ['monitor', op, body],
     queryFn: ({ signal }) => request<T>(op, body, signal),
     refetchInterval: poll || false,
+    placeholderData: keepPreviousData,
   })
 }
 function useWrite(op: string) {
@@ -168,10 +192,24 @@ function useWrite(op: string) {
   }).mutateAsync
 }
 function Read<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
-  return query.error || !query.data ? (
-    <ErrorBox error={query.error?.message} retry={() => void query.refetch()} />
-  ) : (
-    children(query.data)
+  if (!query.data)
+    return query.error ? (
+      <ErrorBox error={query.error.message} retry={() => void query.refetch()} />
+    ) : (
+      <Skeleton />
+    )
+  return (
+    <div className={'mo-body' + (query.isPlaceholderData ? ' mo-stale' : '')} aria-busy={query.isFetching}>
+      {query.error && (
+        <p className="mo-warning" role="alert">
+          Showing the last loaded data. {query.error.message}{' '}
+          <button className="textLink" onClick={() => void query.refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
+      {children(query.data)}
+    </div>
   )
 }
 function SearchBar({
@@ -226,7 +264,7 @@ function Pages({
   )
 }
 function Empty({ children = 'No matching entries' }: { children?: ReactNode }) {
-  return <div className="empty">{children}</div>
+  return <p className="mo-empty">{children}</p>
 }
 
 function exportLogs(lines: LogLine[], source: string) {
@@ -275,7 +313,11 @@ function Logs({ container }: { container?: string }) {
     from: from ? new Date(from + 'T00:00:00').getTime() / 1000 : undefined,
     to: to ? new Date(to + 'T23:59:59').getTime() / 1000 : undefined,
   }
-  const query = useRead<LogPage>('logs', { ...filter, limit, offset: page * limit })
+  const query = useRead<LogPage>('logs', {
+    ...filter,
+    limit,
+    offset: page * limit,
+  })
   const exporting = progress !== null
   async function download() {
     const controller = new AbortController()
@@ -408,13 +450,20 @@ function Logs({ container }: { container?: string }) {
               <Empty>
                 {source === 'filetransfer'
                   ? 'No matching transfers. Review File transfer logs in Control Panel if logging is off.'
-                  : 'No entries found.'}
+                  : keyword || level || from || to
+                    ? 'No entries match these filters.'
+                    : 'No log entries yet.'}
               </Empty>
             )}
             {data.items.map((l, i) => (
               <div className="mo-entry" key={i}>
                 <div>
-                  <span className={'mo-level ' + (/warn|err/i.test(l.level) ? 'mo-alert' : '')}>
+                  <span
+                    className={
+                      'mo-level' +
+                      (/err|crit/i.test(l.level) ? ' mo-error' : /warn/i.test(l.level) ? ' mo-alert' : '')
+                    }
+                  >
                     {l.level}
                   </span>
                   <time>{l.time}</time>
@@ -477,7 +526,12 @@ function Docker() {
                 {found.map((unit) => {
                   const sample = usage.data?.find((u) => u.name === unit.name)
                   const control = (action: string) =>
-                    change({ name: unit.name, id: unit.id, status: unit.status, action })
+                    change({
+                      name: unit.name,
+                      id: unit.id,
+                      status: unit.status,
+                      action,
+                    })
                   return (
                     <div key={unit.id || unit.name} className="row">
                       <div className="rowTitle">
@@ -540,15 +594,14 @@ function Docker() {
                 <div key={x.id + i} className="row">
                   <div className="rowTitle">
                     <b>{x.repository || x.id}</b>
-                    <small>{x.tags.join(', ')}</small>
+                    <small>{[x.tags.join(', '), x.created].filter(Boolean).join(' · ')}</small>
                   </div>
-                  <small>{x.created}</small>
-                  {x.update && <span>Update available</span>}
-                  <b>{size(x.size)}</b>
+                  {x.update && <span className="pill good">Update available</span>}
+                  <span className="mo-size">{size(x.size)}</span>
                 </div>
               ))
             ) : (
-              <Empty />
+              <Empty>{data.length ? 'No matching images' : 'No images downloaded yet.'}</Empty>
             )
           }}
         </Read>
@@ -598,7 +651,8 @@ function Processes() {
               ['command', 'Name'],
             ]}
           />
-          <button className="btn" onClick={() => pause(!paused)}>
+          <button className="btn" aria-pressed={paused} onClick={() => pause(!paused)}>
+            {paused ? <Play /> : <Pause />}
             {paused ? 'Resume refresh' : 'Pause refresh'}
           </button>
         </div>
@@ -643,7 +697,9 @@ function Processes() {
                   </tbody>
                 </table>
               </div>
-              {!items.length && <Empty />}
+              {!items.length && (
+                <Empty>{q ? 'No processes match “' + q + '”.' : 'No processes reported.'}</Empty>
+              )}
               {items.length > 10 && <Pages page={page} total={items.length} step={limit} change={jump} />}
             </>
           )
@@ -665,14 +721,14 @@ export function Monitor() {
     top === 'control' && part === 'tasks' ? 'scheduler' : pages.some(([id]) => part === id) ? part : 'docker'
   return (
     <article className="card monitor">
-      <div className="toolbar">
-        <div className="inline">
+      <div className="mo-bar">
+        <nav className="mo-tabs" aria-label="Operations">
           {pages.map(([id, label]) => (
-            <a key={id} className={id === page ? 'textLink' : 'btn'} href={'#monitor/' + id}>
+            <a key={id} aria-current={id === page ? 'page' : undefined} href={'#monitor/' + id}>
               {label}
             </a>
           ))}
-        </div>
+        </nav>
         {page === 'docker' ? (
           <DSMlink app={dockerApp} label="Open Docker" />
         ) : page === 'logs' ? (
@@ -702,8 +758,7 @@ function Scheduler() {
   const change = useWrite('taskAction')
   return (
     <>
-      <div className="toolbar">
-        <h2>Scheduled tasks</h2>
+      <div className="toolbar mo-end">
         <a className="btn" href="#control/powerSchedule">
           Power schedule
         </a>
@@ -711,15 +766,17 @@ function Scheduler() {
       <Read query={tasks}>
         {(items) => (
           <>
-            {!items.length && <p>No tasks found.</p>}
+            {!items.length && (
+              <Empty>No scheduled tasks. Create one in Control Panel → Task Scheduler.</Empty>
+            )}
             {items.map((t) => (
               <div className="row" key={t.realOwner + t.id}>
                 <div className="rowTitle">
                   <b>{t.name}</b>
                   <small>
-                    {t.owner} · {t.type}
+                    {t.owner} · {t.type} ·{' '}
+                    {t.enabled ? 'Next run ' + (t.next || 'not scheduled') : 'Disabled'}
                   </small>
-                  <small>{t.enabled ? 'Next run ' + (t.next || 'not scheduled') : 'Disabled'}</small>
                 </div>
                 <div className="inline">
                   <button className="btn" onClick={() => select(t)}>
@@ -729,7 +786,12 @@ function Scheduler() {
                     <Action
                       title={(t.enabled ? 'Disable ' : 'Enable ') + t.name + '?'}
                       label={t.enabled ? 'Disable' : 'Enable'}
-                      act={() => change({ ...t, action: t.enabled ? 'disable' : 'enable' })}
+                      act={() =>
+                        change({
+                          ...t,
+                          action: t.enabled ? 'disable' : 'enable',
+                        })
+                      }
                     />
                   )}
                   {t.canRun && (
@@ -758,14 +820,20 @@ function TaskHistory({ task, close }: { task: Task; close: () => void }) {
       <Read query={history}>
         {(runs) => (
           <>
-            {!runs.length && <p>No runs recorded.</p>}
+            {!runs.length && <Empty>This task has not run yet.</Empty>}
             {runs.map((r, i) => (
               <div className="setting" key={i}>
                 <span>
                   {r.start} – {r.stop || 'Running'}
                 </span>
-                <small>
-                  {r.type} {r.code}
+                <small className={r.code && r.code !== '0' ? 'danger' : ''}>
+                  {!r.stop
+                    ? 'Running'
+                    : !r.code || r.code === '0'
+                      ? r.type && r.type !== 'normal'
+                        ? nice(r.type)
+                        : 'Completed'
+                      : nice(r.type || 'failed') + ' · exit code ' + r.code}
                 </small>
               </div>
             ))}
