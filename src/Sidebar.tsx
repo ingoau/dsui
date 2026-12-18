@@ -1,26 +1,36 @@
 import { appDestination, appPinKey } from './appRuntime'
 import { useNotifications } from './Jobs'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
   ArrowLeft,
   ArrowDownUp,
   Bell,
+  Check,
+  ChevronDown,
+  ChevronUp,
   ChevronsUpDown,
+  Eye,
+  EyeOff,
   FolderClosed,
+  FolderPlus,
   GripVertical,
   PanelLeft,
   Pin,
   PinOff,
   Plus,
+  RotateCcw,
   Search,
   Settings2,
+  SlidersHorizontal,
+  Trash2,
   UserRound,
   X,
   ListChecks,
 } from 'lucide-react'
-import { Dialog, useApp } from './ui'
+import { Dialog, useApp, type Pref } from './ui'
+import './sidebarEdit.css'
 import { adminPage, destination, destinations, groups, isAdmin, linkLabel, pinnedId } from './navigation'
 import { dismissTransfer, useTransfers } from './fileTransfers'
 import { shortcut } from './format'
@@ -74,168 +84,523 @@ export function PinLink({ id: key, label }: { id: string; label: string }) {
   )
 }
 
-export function SidebarEditor({ close, add = false }: { close: () => void; add?: boolean }) {
+type Prefs = Pref & { hideManagement?: boolean }
+export type SidebarEditorMode = 'sidebar' | 'addpin'
+type Layout = ReturnType<typeof useLayout>['layout']
+const MAIN = 0,
+  PINS = 1,
+  MANAGEMENT = 2
+const sectionName = (g: Layout[number], gi: number) => g.name || (gi === MAIN ? 'Main links' : 'Section')
+const kind = (id: string) =>
+  id.startsWith('files/')
+    ? 'Folder'
+    : id.startsWith('apps/')
+      ? 'App'
+      : id.startsWith('packages/')
+        ? 'Package'
+        : id.startsWith('control/')
+          ? 'Setting'
+          : id.includes('/')
+            ? 'Tool'
+            : 'Page'
+const rowKey = (gi: number, id: string) => gi + ':' + id
+
+/** Inline sidebar customisation, rendered in place of the navigation links. */
+function SidebarEdit({ mode, done }: { mode: SidebarEditorMode; done: () => void }) {
   const { layout, save } = useLayout()
-  const { setPrefs, session, data } = useApp()
+  const { prefs, setPrefs, session, data } = useApp()
+  const hideManagement = !!(prefs as Prefs).hideManagement
+  const setMore = setPrefs as (patch: Partial<Prefs>) => void
+  const admin = isAdmin(session)
   const list = destinations(data, session)
-  const [section, choose] = useState(add ? 1 : -1),
-    [q, set] = useState(''),
-    [name, rename] = useState('')
-  const [moving, drag] = useState('')
-  const group = layout[section]
-  const move = (g: (typeof layout)[number], i: number, j: number) => {
-    const [id] = g.items.splice(i, 1)
-    g.items.splice(j, 0, id)
+  const [adding, setAdding] = useState(mode === 'addpin' ? PINS : -1)
+  const [shown, setShown] = useState(mode)
+  if (shown !== mode) {
+    setShown(mode)
+    if (mode === 'addpin') setAdding(PINS)
+  }
+  const [q, setQ] = useState('')
+  const [name, setName] = useState('')
+  const [drag, setDrag] = useState<{ gi: number; id: string } | null>(null)
+  const [over, setOver] = useState('')
+  const [resetting, setResetting] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const focusNext = useRef('')
+  const refocus = (selector: string) => (focusNext.current = selector)
+  useEffect(() => {
+    if (mode === 'sidebar') root.current?.querySelector<HTMLElement>('.sbHead h2')?.focus()
+  }, [])
+  useEffect(() => {
+    if (!focusNext.current) return
+    let el = root.current?.querySelector<HTMLElement>(focusNext.current)
+    if (el?.matches(':disabled')) el = el.closest('li')?.querySelector<HTMLElement>('[data-act="remove"]')
+    el?.focus()
+    focusNext.current = ''
+  })
+  const target = (gi: number, id: string, act: string) =>
+    `[data-row="${CSS.escape(rowKey(gi, id))}"] [data-act="${act}"]`
+
+  const move = (gi: number, from: number, to: number) => {
+    const g = layout[gi]
+    if (gi === MANAGEMENT || to < 0 || to >= g.items.length) return
+    const [id] = g.items.splice(from, 1)
+    g.items.splice(to, 0, id)
+    save()
+    return id
+  }
+  const transfer = (from: number, id: string, to: number, index: number) => {
+    if (from === MANAGEMENT || to === MANAGEMENT) return
+    if (from === to) {
+      const old = layout[to].items.indexOf(id)
+      if (old >= 0 && old !== index) move(to, old, index > old ? index - 1 : index)
+      return
+    }
+    if (layout[to].items.includes(id)) return
+    layout[from].items = layout[from].items.filter((x) => x !== id)
+    layout[to].items.splice(index, 0, id)
     save()
   }
-  return (
-    <Dialog title={group ? 'Add to ' + (group.name || 'navigation') : 'Customize sidebar'} close={close}>
-      {group ? (
-        <>
-          <div className="searchField">
-            <Search />
-            <input placeholder="Find a page, app or folder" value={q} onChange={(e) => set(e.target.value)} />
-          </div>
-          <div className="results">
-            {list
-              .filter(
-                ([id, label]) =>
-                  id !== 'overview' && (label + ' ' + id).toLowerCase().includes(q.toLowerCase()),
-              )
-              .map(([id, label, Icon]) => (
-                <button
-                  key={id}
-                  disabled={group.items.includes(id)}
-                  onClick={() => {
-                    group.items.push(id)
-                    save()
-                    choose(-1)
-                    set('')
-                  }}
-                >
-                  <Icon />
-                  {label}
-                  <small>{group.items.includes(id) ? 'Added' : id.split('/')[0]}</small>
-                </button>
-              ))}
-          </div>
-          <footer>
-            <button className="btn" onClick={() => choose(-1)}>
-              Back
-            </button>
-          </footer>
-        </>
-      ) : (
-        <>
-          {layout.map((g, gi) =>
-            gi === 2 && !isAdmin(session) ? null : (
-              <section key={gi}>
-                <div className="toolRow">
-                  <h3>{g.name || 'Navigation'}</h3>
-                  {gi >= 3 && (
-                    <button
-                      aria-label={'Remove ' + g.name}
-                      className="icon"
-                      onClick={() => {
-                        layout.splice(gi, 1)
-                        save()
-                      }}
-                    >
-                      <X />
-                    </button>
-                  )}
-                  <button className="textLink" onClick={() => choose(gi)}>
-                    <Plus />
-                    Add
-                  </button>
-                </div>
-                {g.items.map((id, i) => {
-                  const [, label, I] = linkLabel(id, list)
-                  if (adminPage(id) && !isAdmin(session)) return null
-                  return (
-                    <div
-                      className="setting layoutLine"
-                      draggable
-                      key={id}
-                      onDragStart={() => drag(id)}
-                      onDragEnd={() => drag('')}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => {
-                        const from = g.items.indexOf(moving)
-                        if (from >= 0) move(g, from, i)
-                      }}
-                    >
-                      <GripVertical />
-                      <I />
-                      <b>{label}</b>
-                      <button
-                        className="icon"
-                        disabled={!i}
-                        aria-label={'Move ' + label + ' up'}
-                        onClick={() => move(g, i, i - 1)}
-                      >
-                        <ArrowUp />
-                      </button>
-                      <button
-                        className="icon"
-                        disabled={i === g.items.length - 1}
-                        aria-label={'Move ' + label + ' down'}
-                        onClick={() => move(g, i, i + 1)}
-                      >
-                        <ArrowDown />
-                      </button>
-                      <button
-                        className="icon"
-                        aria-label={'Hide ' + label}
-                        onClick={() => {
-                          g.items.splice(i, 1)
-                          save()
-                        }}
-                      >
-                        <X />
-                      </button>
-                    </div>
-                  )
-                })}
-              </section>
-            ),
-          )}
-          <form
-            className="inline"
-            onSubmit={(e) => {
+  const remove = (gi: number, i: number) => {
+    const g = layout[gi]
+    const next = g.items[i + 1] ?? g.items[i - 1]
+    g.items.splice(i, 1)
+    save()
+    refocus(next ? target(gi, next, 'remove') : `[data-add="${gi}"]`)
+  }
+  const add = (gi: number, id: string) => {
+    if (layout[gi].items.includes(id)) return
+    layout[gi].items.push(id)
+    save()
+  }
+  const moveSection = (gi: number, to: number) => {
+    if (gi <= MANAGEMENT || to <= MANAGEMENT || to >= layout.length) return
+    const [g] = layout.splice(gi, 1)
+    layout.splice(to, 0, g)
+    save()
+    setAdding(-1)
+    refocus(`[data-section="${to}"] [data-act="${to < gi ? 'up' : 'down'}"]`)
+  }
+  const fixed = [
+    ...groups[MANAGEMENT].items,
+    ...layout[MANAGEMENT].items.filter((x) => !groups[MANAGEMENT].items.includes(x)),
+  ]
+  const toggleManaged = (id: string) => {
+    const g = layout[MANAGEMENT]
+    g.items = g.items.includes(id)
+      ? g.items.filter((x) => x !== id)
+      : fixed.filter((x) => x === id || g.items.includes(x))
+    save()
+  }
+  const closePicker = () => {
+    const gi = adding
+    setAdding(-1)
+    setQ('')
+    refocus(`[data-add="${gi}"]`)
+  }
+
+  const picker = (gi: number) => {
+    const g = layout[gi]
+    const needle = q.trim().toLowerCase()
+    const results = list.filter(
+      ([id, label]) => id !== 'overview' && (label + ' ' + id).toLowerCase().includes(needle),
+    )
+    const step = (e: ReactKeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      e.preventDefault()
+      const items = [...root.current!.querySelectorAll<HTMLElement>('.sbResults button:not(:disabled)')]
+      const at = items.indexOf(document.activeElement as HTMLElement)
+      const next =
+        e.key === 'ArrowDown'
+          ? items[at + 1]
+          : at <= 0
+            ? root.current!.querySelector<HTMLElement>('.sbFind input')
+            : items[at - 1]
+      next?.focus()
+    }
+    return (
+      <div className="sbPick" onKeyDown={step}>
+        <label className="sbFind">
+          <Search aria-hidden="true" />
+          <input
+            autoFocus
+            aria-label={'Add to ' + sectionName(g, gi)}
+            placeholder="Find a page, app or folder"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
               e.preventDefault()
-              if (name.trim()) {
-                layout.push({ name: name.trim(), items: [] })
-                save()
-                rename('')
+              const first = results.find(([id]) => !g.items.includes(id))
+              if (first) {
+                add(gi, first[0])
+                setQ('')
               }
             }}
+          />
+          <button
+            type="button"
+            className="sbIcon"
+            aria-label="Close picker"
+            title="Close"
+            onClick={closePicker}
           >
+            <X />
+          </button>
+        </label>
+        <div className="sbResults" role="group" aria-label="Destinations">
+          {results.length ? (
+            results.map(([id, label, Icon]) => {
+              const added = g.items.includes(id)
+              return (
+                <button type="button" key={id} disabled={added} onClick={() => add(gi, id)}>
+                  <Icon aria-hidden="true" />
+                  <span>{label}</span>
+                  <small>{added ? 'Added' : kind(id)}</small>
+                </button>
+              )
+            })
+          ) : (
+            <p className="sbEmpty">No matches</p>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const section = (g: Layout[number], gi: number) => {
+    const label = sectionName(g, gi)
+    const custom = gi > MANAGEMENT
+    return (
+      <section
+        key={gi + ':' + g.name}
+        className="sbSection"
+        data-section={gi}
+        aria-label={label}
+        onDragOver={(e) => {
+          if (drag && drag.gi !== MANAGEMENT) {
+            e.preventDefault()
+            if (!g.items.length) setOver('end:' + gi)
+          }
+        }}
+        onDrop={(e) => {
+          if (!drag) return
+          e.preventDefault()
+          transfer(drag.gi, drag.id, gi, g.items.length)
+          setDrag(null)
+          setOver('')
+        }}
+      >
+        <header className="sbSectionHead">
+          {custom ? (
             <input
-              aria-label="New section"
-              value={name}
+              className="sbName"
+              aria-label={'Rename ' + label + ' section'}
+              defaultValue={g.name}
               maxLength={32}
-              onChange={(e) => rename(e.target.value)}
-              placeholder="New section"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  e.currentTarget.value = g.name
+                  e.currentTarget.blur()
+                }
+              }}
+              onBlur={(e) => {
+                const next = e.currentTarget.value.trim()
+                if (next && next !== g.name) {
+                  layout[gi].name = next
+                  save()
+                } else e.currentTarget.value = g.name
+              }}
             />
-            <button className="btn" disabled={!name.trim()}>
-              Add section
+          ) : (
+            <h3>{label}</h3>
+          )}
+          {custom && (
+            <>
+              <button
+                type="button"
+                className="sbIcon"
+                data-act="up"
+                disabled={gi === MANAGEMENT + 1}
+                aria-label={'Move ' + label + ' section up'}
+                title="Move section up"
+                onClick={() => moveSection(gi, gi - 1)}
+              >
+                <ChevronUp />
+              </button>
+              <button
+                type="button"
+                className="sbIcon"
+                data-act="down"
+                disabled={gi === layout.length - 1}
+                aria-label={'Move ' + label + ' section down'}
+                title="Move section down"
+                onClick={() => moveSection(gi, gi + 1)}
+              >
+                <ChevronDown />
+              </button>
+              <button
+                type="button"
+                className="sbIcon danger"
+                aria-label={'Delete ' + label + ' section'}
+                title="Delete section"
+                onClick={() => {
+                  layout.splice(gi, 1)
+                  save()
+                  setAdding(-1)
+                  refocus('.sbNew input')
+                }}
+              >
+                <Trash2 />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="sbIcon"
+            data-add={gi}
+            aria-label={'Add to ' + label}
+            aria-expanded={adding === gi}
+            title={'Add to ' + label}
+            onClick={() => {
+              setQ('')
+              setAdding(adding === gi ? -1 : gi)
+            }}
+          >
+            <Plus />
+          </button>
+        </header>
+        {adding === gi && picker(gi)}
+        <ul className={over === 'end:' + gi ? 'sbList sbOver' : 'sbList'}>
+          {g.items.map((id, i) => {
+            if (adminPage(id) && !admin) return null
+            const [, text, I] = linkLabel(id, list)
+            const key = rowKey(gi, id)
+            return (
+              <li
+                key={id}
+                data-row={key}
+                className={[over === key && 'sbOver', drag?.id === id && drag.gi === gi && 'sbDragging']
+                  .filter(Boolean)
+                  .join(' ')}
+                draggable
+                onDragStart={(e) => {
+                  setDrag({ gi, id })
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', text)
+                }}
+                onDragEnd={() => {
+                  setDrag(null)
+                  setOver('')
+                }}
+                onDragOver={(e) => {
+                  if (!drag || drag.gi === MANAGEMENT) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setOver(key)
+                }}
+                onDrop={(e) => {
+                  if (!drag) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  transfer(drag.gi, drag.id, gi, i)
+                  setDrag(null)
+                  setOver('')
+                }}
+                onKeyDown={(e) => {
+                  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+                  e.preventDefault()
+                  const to = i + (e.key === 'ArrowUp' ? -1 : 1)
+                  if (move(gi, i, to)) refocus(target(gi, id, (e.target as HTMLElement).dataset.act || 'up'))
+                }}
+              >
+                <GripVertical className="sbGrip" aria-hidden="true" />
+                <I aria-hidden="true" />
+                <span title={text}>{text}</span>
+                <button
+                  type="button"
+                  className="sbIcon"
+                  data-act="up"
+                  disabled={!i}
+                  aria-label={'Move ' + text + ' up'}
+                  title="Move up (Alt+↑)"
+                  onClick={() => move(gi, i, i - 1) && refocus(target(gi, id, 'up'))}
+                >
+                  <ArrowUp />
+                </button>
+                <button
+                  type="button"
+                  className="sbIcon"
+                  data-act="down"
+                  disabled={i === g.items.length - 1}
+                  aria-label={'Move ' + text + ' down'}
+                  title="Move down (Alt+↓)"
+                  onClick={() => move(gi, i, i + 1) && refocus(target(gi, id, 'down'))}
+                >
+                  <ArrowDown />
+                </button>
+                <button
+                  type="button"
+                  className="sbIcon"
+                  data-act="remove"
+                  aria-label={'Remove ' + text}
+                  title={gi === PINS ? 'Unpin' : 'Remove'}
+                  onClick={() => remove(gi, i)}
+                >
+                  {gi === PINS ? <PinOff /> : <X />}
+                </button>
+              </li>
+            )
+          })}
+          {!g.items.length && adding !== gi && (
+            <li className="sbPlaceholder">
+              {gi === PINS ? 'Nothing pinned yet' : 'Empty — add links or drag them here'}
+            </li>
+          )}
+        </ul>
+      </section>
+    )
+  }
+
+  const management = layout[MANAGEMENT]
+  return (
+    <div
+      ref={root}
+      className="sbEdit"
+      role="region"
+      aria-labelledby="sbEditTitle"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return
+        e.preventDefault()
+        e.stopPropagation()
+        if (adding >= 0) closePicker()
+        else if (resetting) setResetting(false)
+        else done()
+      }}
+    >
+      <div className="sbHead">
+        <h2 id="sbEditTitle" tabIndex={-1}>
+          <SlidersHorizontal aria-hidden="true" />
+          Customize sidebar
+        </h2>
+        <button type="button" className="sbDone" onClick={done}>
+          <Check aria-hidden="true" />
+          Done
+        </button>
+      </div>
+      <p className="sbHint">Drag to reorder, or focus a link and press Alt+↑/↓.</p>
+      <div className="sbBody">
+        {layout.map((g, gi) => (gi === MANAGEMENT ? null : section(g, gi)))}
+        {admin && (
+          <section
+            className={hideManagement ? 'sbSection sbFixed sbHidden' : 'sbSection sbFixed'}
+            aria-label="Management"
+            data-section={MANAGEMENT}
+          >
+            <header className="sbSectionHead">
+              <h3>
+                {management.name || 'Management'}
+                <small className="sbTag">Fixed</small>
+              </h3>
+              <button
+                type="button"
+                role="switch"
+                className="sbSwitch"
+                aria-checked={!hideManagement}
+                aria-label="Show Management section"
+                title={hideManagement ? 'Show section' : 'Hide section'}
+                onClick={() => setMore({ hideManagement: !hideManagement })}
+              >
+                <i aria-hidden="true" />
+              </button>
+            </header>
+            <ul className="sbList">
+              {fixed.map((id) => {
+                const [, text, I] = linkLabel(id, list)
+                const visible = management.items.includes(id)
+                return (
+                  <li key={id} data-row={rowKey(MANAGEMENT, id)} className={visible ? '' : 'sbOff'}>
+                    <I aria-hidden="true" />
+                    <span title={text}>{text}</span>
+                    <button
+                      type="button"
+                      className="sbIcon sbEye"
+                      aria-pressed={visible}
+                      aria-label={(visible ? 'Hide ' : 'Show ') + text}
+                      title={visible ? 'Hide' : 'Show'}
+                      onClick={() => {
+                        toggleManaged(id)
+                        refocus(`[data-row="${CSS.escape(rowKey(MANAGEMENT, id))}"] button`)
+                      }}
+                    >
+                      {visible ? <Eye /> : <EyeOff />}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+        <form
+          className="sbNew"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const next = name.trim()
+            if (!next) return
+            layout.push({ name: next, items: [] })
+            save()
+            setName('')
+            setQ('')
+            setAdding(layout.length - 1)
+          }}
+        >
+          <input
+            aria-label="New section"
+            value={name}
+            maxLength={32}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="New section"
+          />
+          <button
+            type="submit"
+            className="sbIcon"
+            aria-label="Add section"
+            title="Add section"
+            disabled={!name.trim()}
+          >
+            <FolderPlus />
+          </button>
+        </form>
+      </div>
+      <div className="sbFoot">
+        {resetting ? (
+          <>
+            <span>Reset to defaults?</span>
+            <button type="button" className="sbText" autoFocus onClick={() => setResetting(false)}>
+              Cancel
             </button>
-          </form>
-          <footer>
             <button
-              className="btn"
-              onClick={() => setPrefs({ groups, pinOrder: [], pins: ['Media', 'Backups'] })}
+              type="button"
+              className="sbText danger"
+              onClick={() => {
+                setMore({ groups, pinOrder: [], pins: ['Media', 'Backups'], hideManagement: false })
+                setResetting(false)
+                setAdding(-1)
+                refocus('.sbHead h2')
+              }}
             >
-              Reset sidebar
+              Reset
             </button>
-            <button className="btn primary" onClick={close}>
-              Done
-            </button>
-          </footer>
-        </>
-      )}
-    </Dialog>
+          </>
+        ) : (
+          <button type="button" className="sbText" onClick={() => setResetting(true)}>
+            <RotateCcw aria-hidden="true" />
+            Reset sidebar
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -283,7 +648,9 @@ export function Sidebar({
   seen: () => void
   control?: ReactNode
 }) {
-  const { prefs, setPrefs, page, part, session, modal, data, errors } = useApp()
+  const app = useApp() as ReturnType<typeof useApp> & { sidebarEditor?: SidebarEditorMode }
+  const { prefs, setPrefs, page, part, session, modal, data, errors, sidebarEditor: editing } = app
+  const hideManagement = !!(prefs as Prefs).hideManagement
   const { layout, save } = useLayout()
   const list = destinations(data, session)
   const [drag, start] = useState('')
@@ -337,17 +704,17 @@ export function Sidebar({
           if (route === 'files') setTree(true)
           close()
         }}
-        draggable={gi >= 0}
+        draggable={gi >= 0 && gi !== MANAGEMENT}
         onDragStart={(e) => {
           start(id)
           e.dataTransfer.setData('text/plain', label)
         }}
         onDragEnd={() => start('')}
         onDragOver={(e) => {
-          if (drag && gi >= 0) e.preventDefault()
+          if (drag && gi >= 0 && gi !== MANAGEMENT) e.preventDefault()
         }}
         onDrop={(e) => {
-          if (!drag || gi < 0 || drag === id) return
+          if (!drag || gi < 0 || gi === MANAGEMENT || drag === id) return
           e.preventDefault()
           const group = layout[gi]
           const old = group.items.indexOf(drag)
@@ -377,49 +744,59 @@ export function Sidebar({
               {mobile ? <X /> : <PanelLeft />}
             </button>
           </div>
-          <button className="dsSearch" aria-label="Search" title="Search" onClick={() => open('search')}>
-            <Search />
-            <span>Search</span>
-            <kbd>{shortcut} K</kbd>
-          </button>
-          <nav aria-label="Main navigation">
-            {files ? (
-              <>
-                <button className="returnLink" onClick={() => setTree(false)}>
-                  <ArrowLeft />
-                  Main menu
-                </button>
-                <FileTree />
-              </>
-            ) : (
-              <>
-                {navItem('overview', -1)}
-                {layout.map((group, i) =>
-                  i === 2 && !admin ? null : (
-                    <div key={i}>
-                      {group.name && (
-                        <small>
-                          {group.name}
-                          {i === 1 && (
-                            <button title="Add a pin" aria-label="Add a pin" onClick={() => open('addpin')}>
-                              <Plus />
-                            </button>
-                          )}
-                        </small>
-                      )}
-                      {group.items.map((id) => navItem(id, i))}
-                    </div>
-                  ),
-                )}
-                {page === 'files' && (
-                  <button className="returnLink" onClick={() => setTree(true)}>
-                    <FolderClosed />
-                    Folder tree
+          {!editing && (
+            <button className="dsSearch" aria-label="Search" title="Search" onClick={() => open('search')}>
+              <Search />
+              <span>Search</span>
+              <kbd>{shortcut} K</kbd>
+            </button>
+          )}
+          {editing ? (
+            <SidebarEdit mode={editing} done={() => modal('')} />
+          ) : (
+            <nav aria-label="Main navigation">
+              {files ? (
+                <>
+                  <button className="returnLink" onClick={() => setTree(false)}>
+                    <ArrowLeft />
+                    Main menu
                   </button>
-                )}
-              </>
-            )}
-          </nav>
+                  <FileTree />
+                </>
+              ) : (
+                <>
+                  {navItem('overview', -1)}
+                  {layout.map((group, i) =>
+                    i === MANAGEMENT && (!admin || hideManagement || !group.items.length) ? null : (
+                      <div key={i}>
+                        {group.name && (
+                          <small>
+                            {group.name}
+                            {i === 1 && (
+                              <button
+                                title="Add a pin"
+                                aria-label="Add a pin"
+                                onClick={() => modal('addpin')}
+                              >
+                                <Plus />
+                              </button>
+                            )}
+                          </small>
+                        )}
+                        {group.items.map((id) => navItem(id, i))}
+                      </div>
+                    ),
+                  )}
+                  {page === 'files' && (
+                    <button className="returnLink" onClick={() => setTree(true)}>
+                      <FolderClosed />
+                      Folder tree
+                    </button>
+                  )}
+                </>
+              )}
+            </nav>
+          )}
           <div className="asideFoot">
             <button title="Transfers" onClick={() => open('transfers')}>
               <ArrowDownUp />
@@ -457,9 +834,10 @@ export function Sidebar({
               </button>
               <button
                 className="icon"
-                title="Customize sidebar"
+                title={editing ? 'Finish customizing' : 'Customize sidebar'}
                 aria-label="Customize sidebar"
-                onClick={() => open('sidebar')}
+                aria-pressed={!!editing}
+                onClick={() => modal(editing ? '' : 'sidebar')}
               >
                 <Settings2 />
               </button>

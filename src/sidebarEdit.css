@@ -1,0 +1,484 @@
+/* Inline sidebar customisation (Stone). Rendered in place of the navigation links. */
+.sbEdit {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 -3px;
+  padding: 0 3px 12px;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  animation: sbIn 0.16s ease-out;
+}
+@keyframes sbIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sbEdit {
+    animation: none;
+  }
+}
+.sbHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 6px 8px;
+}
+.sbHead h2 {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  outline: none;
+}
+.sbHead h2 svg {
+  color: var(--accent);
+}
+.dsNav .sbHead h2 svg {
+  width: 15px;
+  height: 15px;
+}
+.sbDone {
+  height: 28px;
+  padding: 0 10px 0 8px;
+  gap: 5px;
+  border-radius: 4px;
+  background: var(--active);
+  color: var(--active-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sbDone:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+.dsNav .sbDone svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+.sbHint {
+  margin: 0 8px 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.sbBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sbSection {
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--line);
+}
+.sbSection:first-child {
+  border-top: 0;
+}
+.sbSectionHead {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-height: 28px;
+  padding-left: 8px;
+}
+.sbSectionHead h3,
+.sbName {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sbName {
+  height: 26px;
+  margin-left: -5px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+.sbName:hover {
+  border-color: var(--line);
+}
+.sbName:focus {
+  border-color: var(--rule);
+  background: var(--bg);
+  color: var(--ink);
+}
+.sbTag {
+  font-size: 10.5px;
+  font-weight: 550;
+  padding: 0 5px;
+  line-height: 16px;
+  border-radius: 3px;
+  background: var(--subtle);
+  color: var(--muted);
+}
+.sbIcon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.sbIcon:hover:not(:disabled) {
+  background: var(--subtle);
+  color: var(--ink);
+}
+.sbIcon.danger:hover:not(:disabled) {
+  color: #d64b2a;
+}
+.sbIcon[aria-expanded='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.dsNav .sbIcon svg {
+  width: 15px;
+  height: 15px;
+}
+.sbIcon:disabled {
+  opacity: 0.3;
+}
+.sbList {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  border-radius: 4px;
+}
+.sbList li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 2px 0 4px;
+  border-radius: 4px;
+  color: var(--text);
+  position: relative;
+}
+.sbList li[draggable] {
+  cursor: grab;
+}
+.sbList li:hover,
+.sbList li:focus-within {
+  background: var(--subtle);
+}
+.sbList li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.dsNav .sbList li > svg {
+  flex: none;
+  color: var(--muted);
+}
+.dsNav .sbList li > .sbGrip {
+  width: 13px;
+  margin-right: -4px;
+  opacity: 0.55;
+}
+.sbFixed .sbList li {
+  padding-left: 8px;
+}
+/* Row actions appear on hover/focus with a pointer; they are always shown on touch. */
+@media (hover: hover) {
+  .sbList li .sbIcon {
+    opacity: 0;
+  }
+  .sbList li:hover .sbIcon,
+  .sbList li:focus-within .sbIcon,
+  .sbList li .sbEye[aria-pressed='false'] {
+    opacity: 1;
+  }
+  .sbList li:hover .sbIcon:disabled,
+  .sbList li:focus-within .sbIcon:disabled {
+    opacity: 0.3;
+  }
+}
+.sbList li.sbOver::before,
+.sbList.sbOver::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.sbList.sbOver {
+  position: relative;
+  min-height: 32px;
+}
+.sbList.sbOver::after {
+  top: 15px;
+}
+.sbList li.sbDragging {
+  opacity: 0.45;
+}
+.sbList li.sbOff > span,
+.sbList li.sbOff > svg {
+  opacity: 0.5;
+}
+.sbList li.sbOff > span {
+  text-decoration: line-through;
+  text-decoration-color: var(--rule);
+}
+.sbHidden .sbList {
+  opacity: 0.55;
+}
+.sbList .sbPlaceholder {
+  height: 30px;
+  padding: 0 8px;
+  margin-top: 2px;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: default;
+}
+.sbList .sbPlaceholder:hover {
+  background: none;
+}
+.sbSwitch {
+  width: 30px;
+  height: 18px;
+  margin: 0 4px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--track);
+  flex: none;
+}
+.sbSwitch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 1px 2px #0003;
+  transition: transform 0.14s;
+}
+.sbSwitch[aria-checked='true'] {
+  background: var(--accent);
+}
+.sbSwitch[aria-checked='true'] i {
+  transform: translateX(12px);
+}
+.sbPick {
+  margin: 4px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.sbFind {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 3px 0 9px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.dsNav .sbFind > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.sbFind input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  color: var(--ink);
+  outline: none;
+}
+.sbFind:focus-within {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.sbResults {
+  max-height: min(260px, 40vh);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+}
+.sbResults button {
+  width: 100%;
+  height: 30px;
+  gap: 8px;
+  padding: 0 7px;
+  border-radius: 3px;
+  font-size: 12.5px;
+  text-align: left;
+}
+.sbResults button span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sbResults button small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.dsNav .sbResults svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  flex: none;
+}
+.sbResults button:hover:not(:disabled),
+.sbResults button:focus-visible {
+  background: var(--subtle);
+  color: var(--ink);
+}
+.sbResults button:focus-visible {
+  outline-offset: -2px;
+}
+.sbEmpty {
+  margin: 0;
+  padding: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sbNew {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+}
+.sbNew input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  background: none;
+  font-size: 12.5px;
+}
+.sbNew input:focus {
+  border-style: solid;
+  border-color: var(--rule);
+  background: var(--bg);
+  outline: none;
+}
+.sbNew .sbIcon:not(:disabled) {
+  color: var(--accent);
+}
+.sbFoot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding-left: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sbFoot span {
+  flex: 1;
+}
+.sbText {
+  height: 26px;
+  padding: 0 6px;
+  margin-left: -6px;
+  gap: 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.sbFoot span + .sbText {
+  margin-left: 0;
+}
+.sbText:hover {
+  background: var(--subtle);
+  color: var(--ink);
+}
+.sbText.danger {
+  color: #d64b2a;
+}
+.dsNav .sbText svg {
+  width: 13px;
+  height: 13px;
+}
+.dsProfile .icon[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+@media (max-width: 1060px) {
+  .sbHint {
+    display: none;
+  }
+  .sbList li {
+    height: 42px;
+  }
+  .sbIcon {
+    width: 36px;
+    height: 36px;
+  }
+  .sbSectionHead {
+    min-height: 38px;
+  }
+  .sbDone {
+    height: 36px;
+    padding: 0 14px 0 11px;
+  }
+  .sbResults button,
+  .sbNew input,
+  .sbFind {
+    height: 40px;
+  }
+  .sbName {
+    height: 34px;
+    font-size: 13px;
+  }
+  .sbFind input,
+  .sbNew input {
+    font-size: 16px;
+  }
+  .sbSwitch {
+    width: 38px;
+    height: 22px;
+    margin-right: 6px;
+  }
+  .sbSwitch i {
+    width: 18px;
+    height: 18px;
+  }
+  .sbSwitch[aria-checked='true'] i {
+    transform: translateX(16px);
+  }
+  .sbText {
+    height: 36px;
+  }
+}
+@media (hover: none) {
+  .sbHint {
+    display: none;
+  }
+}
