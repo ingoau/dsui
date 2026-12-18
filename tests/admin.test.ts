@@ -257,6 +257,49 @@ test('Ethernet changes protect the management address and scope VLAN writes to a
   assert.ok((await admin(c, { area })).rows!.every((r) => r.readOnly))
 })
 
+test('static Ethernet and bond addresses must stay outside the entire management subnet', async () => {
+  const c = new DSM('https://192.0.2.10')
+  c.info['SYNO.Core.Network.Bond'] = { minVersion: 1, maxVersion: 2, path: 'entry.cgi' }
+  const ports = ['eth0', 'eth1', 'eth2'].map((ifname, i) => ({
+    ifname,
+    ip: i ? '' : '192.0.2.10',
+    mask: i ? '' : '255.255.255.0',
+    use_dhcp: true,
+    is_default_gateway: i === 0,
+    enable_vlan: false,
+    mtu: 1500,
+  }))
+  const calls: string[] = []
+  c.call = async (api, method, params: any) => {
+    if (method === 'list') return api.endsWith('.Bond') ? [] : ports
+    calls.push(method)
+    if (method === 'set') Object.assign(ports[1], params.configs[0])
+    return {}
+  }
+  const change = async (area: 'ethernet' | 'bonds', address: string, mask: string) => {
+    const { rows, newEntry, revision } = await admin(c, { area })
+    const initial = area === 'bonds' ? { ...newEntry, members: 'eth1,eth2' } : rows![1]
+    return admin(c, {
+      area,
+      revision,
+      index: 1,
+      confirmed: true,
+      verb: area === 'bonds' ? 'create' : 'update',
+      draft: { ...initial, dhcp: false, address, mask },
+    })
+  }
+  for (const area of ['ethernet', 'bonds'] as const) {
+    await assert.rejects(change(area, '192.0.2.130', '255.255.255.128'), /overlaps/)
+    await assert.rejects(change(area, '192.0.3.10', '255.255.254.0'), /overlaps/)
+  }
+  ports[0].mask = ''
+  await assert.rejects(change('ethernet', '192.0.3.10', '255.255.255.0'), /management subnet mask/)
+  assert.deepEqual(calls, [])
+  ports[0].mask = '255.255.255.0'
+  await change('ethernet', '192.0.3.10', '255.255.255.0')
+  assert.deepEqual(calls, ['set'])
+})
+
 test('Bonds exclude the active route and require a successful DSM feasibility check before creation or removal', async () => {
   const c = new DSM('https://192.0.2.10')
   c.info['SYNO.Core.Network.Bond'] = { minVersion: 1, maxVersion: 2, path: 'entry.cgi' }

@@ -24,6 +24,10 @@ function getMembers(r: RecordData): string[] {
   return Array.isArray(r.slaves) ? r.slaves.map((m) => text(m?.ifname ?? m)).sort() : []
 }
 const addressValue = (ip: string) => ip.split('.').reduce((n, x) => n * 256 + Number(x), 0)
+function maskValue(value: string) {
+  const mask = isIPv4(value) ? addressValue(value) : 0
+  return Number.isInteger(Math.log2(2 ** 32 - mask)) ? mask : 0
+}
 function ip(v: unknown, optional = false) {
   if (optional && v === '') return ''
   check(typeof v === 'string' && isIPv4(v), 'Use IPv4 addresses in dotted decimal form.')
@@ -43,9 +47,9 @@ function config(d: RecordData, all: RecordData[], original?: RecordData) {
     base.mask = ip(d.mask)
     base.gateway = ip(d.gateway, true)
     base.dns = ip(d.dns, true)
-    const mask = addressValue(base.mask)
+    const mask = maskValue(base.mask)
     const block = 2 ** 32 - mask
-    check(mask > 0 && block >= 4 && Number.isInteger(Math.log2(block)), 'Check the subnet mask.')
+    check(mask > 0 && block >= 4, 'Check the subnet mask.')
     const gateway = addressValue(base.gateway)
     const address = addressValue(base.ip)
     check(
@@ -60,8 +64,17 @@ function config(d: RecordData, all: RecordData[], original?: RecordData) {
       if (!isIPv4(r.ip) || r.ifname === original?.ifname) continue
       const other = addressValue(r.ip)
       check(other !== address, 'This address is already assigned to another interface.')
-      if (r.is_default_gateway)
-        check((other & mask) !== (address & mask), 'This subnet overlaps the management connection. Use DSM.')
+      if (r.is_default_gateway) {
+        const primaryMask = maskValue(r.mask)
+        check(primaryMask, 'DSM did not provide a valid management subnet mask. Change this address in DSM.')
+        // The shorter prefix catches both a subnet inside the management LAN
+        // and a proposed supernet that would contain the management LAN.
+        const common = Math.min(primaryMask, mask)
+        check(
+          (other & common) !== (address & common),
+          'This subnet overlaps the management connection. Use DSM.',
+        )
+      }
     }
   }
   return base
