@@ -1,4 +1,5 @@
 import { DSM, HttpError, normalize, reads } from './dsm.ts'
+import { setTimeout as delay } from 'node:timers/promises'
 import { applicationRegistry } from './desktop.ts'
 import { packageFingerprint, type Data } from './model.ts'
 import { dsmBrowserOrigin } from './urls.ts'
@@ -113,6 +114,40 @@ async function offers(c: DSM) {
 export async function catalog(c: DSM) {
   return (await offers(c)).map(({ offer }) => offer)
 }
+
+function checkTask(task: any) {
+  if (task?.progress < 0 || task?.error || task?.code)
+    throw new HttpError(409, 'DSM declined the installation. See Package Center for details.')
+}
+
+async function confirmInstallation(c: DSM, offer: Offer) {
+  const task_id = '@SYNOPKG_DOWNLOAD_' + offer.id
+  // Poll the read-only task, never the install/upgrade request. A successful
+  // submission can have an empty body even when DSM never starts the download.
+  for (const wait of [0, 500, 1000]) {
+    if (wait) await delay(wait)
+    const task = await c.call(installer, 'status', { task_id }, 1).catch((error) => {
+      if (error instanceof HttpError && error.status === 401) throw error
+      return null
+    })
+    checkTask(task)
+    if (!task || task.finished) break
+    if (task.finished === false && Number.isFinite(task.progress) && task.progress > 0)
+      return { accepted: true, status: 'started', progress: task.progress }
+  }
+  // A download task can finish without installing anything. Only the exact
+  // requested version in DSM's inventory confirms a completed install/update.
+  const packages = await installedPackages(c)
+  if (packages.some((p) => p.id === offer.id && p.version === offer.version))
+    return { accepted: true, status: 'installed' }
+  throw new HttpError(
+    409,
+    'DSM did not confirm the ' +
+      (offer.previous ? 'update' : 'installation') +
+      '. Check progress in Package Center before trying again.',
+  )
+}
+
 export async function installPackage(c: DSM, b: any) {
   // Refresh availability, dependencies and the target version after the confirmation dialog.
   const choice = (await offers(c)).find(
@@ -170,7 +205,6 @@ export async function installPackage(c: DSM, b: any) {
     },
     1,
   )
-  if (result.progress < 0 || result.error || result.code)
-    throw new HttpError(409, 'DSM declined the installation. See Package Center for details.')
-  return { accepted: true }
+  checkTask(result)
+  return confirmInstallation(c, offer)
 }

@@ -256,7 +256,10 @@ export default function Apps() {
                 <p>{o.description}</p>
               </div>
               {submitted[o.id] === o.version ? (
-                <small>Submitted to DSM</small>
+                <>
+                  <small>{o.previous ? 'Update started' : 'Installation started'}</small>
+                  <DSMlink app={center} label="View progress" />
+                </>
               ) : o.quick ? (
                 <Action
                   label={o.previous ? 'Update' : 'Install'}
@@ -274,6 +277,7 @@ export default function Apps() {
                       : 'You can start the package once it is installed.'}
                   </p>
                   {!!o.dependencies.length && <p>Requires {o.dependencies.join(', ')}</p>}
+                  <DSMlink app={center} label="Open Package Center" />
                 </Action>
               ) : (
                 <DSMlink app={center} label="Review in DSM" />

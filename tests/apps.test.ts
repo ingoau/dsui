@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DSM, launchName } from '../server/dsm.ts'
+import { DSM, HttpError, launchName } from '../server/dsm.ts'
 import { installPackage, installedPackages } from '../server/apps.ts'
 import { operation } from '../server/operations.ts'
 
@@ -84,13 +84,20 @@ test('catalog guards against stale versions, missing dependencies and caller-sup
     deppkgs: {} as Record<string, string>,
   }
   let installs = 0
-  client.call = async (api, method, params) => {
+  client.call = async (api, method, params, version) => {
     if (api.endsWith('AppPortal'))
       return { portal: [{ id: 'SYNO.Demo.Instance', alias: '//other', enable_alias: true }] }
     if (api.endsWith('Server')) return { packages: [offer] }
     if (method === 'list')
       return { packages: [{ id: 'Tool', additional: { dsm_apps: 'SYNO.Demo.Instance' } }] }
     if (method === 'check') return { volume_path: '/volume1' }
+    if (method === 'status') {
+      assert.equal(api, 'SYNO.Core.Package.Installation')
+      assert.equal(version, 1)
+      assert.deepEqual(params, { task_id: '@SYNOPKG_DOWNLOAD_Demo' })
+      return { finished: false, progress: 17 }
+    }
+    assert.equal(method, 'install')
     assert.deepEqual(params, {
       name: 'Demo',
       blqinst: true,
@@ -108,6 +115,86 @@ test('catalog guards against stale versions, missing dependencies and caller-sup
   offer.deppkgs.Missing = '1'
   await assert.rejects(installPackage(client, request), /eligibility/)
   delete offer.deppkgs.Missing
-  await installPackage(client, request)
+  assert.deepEqual(await installPackage(client, request), { accepted: true, status: 'started', progress: 17 })
   assert.equal(installs, 1)
+})
+
+function installationFixture({
+  previous = '',
+  quick = true,
+  reboot = false,
+  task = {},
+  installed = previous,
+}: {
+  previous?: string
+  quick?: boolean
+  reboot?: boolean
+  task?: object
+  installed?: string
+}) {
+  const client = new DSM('https://nas.example')
+  const writes: string[] = []
+  const request = { id: 'Demo', previous, version: '2' }
+  client.call = async (api, method) => {
+    if (api === 'SYNO.Core.Package.Server')
+      return { packages: [{ id: 'Demo', source: 'syno', version: '2', qinst: quick, qupgrade: quick }] }
+    if (api === 'SYNO.Core.Package') {
+      const version = writes.length ? installed : previous
+      return {
+        packages: version
+          ? [{ id: 'Demo', version, additional: { available_operation: { upgrade: true } } }]
+          : [],
+      }
+    }
+    if (api === 'SYNO.Core.AppPortal' || api === 'SYNO.API.Info' || api === 'SYNO.Core.Desktop.Initdata')
+      return {}
+    assert.equal(api, 'SYNO.Core.Package.Installation')
+    if (method === 'check') return { volume_path: '/volume1', need_reboot: reboot }
+    if (method === 'status') {
+      if (task instanceof Error) throw task
+      return task
+    }
+    writes.push(method)
+    return {}
+  }
+  return { writes, run: () => installPackage(client, request) }
+}
+
+test('zero progress cannot confirm an empty installation response and polling never repeats the write', async () => {
+  const { writes, run } = installationFixture({ task: { finished: false, progress: 0 } })
+  await assert.rejects(run(), /did not confirm the installation.*Package Center/)
+  assert.deepEqual(writes, ['install'])
+})
+
+test('a finished download without the requested version is not an installation or update', async () => {
+  for (const previous of ['', '1']) {
+    const { writes, run } = installationFixture({ previous, task: { finished: true, progress: 100 } })
+    await assert.rejects(run(), /did not confirm.*Package Center/)
+    assert.deepEqual(writes, [previous ? 'upgrade' : 'install'])
+  }
+})
+
+test('an exact inventory match confirms a fast update even when the download task is gone', async () => {
+  const { writes, run } = installationFixture({
+    previous: '1',
+    installed: '2',
+    task: new HttpError(400, 'Task unavailable'),
+  })
+  assert.deepEqual(await run(), { accepted: true, status: 'installed' })
+  assert.deepEqual(writes, ['upgrade'])
+})
+
+test('task errors override positive progress and expired sessions stay expired', async () => {
+  const failed = installationFixture({ task: { finished: false, progress: 80, error: { code: 1 } } })
+  await assert.rejects(failed.run(), /declined.*Package Center/)
+  const expired = installationFixture({ task: new HttpError(401, 'Session ended') })
+  await assert.rejects(expired.run(), { status: 401 })
+})
+
+test('guided installations and reboot requirements stop before any package write', async () => {
+  for (const options of [{ quick: false }, { reboot: true, previous: '1' }]) {
+    const { writes, run } = installationFixture(options)
+    await assert.rejects(run(), /Package Center/)
+    assert.deepEqual(writes, [])
+  }
 })
