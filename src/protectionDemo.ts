@@ -134,17 +134,20 @@ export function createProtectionDemo(data: Data) {
         return b.folder
           ? [{ name: 'Readme.txt', path: b.folder + '/Readme.txt', folder: false, size: 42 }]
           : data.shares.map((s) => ({ name: s.name, path: s.name, folder: true, size: null }))
+      case 'destinations':
+        return data.shares.map((s) => s.name)
       case 'restore':
         return { submitted: true, id: 'demo' }
       case 'snapshots':
         return structuredClone(copies.get(b.share) ?? [])
+      case 'rollback':
       case 'capture': {
         const history = copies.get(b.share) ?? []
         history.unshift({
           time: new Date().toISOString(),
-          description: b.note,
+          description: b.action === 'rollback' ? 'Safety copy before restore' : b.note,
           scheduled: false,
-          locked: false,
+          locked: b.action === 'rollback',
         })
         copies.set(b.share, history)
         return { submitted: true }

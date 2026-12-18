@@ -5,6 +5,7 @@ export type { ProtectionStorage, TestLog } from './storage.ts'
 const snapshot = 'SYNO.Core.Share.Snapshot'
 const hyper = 'SYNO.Backup.Task'
 const explorer = 'SYNO.SDS.Backup.Client.Explore.File'
+const folderTree = 'SYNO.SDS.Backup.Client.Explore.Folder'
 const scheduler = 'SYNO.Storage.CGI.Smart.Scheduler'
 const cloud = 'SYNO.CloudSync'
 type Fields = Record<string, unknown>
@@ -153,7 +154,7 @@ async function versions(c: DSM, id: number) {
   )
   return list(data.version_info_list).map((v) => ({
     id: text(v.version_id),
-    name: text(v.complete_time_local || v.name || v.start_time_local),
+    name: text(v.complete_time_local || v.name || v.start_time_local || v.timestamp),
     locked: !!v.locked,
   }))
 }
@@ -171,16 +172,52 @@ async function explore(c: DSM, task_id: number, version_id: string, folder: stri
     filter_date_from: 0,
     filter_date_to: 0,
   }
-  const data = await c.call(explorer, 'list', { ...input, node: folder || '@pathRoot' }, 1)
-  const items = list(data)
-    .filter((v) => v.type === 'Folder' || v.type === 'File')
+  // Hyper Backup exposes the share list via Explore.Folder. Explore.File
+  // returns a different envelope and requires a path relative to that root.
+  const data = await c.call(
+    folder ? explorer : folderTree,
+    'list',
+    { ...input, node: folder || '@pathRoot', limit: -1, offset: 0 },
+    1,
+  )
+  const items = list(data.files ?? data)
+    .filter((v) => !v.is_bad && (!folder || v.type === 'Folder' || v.type === 'File'))
     .map((v) => ({
-      name: text(v.name),
-      path: text(v.path),
-      folder: v.type === 'Folder',
+      name: component(v.name),
+      path: relative(v.path),
+      folder: !folder || v.type === 'Folder',
       size: number(v.size),
     }))
   return { input, items }
+}
+
+// File Station paths ("/Documents") and the paths used by Hyper Backup
+// ("/volume1/Documents") are different. Resolve the latter on the server,
+// never from user input. Restrict restore targets to writable local shares.
+async function destinations(c: DSM) {
+  const roots = await c.call(
+    'SYNO.Core.File',
+    'list',
+    {
+      folder_path: '/',
+      superuser: false,
+      status_filter: 'valid',
+      filetype: 'dir',
+      additional: ['real_path', 'mount_point_type'],
+      support_enum_cold_storage: true,
+    },
+    1,
+  )
+  return list(roots)
+    .filter(
+      (r) =>
+        r.right === 'RW' &&
+        !r.mountType &&
+        typeof r.spath === 'string' &&
+        /^\/volume\d+\/[^/]+$/.test(r.path) &&
+        r.path.split('/').at(-1) === r.spath.replace(/^\//, ''),
+    )
+    .map((r) => ({ target: component(r.spath.replace(/^\//, '')), path: String(r.path) }))
 }
 
 async function recovery(c: DSM, op: string, b: Fields) {
@@ -209,7 +246,7 @@ async function recovery(c: DSM, op: string, b: Fields) {
     confirm(b, name)
     check(!busy, 'Restore in progress. Wait for it to finish.')
     if (op === 'run') await c.call(hyper, 'backup', { task_id }, 1)
-    else await c.call('SYNO.Backup.Target', 'error_detect', { task_id }, 1)
+    else await c.call('SYNO.Backup.Target', 'error_detect', { task_id, detect_data: false }, 1)
     return { submitted: true }
   }
   const version = component(b.version)
@@ -218,7 +255,7 @@ async function recovery(c: DSM, op: string, b: Fields) {
   if (op === 'explore') return items
   check(!busy, 'Another restore is in progress.')
   const path = relative(b.path)
-  const file = items.find((i) => !i.folder && i.path === path)
+  const file = items.find((i) => i.path === path && (b.folderItem === true) === i.folder)
   check(file && path === (folder ? folder + '/' : '') + file.name, 'The selected backup file changed.')
   confirm(b, file.name)
   const knownVersions = await versions(c, task_id)
@@ -227,21 +264,18 @@ async function recovery(c: DSM, op: string, b: Fields) {
     'The selected version is unavailable.',
   )
   const target = component(b.target)
-  const roots = await c.call('SYNO.FileStation.List', 'list_share', {}, 2)
-  check(
-    list(roots.shares).some((r) => r.path === '/' + target),
-    'Choose a visible destination share.',
-  )
-  const dest_path = '/' + target + '/' + component(b.output)
-  const result = await c.call(
+  check(b.output === undefined, 'Hyper Backup restores the original file name.')
+  const root = (await destinations(c)).find((d) => d.target === target)
+  check(root, 'Choose a writable destination share.')
+  // Hyper Backup's restore method is for in-place replacement. Copy always
+  // restores into the selected directory with the original filename.
+  await c.call(
     explorer,
-    'restore',
-    { ...input, source_path: path, dest_path, overwrite: false },
+    'copy',
+    { ...input, node: folder, action: 'copy', source_path: [path], dest_path: root.path, overwrite: false },
     1,
   )
-  if (!result.restore_id)
-    throw new HttpError(502, 'DSM did not return a restore ID. Check Hyper Backup before retrying.')
-  return { submitted: true, id: text(result.restore_id) }
+  return { submitted: true }
 }
 
 async function getSchedule(c: DSM, share: string) {
@@ -258,15 +292,56 @@ async function snapshots(c: DSM, name: string) {
   const data = await c.call(
     snapshot,
     'list',
-    { name, additional: ['schedule_snapshot'], offset: 0, limit: -1 },
+    {
+      name,
+      filter: { attr: ['!hide==true'] },
+      additional: ['desc', 'lock', 'schedule_snapshot'],
+      offset: 0,
+      limit: -1,
+    },
     2,
   )
-  return list(data.snapshots).map((s) => ({
-    time: text(s.time),
-    description: text(s.desc),
-    scheduled: !!s.schedule_snapshot,
-    locked: !!(s.worm_lock || s.lock),
-  }))
+  return list(data.snapshots)
+    .filter((s) => !s.hide)
+    .map((s) => ({
+      time: text(s.time),
+      description: text(s.desc),
+      scheduled: !!s.schedule_snapshot,
+      locked: !!(s.worm_lock || s.lock),
+    }))
+}
+
+async function snapshotVisibility(c: DSM, name: string) {
+  const result = await c.call(
+    snapshot,
+    'get_share_conf',
+    { name, sharesnapinfo: ['enable_snapshot_browsing'] },
+    1,
+  )
+  check(typeof result.enable_snapshot_browsing === 'boolean', 'DSM did not report snapshot visibility.')
+  return result.enable_snapshot_browsing as boolean
+}
+
+async function rollback(c: DSM, name: string, b: Fields) {
+  confirm(b, 'RESTORE ' + name)
+  const time = component(b.time)
+  const current = (await snapshots(c, name)).find((s) => s.time === time)
+  check(current && b.description === current.description, 'Snapshot changed. Refresh before restoring.')
+  const checkResult = await c.call(snapshot, 'check_shareconf', { name, snapshot: time }, 1)
+  check(
+    checkResult.need_update_quota === false,
+    'Review quota settings in Snapshot Replication before restoring.',
+  )
+  // Follow Snapshot Replication's safety-copy flow. Never proceed without
+  // proving the locked safety snapshot exists, or change the share ACLs.
+  const note = 'DSUI before restore ' + crypto.randomUUID()
+  await c.call(snapshot, 'create', { name, snapinfo: { desc: note, lock: true } }, 1)
+  check(
+    (await snapshots(c, name)).some((s) => s.description === note && s.locked),
+    'Safety snapshot unconfirmed. Restore stopped. Check Snapshot Replication.',
+  )
+  await c.call('SYNO.Core.Share', 'restore', { name, snapshot: time, restore_config: false }, 1)
+  return { submitted: true }
 }
 
 function timing(b: Fields) {
@@ -298,7 +373,23 @@ async function shareAction(c: DSM, op: string, b: Fields) {
   const name = component(b.share)
   if (op === 'snapshots') return snapshots(c, name)
   if (op === 'schedule') return getSchedule(c, name)
+  if (op === 'visibility') return snapshotVisibility(c, name)
+  if (op === 'rollback') return rollback(c, name, b)
   confirm(b, name)
+  if (op === 'setVisibility') {
+    check(
+      typeof b.enabled === 'boolean' && (await snapshotVisibility(c, name)) !== b.enabled,
+      'Snapshot visibility changed. Refresh first.',
+    )
+    await c.call(
+      snapshot,
+      'set_share_conf',
+      { name, sharesnapinfo: { enable_snapshot_browsing: b.enabled } },
+      1,
+    )
+    check((await snapshotVisibility(c, name)) === b.enabled, 'DSM did not confirm snapshot visibility.')
+    return { submitted: true }
+  }
   if (op === 'capture') {
     check(typeof b.note === 'string' && b.note.length <= 128, 'Limit the description to 128 characters.')
     const id = await c.call(snapshot, 'create', { name, snapinfo: { desc: b.note, lock: false } }, 1)
@@ -367,6 +458,8 @@ export async function protection(c: DSM, op: string, b: Fields) {
     }
     case 'tasks':
       return getTasks(c)
+    case 'destinations':
+      return (await destinations(c)).map((d) => d.target)
     case 'versions':
     case 'status':
     case 'run':
@@ -375,6 +468,9 @@ export async function protection(c: DSM, op: string, b: Fields) {
     case 'restore':
       return recovery(c, op, b)
     case 'schedule':
+    case 'visibility':
+    case 'setVisibility':
+    case 'rollback':
     case 'snapshots':
     case 'capture':
     case 'saveSchedule':

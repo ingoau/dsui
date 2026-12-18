@@ -80,9 +80,16 @@ test('File recovery rechecks selected file, version, destination and never overw
   const { request, calls } = harness((api, method) => {
     if (api === 'SYNO.Backup.Task') return { task_list: [{ name: 'Vault', task_id: 3 }] }
     if (api === 'SYNO.Backup.Version') return { version_info_list: [{ version_id: '8' }] }
-    if (api === 'SYNO.FileStation.List') return { shares: [{ path: '/Rescue' }] }
-    if (method === 'list') return [{ name: 'file.txt', path: 'Media/file.txt', type: 'File' }]
-    return { restore_id: '123' }
+    if (api === 'SYNO.Core.File')
+      return [
+        { right: 'RW', spath: '/Rescue', path: '/volume3/Rescue', mountType: '' },
+        { right: 'RO', spath: '/ReadOnly', path: '/volume3/ReadOnly' },
+        { right: 'RW', spath: '/Remote', path: '/volume1/Remote', mountType: 'cifs' },
+        { right: 'RW', spath: '/Missing', path: '/volume1/Other' },
+      ]
+    if (api === 'SYNO.SDS.Backup.Client.Explore.Folder') return [{ name: 'Media', path: 'Media' }]
+    if (method === 'list') return { files: [{ name: 'file.txt', path: 'Media/file.txt', type: 'File' }] }
+    return {}
   })
   const b = {
     name: 'Vault',
@@ -91,22 +98,32 @@ test('File recovery rechecks selected file, version, destination and never overw
     folder: 'Media',
     path: 'Media/file.txt',
     target: 'Rescue',
-    output: 'copy.txt',
     confirm: 'file.txt',
   }
+  assert.deepEqual(await request('destinations'), ['Rescue'])
+  assert.deepEqual(await request('explore', { ...b, folder: '' }), [
+    { name: 'Media', path: 'Media', folder: true, size: null },
+  ])
   for (const change of [
     { version: '9' },
     { folder: '../Media' },
     { path: 'Media/other.txt' },
     { output: '../other' },
     { target: 'hidden' },
+    { target: 'ReadOnly' },
+    { folderItem: true },
     { confirm: 'wrong' },
   ])
     await assert.rejects(request('restore', { ...b, ...change }))
   await request('restore', { ...b, overwrite: true })
-  const restored = calls.filter((c) => c.method === 'restore')
+  assert.equal(
+    calls.some((c) => c.method === 'restore'),
+    false,
+  )
+  const restored = calls.filter((c) => c.method === 'copy')
   assert.equal(restored.length, 1)
-  assert.equal(restored[0].p.dest_path, '/Rescue/copy.txt')
+  assert.equal(restored[0].p.dest_path, '/volume3/Rescue')
+  assert.deepEqual(restored[0].p.source_path, ['Media/file.txt'])
   assert.equal(restored[0].p.overwrite, false)
 })
 
@@ -151,4 +168,52 @@ test('Cloud Sync returns only the selected tasks and cannot pause all connection
     version: 1,
     p: { connection_id: 9 },
   })
+})
+
+test('In-place rollback verifies the selected snapshot and requires a freshly locked safety copy', async () => {
+  const snapshots = [{ time: 'GMT-1', desc: 'Weekly', lock: false }]
+  let locked = false
+  const { request, calls } = harness((_api, method, p) => {
+    if (method === 'list') return { snapshots }
+    if (method === 'check_shareconf') return { need_update_quota: false }
+    if (method === 'create')
+      snapshots.push({ time: 'GMT-2', desc: p.snapinfo.desc, lock: locked && p.snapinfo.lock })
+    return {}
+  })
+  const b = { share: 'Media', time: 'GMT-1', description: 'Weekly', confirm: 'RESTORE Media' }
+  await assert.rejects(request('rollback', { ...b, confirm: 'Media' }))
+  await assert.rejects(request('rollback', { ...b, time: 'other' }))
+  assert.equal(
+    calls.some((c) => c.method === 'create'),
+    false,
+  )
+  await assert.rejects(request('rollback', b), /Safety/)
+  assert.equal(
+    calls.some((c) => c.method === 'restore'),
+    false,
+  )
+  locked = true
+  await request('rollback', { ...b, restore_config: true })
+  assert.deepEqual(calls.at(-1), {
+    api: 'SYNO.Core.Share',
+    method: 'restore',
+    p: { name: 'Media', snapshot: 'GMT-1', restore_config: false },
+    version: 1,
+  })
+})
+
+test('Snapshot browsing rechecks visibility and only updates the requested flag', async () => {
+  let enabled = false
+  const { request, calls } = harness((_api, method, p) => {
+    if (method === 'set_share_conf') enabled = p.sharesnapinfo.enable_snapshot_browsing
+    return { enable_snapshot_browsing: enabled }
+  })
+  const b = { share: 'Media', confirm: 'Media', enabled: true }
+  assert.equal(await request('visibility', b), false)
+  await request('setVisibility', b)
+  await assert.rejects(request('setVisibility', b))
+  assert.deepEqual(
+    calls.filter((c) => c.method === 'set_share_conf').map((c) => c.p),
+    [{ name: 'Media', sharesnapinfo: { enable_snapshot_browsing: true } }],
+  )
 })

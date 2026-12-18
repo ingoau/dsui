@@ -223,3 +223,11 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+.protectResult {
+  margin-left: auto;
+}
+.protectPath span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
