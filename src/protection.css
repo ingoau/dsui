@@ -1,0 +1,225 @@
+.protectPage,
+.protectForm,
+.protectStack {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.protectPage section,
+.protectSection {
+  min-width: 0;
+}
+.protectPage h2,
+.protectPage h3,
+.protectPage p,
+.protectForm p,
+.protectStack p {
+  margin: 0;
+}
+.protectPage h2 {
+  font-size: 17px;
+  letter-spacing: -0.04em;
+}
+.protectPage h3 {
+  font-size: 14px;
+}
+.protectPage section > header,
+.protectSection > header,
+.protectLine,
+.protectActions,
+.protectTabs,
+.protectNav,
+.protectForm footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.protectPage section > header,
+.protectSection > header,
+.protectLine,
+.protectNav,
+.protectTabs {
+  justify-content: space-between;
+}
+.protectLine,
+.protectPage section > header,
+.protectSection > header {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.protectLine > div:first-child {
+  flex: 1;
+  min-width: min(160px, 100%);
+}
+.protectLine small,
+.protectPage .protectBlank,
+.protectStack .protectBlank,
+.protectPage .protectNav {
+  display: block;
+  color: var(--text);
+  font-size: 13px;
+}
+.protectPage .protectBlank,
+.protectStack .protectBlank {
+  padding: 11px 0;
+}
+.protectLine small {
+  margin-top: 3px;
+}
+.protectPage .protectTabs {
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 8px;
+  justify-content: flex-start;
+}
+.protectTabs .btn[aria-current='page'] {
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
+}
+.protectPage .protectTabs a:last-child:not([aria-current]) {
+  margin-left: auto;
+}
+.protectPage .protectTabs .btn {
+  white-space: normal;
+}
+.protectLine .protectActions {
+  justify-content: flex-end;
+}
+.protectPage .protectLink,
+.protectStack .protectLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.protectPage .protectLink:hover,
+.protectStack .protectLink:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.protectPage .protectLink svg,
+.protectStack .protectLink svg {
+  flex: none;
+}
+.protectPage progress,
+.protectStack progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  margin-top: 6px;
+  accent-color: var(--accent);
+}
+.protectDetails {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 10px 20px;
+  font-size: 13px;
+}
+.protectDetails dt {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.protectDetails dd {
+  margin: 0;
+  font-weight: 600;
+}
+.protectForm label {
+  display: block;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+}
+.protectForm label input,
+.protectForm label .choice {
+  display: flex;
+  width: 100%;
+  margin-top: 5px;
+}
+.protectForm input {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.protectForm footer {
+  justify-content: flex-end;
+}
+.protectForm [role='alert'],
+.protectCaution {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--ink);
+  background: var(--subtle);
+  padding: 10px;
+  border-left: 3px solid var(--gold);
+}
+.protectForm [role='alert'] svg,
+.protectCaution svg {
+  flex: none;
+}
+.protectScroll {
+  overflow: auto;
+  max-height: 320px;
+  min-width: 0;
+}
+.protectScroll .protectLine {
+  flex-wrap: nowrap;
+}
+.protectPath {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.protectPath button {
+  font-weight: 550;
+}
+.protectPath button:hover {
+  color: var(--accent);
+}
+.protectPage .protectTasks {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.protectPage .protectTasks .protectLine:last-child,
+.protectScroll .protectLine:last-child {
+  border: 0;
+}
+.protectTaskBody {
+  margin-top: 8px;
+  display: grid;
+  gap: 14px;
+}
+.protectStack .protectLine .protectActions {
+  justify-content: flex-start;
+}
+@media (max-width: 650px) {
+  .protectPage .protectLine > .protectActions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .protectPage .protectTabs a:last-child:not([aria-current]) {
+    margin-left: 0;
+  }
+  .protectPage .protectTabs .btn {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .protectForm,
+  .protectStack {
+    font-size: 14px;
+  }
+  .protectDetails {
+    grid-template-columns: 1fr 1fr;
+  }
+}

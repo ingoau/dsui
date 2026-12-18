@@ -1,4 +1,6 @@
-import { DSM, HttpError, reads } from './dsm.ts'
+import { DSM, HttpError } from './dsm.ts'
+import { storageAction, type ProtectionStorage } from './storage.ts'
+export type { ProtectionStorage, TestLog } from './storage.ts'
 
 const snapshot = 'SYNO.Core.Share.Snapshot'
 const hyper = 'SYNO.Backup.Task'
@@ -56,44 +58,6 @@ function modelSchedule(schedule: any) {
   }
 }
 
-async function getStorage(c: DSM) {
-  const data = await c.call(...reads.storage)
-  const drives = list(data.disks).map((d) => ({
-    id: text(d.id),
-    name: text(d.name || d.longName || d.id),
-    model: text(d.model),
-    size: number(d.size_total),
-    status: text(d.status),
-    smart: text(d.smart_status),
-    bad: number(d.unc),
-    temp: number(d.temp),
-    pool: text(d.used_by),
-  }))
-  const pools = list(data.storagePools ?? []).map((p, i) => ({
-    id: text(p.id),
-    name: text(p.display_name) || 'Storage pool ' + (i + 1),
-    status: text(p.status),
-    raid: text(p.raid_type || p.device_type || p.raidType),
-    size: number(p.size?.total),
-    used: number(p.size?.used),
-    busy: !!p.is_actioning || !!p.is_backgroundbuilding,
-    last: number(p.last_done_time),
-    next: number(p.next_schedule_time),
-    scheduled: typeof p.is_scheduled === 'boolean' ? p.is_scheduled : null,
-    scrubbing: text(p.scrubbingStatus || p.data_scrubbing),
-    progress: number(p.progress?.percent ?? p.progress),
-    members: Array.isArray(p.disks)
-      ? p.disks.map((d: any) => text(d.id ?? d))
-      : drives.filter((d) => d.pool === p.id).map((d) => d.id),
-    minimum: number(p.minimal_spare_size || p.minimal_disk_size),
-    repairAction: text(p.repair_action),
-    volumes: list(data.volumes)
-      .filter((v) => v.pool_path === p.id || (v.pool_path === p.pool_path && p.pool_path))
-      .map((v) => ({ name: text(v.display_name || v.id), status: text(v.status), fs: text(v.fs_type) })),
-  }))
-  return { pools, drives }
-}
-
 async function connections(c: DSM) {
   const data = await c.call(cloud, 'list_conn', { is_tray: false, group_by: 'group_by_user' }, 1)
   // list_conn may include account details. Expose the task label and state only.
@@ -139,10 +103,12 @@ async function getSchedules(c: DSM) {
   const data = await c.call(scheduler, 'list')
   return list(data.items).map((s, i) => ({
     id: text(s.id ?? s.basic?.id),
-    name: text(s.name || s.basic?.name) || 'Test ' + (i + 1),
-    enabled: s.enable ?? s.basic?.enable ?? null,
+    name: text(s.task_name || s.name || s.basic?.name) || 'Test ' + (i + 1),
+    enabled: s.enabled ?? s.enable ?? s.basic?.enable ?? null,
+    runnable: s.can_run === true,
+    next: text(s.next_trigger_time),
     schedule: modelSchedule(s.schedule),
-    type: text(s.type ?? s.app?.test_type),
+    type: text(s.type ?? s.app?.test_type ?? s.action),
   }))
 }
 
@@ -365,7 +331,6 @@ async function shareAction(c: DSM, op: string, b: Fields) {
   return saved
 }
 
-export type ProtectionStorage = Awaited<ReturnType<typeof getStorage>>
 export type DriveInfo = ProtectionStorage['drives'][number]
 export type PoolInfo = ProtectionStorage['pools'][number]
 export type TestPlan = Awaited<ReturnType<typeof getSchedules>>[number]
@@ -385,9 +350,21 @@ export async function protection(c: DSM, op: string, b: Fields) {
     case 'resume':
       return syncAction(c, op, b)
     case 'storage':
-      return getStorage(c)
+    case 'testLog':
+    case 'test':
+    case 'repair':
+    case 'replace':
+    case 'scrub':
+      return storageAction(c, op, b)
     case 'tests':
       return getSchedules(c)
+    case 'runTest': {
+      const plan = (await getSchedules(c)).find((s) => s.runnable && s.id === b.id && s.name === b.name)
+      check(plan && /^\d+$/.test(plan.id), 'Choose a runnable S.M.A.R.T. task.')
+      confirm(b, plan.name)
+      await c.call(scheduler, 'run', { tasks: [Number(plan.id)] }, 1)
+      return { submitted: true }
+    }
     case 'tasks':
       return getTasks(c)
     case 'versions':
