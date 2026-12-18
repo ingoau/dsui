@@ -138,7 +138,7 @@ test('Quotas require a complete list, preserve unrelated users and ignore change
   const { revision } = await admin(c, query)
   await admin(c, { ...query, confirmed: true, revision, index: 0, verb: 'update', draft: { quota: '80' } })
   assert.deepEqual(items, [
-    { username: 'alex', quota_size: 80 },
+    { username: 'alex', quota_size: 80 * 1024 ** 2 },
     { username: 'jamie', quota_size: 400 },
   ])
 })

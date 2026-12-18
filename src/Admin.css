@@ -1,0 +1,111 @@
+.adminNav,
+.adminDays > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 16px;
+}
+.adminNav .btn[aria-pressed='true'],
+.adminDays .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.adminTable > p,
+.adminEdit > p {
+  color: var(--text);
+  line-height: 1.55;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.adminTable .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.adminTable .rowTitle {
+  min-width: min(182px, 100%);
+}
+.adminTable .toolbar h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.adminTable input[type='search'] {
+  max-width: 180px;
+}
+.adminTable .inline {
+  gap: 6px;
+}
+.adminEdit {
+  max-width: 680px;
+}
+.adminEdit h3 {
+  margin: 12px 0 8px;
+  overflow-wrap: anywhere;
+}
+.adminEdit .setting {
+  min-height: 43px;
+  overflow-wrap: anywhere;
+  gap: 8px;
+}
+.adminEdit .setting > span {
+  text-align: end;
+  min-width: 0;
+}
+.adminEdit .setting > b {
+  min-width: 0;
+}
+.adminEdit .setting > input:not([type='checkbox']),
+.adminEdit .setting > .choice {
+  min-width: 0;
+  width: 49%;
+  max-width: 300px;
+}
+.adminDays {
+  margin-top: 10px;
+}
+.adminDays .btn {
+  padding: 4px 8px;
+  min-width: 38px;
+}
+.adminEdit footer {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 520px) {
+  .adminEdit label.setting,
+  .adminEdit .setting:has(.choice) {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .adminEdit .setting > input:not([type='checkbox']),
+  .adminEdit .setting > .choice {
+    width: 100%;
+    max-width: 100%;
+  }
+  .adminTable .btn,
+  .adminNav .btn,
+  .adminDays .btn {
+    min-height: 38px;
+  }
+}
+.adminTable > .toolbar > h2:only-child {
+  font-size: 16px;
+}
+.adminItem > .inline {
+  gap: 6px;
+}
+@media (max-width: 670px) {
+  .adminItem {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .adminItem > .rowTitle {
+    min-width: calc(100% - 70px);
+  }
+  .adminItem > .inline {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

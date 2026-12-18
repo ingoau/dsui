@@ -335,6 +335,9 @@ async function accounts(c: DSM): Promise<Screen> {
 async function quotas(c: DSM, b: RecordData): Promise<Screen> {
   const api = 'SYNO.Core.Share.Quota'
   const share = name(b.name)
+  // Per-user quotas are bytes on the wire. The separate share-level API
+  // already speaks MB. Convert only the selected user's limit on writes.
+  const MiB = 1024 ** 2
   const read = async () => {
     const all = checkedList(await c.call(api, 'list', { name: share, offset: 0, limit: -1 }, 1))
     const rows = all.map((r) => ({
@@ -347,14 +350,19 @@ async function quotas(c: DSM, b: RecordData): Promise<Screen> {
   }
   const rows = await read()
   return {
-    rows,
+    rows: rows.map((r) => ({
+      name: r.name,
+      quota: String(Number(r.quota) / MiB),
+      used: r.used ? String(Math.ceil(Number(r.used) / MiB)) : '',
+    })),
     source: rows.map(({ name, quota }) => ({ name, quota })),
     message: 'A quota of 0 removes the individual limit. Shared folder and volume limits still apply.',
     async action(verb, i, d) {
       check(verb === 'update')
       const quotas = rows.map((r, j) => ({
         username: r.name,
-        quota_size: i === j ? integer(d.quota, 0, Number.MAX_SAFE_INTEGER) : Number(r.quota),
+        quota_size:
+          i === j ? integer(d.quota, 0, Math.floor(Number.MAX_SAFE_INTEGER / MiB)) * MiB : Number(r.quota),
       }))
       await c.call(api, 'set', { name: share, quotas }, 1)
       const current = await read()

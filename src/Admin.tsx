@@ -1,0 +1,361 @@
+import { useState, type FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { AccountTabs, Choice, Dialog, ErrorBox, DSMlink, Switch, useApp } from './ui'
+import {
+  areas,
+  dayNames,
+  detail,
+  fieldsFor,
+  weekDays,
+  type Field,
+  type AdminArea,
+  type Values,
+  type Operation,
+} from './AdminFields.ts'
+import './Admin.css'
+
+type Result = { rows: Values[]; revision: string; message?: string }
+type Change = { verb: Operation; index: number; original: Values; revision: string }
+type Subject = { area: AdminArea; name?: string; groups?: boolean }
+
+function Control({ spec, draft, set }: { spec: Field; draft: Values; set: (next: Values) => void }) {
+  const [key, label, type = 'text', optional] = spec
+  const value = String(draft[key] ?? '')
+  const change = (v: string | boolean) => set({ ...draft, [key]: v })
+  if (type === 'toggle')
+    return (
+      <div className="setting">
+        <b>{label}</b>
+        <Switch checked={draft[key] === true} change={change} label={label} />
+      </div>
+    )
+  if (type === 'days') {
+    const selected = new Set(value.split(',').filter(Boolean))
+    return (
+      <div className="adminDays">
+        <b>{label}</b>
+        <div role="group" aria-label={label}>
+          {weekDays.map((day, i) => (
+            <button
+              key={day}
+              type="button"
+              className="btn"
+              aria-pressed={selected.has(String(i))}
+              onClick={() => {
+                const id = String(i)
+                if (selected.has(id)) selected.delete(id)
+                else selected.add(id)
+                change([...selected].sort().join(','))
+              }}
+            >
+              {day}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  if (typeof type === 'object')
+    return (
+      <div className="setting">
+        <b>{label}</b>
+        <Choice label={label} value={value} change={change} options={Object.entries(type)} />
+      </div>
+    )
+  return (
+    <label className="setting">
+      <b>{label}</b>
+      <input
+        type={type === 'port' ? 'number' : type}
+        required={!optional}
+        value={value}
+        autoComplete={type === 'password' ? (key === 'current' ? 'current-password' : 'new-password') : 'off'}
+        min={type === 'port' ? 1 : type === 'number' ? 0 : undefined}
+        max={type === 'port' ? 65535 : undefined}
+        onChange={(e) => change(e.currentTarget.value)}
+      />
+    </label>
+  )
+}
+
+function Edit({
+  subject,
+  change,
+  cancel,
+  done,
+}: {
+  subject: Subject
+  change: Change
+  cancel: () => void
+  done: () => void
+}) {
+  const { area } = subject
+  const { read, run, notice, session } = useApp()
+  const { verb, original, index, revision } = change
+  const [draft, set] = useState<Values>({
+    ...original,
+    wasDefault: original.primary === true,
+    noQuota: original.quota === '',
+  })
+  const [busy, working] = useState(false)
+  const [review, reviewing] = useState(verb === 'remove')
+  const [error, fail] = useState('')
+  const config = areas[area]
+  const password = verb === 'password'
+  const removing = verb === 'remove'
+  const fields = fieldsFor(area, verb, draft)
+  const [title, label] = detail(area, original)
+  const heading =
+    verb === 'create'
+      ? config.action
+      : password
+        ? 'Change password for ' + title
+        : removing
+          ? 'Remove ' + title + '?'
+          : title
+  const changes = fields.filter(([k]) => verb === 'create' || removing || draft[k] !== original[k])
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    fail('')
+    if (password && draft.password !== draft.repeat) {
+      fail('The passwords do not match.')
+      return
+    }
+    if (area === 'powerSchedule' && !draft.days && !removing) {
+      fail('Select at least one day.')
+      return
+    }
+    if (!review) {
+      reviewing(true)
+      return
+    }
+    working(true)
+    try {
+      const params = { ...subject, verb, index, revision, confirmed: true }
+      // Passwords never enter the query or mutation caches.
+      const response = password
+        ? await read('admin', { ...params, draft: { password: draft.password, current: draft.current } })
+        : await run('admin', { ...params, draft: removing ? undefined : draft })
+      notice(response.message)
+      done()
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      working(false)
+    }
+  }
+  return (
+    <form className="adminEdit" onSubmit={submit}>
+      <h3>{heading}</h3>
+      {label && (removing || area === 'cert') && <small>{label}</small>}
+      {review ? (
+        <>
+          <p>
+            {session.mode === 'demo' ? 'Only the demo session will change.' : 'This will change your NAS.'}{' '}
+            {password ? 'The new password takes effect immediately.' : config.warning}
+          </p>
+          {!password &&
+            changes.map(([key, label, type]) => {
+              const value = (v: string | boolean) =>
+                typeof v === 'boolean'
+                  ? v
+                    ? 'On'
+                    : 'Off'
+                  : typeof type === 'object'
+                    ? type[v]
+                    : type === 'days'
+                      ? dayNames(v)
+                      : v || '—'
+              return (
+                <div className="setting" key={key}>
+                  <b>{label}</b>
+                  <span>
+                    {verb === 'update' && <>{value(original[key])} → </>}
+                    {value(draft[key])}
+                  </span>
+                </div>
+              )
+            })}
+        </>
+      ) : (
+        fields.map((f) => <Control key={f[0]} draft={draft} set={set} spec={f} />)
+      )}
+      {error && <ErrorBox error={error} />}
+      <footer>
+        <button type="button" className="btn" disabled={busy} onClick={cancel}>
+          Cancel
+        </button>
+        {review && !removing && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              reviewing(false)
+              fail('')
+            }}
+          >
+            Back
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={busy || (!removing && !changes.length)}
+          className={'btn ' + (removing ? 'destructive' : 'primary')}
+        >
+          {busy ? <LoaderCircle className="spin" /> : review ? <Check /> : null}
+          {!review ? 'Review changes' : removing ? 'Remove' : password ? 'Change password' : 'Apply changes'}
+        </button>
+      </footer>
+    </form>
+  )
+}
+
+export function AdminTable({ area, name, groups }: Subject) {
+  const { read } = useApp()
+  const client = useQueryClient()
+  const subject = { area, name, groups }
+  const [editing, start] = useState<Change>()
+  const [filter, find] = useState('')
+  const config = areas[area]
+  const { data, error, refetch, isFetching } = useQuery<Result>({
+    queryKey: ['detail', 'admin', subject],
+    queryFn: ({ signal }) => read('admin', subject, signal),
+    staleTime: 0,
+  })
+  if (editing)
+    return (
+      <Edit
+        subject={subject}
+        change={editing}
+        cancel={() => {
+          start(undefined)
+          void refetch()
+        }}
+        done={() => {
+          start(undefined)
+          void client.invalidateQueries({ queryKey: ['detail', 'admin'] })
+        }}
+      />
+    )
+  if (!data || error) return <ErrorBox error={error?.message} retry={() => void refetch()} />
+  const edit = (verb: Operation, index: number, original: Values) =>
+    start({ verb, index, original, revision: data.revision })
+  const rows = data.rows
+    .map((row, index) => ({ row, index, summary: detail(area, row) }))
+    .filter(({ row, summary }) =>
+      name && (area === 'users' || area === 'shares')
+        ? row.name === name
+        : summary.join(' ').toLowerCase().includes(filter.trim().toLowerCase()),
+    )
+  return (
+    <div className="adminTable">
+      <div className="toolbar">
+        {area === 'firewall' || area === 'users' ? (
+          <h2>{config.title}</h2>
+        ) : (
+          <small>{data.rows.length === 1 ? '1 entry' : data.rows.length + ' entries'}</small>
+        )}
+        <div className="inline">
+          {(data.rows.length > 7 || filter) && !['users', 'shares'].includes(area) && (
+            <input
+              type="search"
+              value={filter}
+              onChange={(e) => find(e.target.value)}
+              aria-label={'Filter ' + config.title}
+              placeholder="Filter…"
+            />
+          )}
+          {config.newRow && (
+            <button className="btn primary" onClick={() => edit('create', -1, config.newRow!)}>
+              <Plus />
+              {config.action}
+            </button>
+          )}
+          <button
+            className="btn square"
+            aria-label={'Reload ' + config.title}
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            <RefreshCw className={isFetching ? 'spin' : ''} />
+          </button>
+        </div>
+      </div>
+      {data.message && <p>{data.message}</p>}
+      {!rows.length && <div className="empty">{filter ? 'No matches' : config.empty || 'No entries'}</div>}
+      {rows.map(({ row, index, summary: [title, label] }) => (
+        <div className="row" key={index}>
+          <div className="rowTitle">
+            <b>{title}</b>
+            {label && <small>{label}</small>}
+          </div>
+          {row.readOnly ? (
+            !!config.fields.length && <small>Read only</small>
+          ) : (
+            <div className="inline">
+              {area === 'users' && (
+                <button className="btn" onClick={() => edit('password', index, row)}>
+                  <KeyRound />
+                  Password
+                </button>
+              )}
+              <button className="btn" aria-label={'Edit ' + title} onClick={() => edit('update', index, row)}>
+                <Pencil />
+                Edit
+              </button>
+              {config.newRow && (
+                <button
+                  className="btn square danger"
+                  title="Remove"
+                  aria-label={'Remove ' + title}
+                  onClick={() => edit('remove', index, row)}
+                >
+                  <Trash2 />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function AccessDialog({
+  name,
+  initial,
+  close,
+}: {
+  name: string
+  initial: AdminArea
+  close: () => void
+}) {
+  const [area, show] = useState(initial)
+  const [scope, tab] = useState('users')
+  return (
+    <Dialog title={name} close={close} wide>
+      {initial !== 'users' && (
+        <div className="adminNav" role="group" aria-label="Shared folder settings">
+          {(['shares', 'permissions', 'quotas', 'nfs'] as const).map((id) => (
+            <button className="btn" key={id} aria-pressed={area === id} onClick={() => show(id)}>
+              {areas[id].title}
+            </button>
+          ))}
+        </div>
+      )}
+      {area === 'permissions' ? (
+        <AccountTabs value={scope} change={tab}>
+          <AdminTable key={scope} area={area} name={name} groups={scope === 'groups'} />
+        </AccountTabs>
+      ) : (
+        <AdminTable key={area} area={area} name={name} />
+      )}
+      <footer>
+        <DSMlink label={initial === 'users' ? 'Users in DSM' : 'Shared folders in DSM'} />
+      </footer>
+    </Dialog>
+  )
+}

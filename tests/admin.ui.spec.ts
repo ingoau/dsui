@@ -1,0 +1,81 @@
+import { test, expect, type Page } from '@playwright/test'
+
+test.use({
+  launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ['--disable-gpu'] },
+  serviceWorkers: 'block',
+})
+
+async function open(page: Page, hash: string) {
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    expect(url.origin).toBe('https://dsui.test')
+    if (url.pathname === '/api/session')
+      return route.fulfill({ json: { mode: 'demo', user: 'alex', admin: true, url: '' } })
+    expect(url.pathname).not.toMatch(/^\/api\//)
+    return route.fulfill({ path: 'dist' + (url.pathname === '/' ? '/index.html' : url.pathname) })
+  })
+  await page.goto('https://dsui.test/#' + hash)
+}
+
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+
+test('edit a power schedule and confirm before applying', async ({ page }) => {
+  await open(page, 'control/powerSchedule')
+  await press(page, 'Add schedule')
+  await page.getByLabel('NAS local time').fill('08:45')
+  await press(page, 'Review changes')
+  await expect(page.locator('.adminEdit')).toContainText('08:45')
+  await press(page, 'Apply changes')
+  await expect(page.locator('.adminTable')).toContainText('08:45')
+  await press(page, 'Remove Start up · 08:45')
+  await press(page, 'Remove')
+  await expect(page.locator('.adminTable')).not.toContainText('08:45')
+})
+
+test('mobile share access edits stay on their selected share', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 })
+  await open(page, 'shares')
+  await page
+    .locator('.adminItem')
+    .filter({ hasText: 'Media' })
+    .getByRole('button', { name: 'Permissions' })
+    .click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Edit jamie' }).click()
+  await dialog.getByRole('combobox', { name: 'Direct access' }).click()
+  await page.getByRole('option', { name: 'Deny' }).click()
+  await press(page, 'Review changes')
+  await press(page, 'Apply changes')
+  await expect(dialog.locator('.row').filter({ hasText: 'jamie' })).toContainText('Deny')
+  await press(page, 'User quotas')
+  await dialog.getByRole('button', { name: 'Edit jamie' }).click()
+  await dialog.getByRole('spinbutton').fill('2048')
+  await press(page, 'Review changes')
+  await press(page, 'Apply changes')
+  await expect(dialog).toContainText('2048 MiB')
+  await press(page, 'NFS rules')
+  await press(page, 'Add rule')
+  await dialog.getByLabel('Client hostname, IP or subnet').fill('192.0.2.5')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await press(page, 'Review changes')
+  await press(page, 'Apply changes')
+  await expect(dialog.locator('.adminTable')).toContainText('192.0.2.5')
+})
+
+test('password mismatch blocks confirmation and matching passwords stay out of the review', async ({
+  page,
+}) => {
+  await open(page, 'users')
+  await press(page, 'Edit jamie')
+  const dialog = page.getByRole('dialog')
+  await press(page, 'Password')
+  await dialog.getByLabel('New password', { exact: true }).fill('not-a-real-password')
+  await dialog.getByLabel('Confirm new password').fill('mismatch')
+  await press(page, 'Review changes')
+  await expect(dialog.getByRole('alert')).toContainText('do not match')
+  await dialog.getByLabel('Confirm new password').fill('not-a-real-password')
+  await press(page, 'Review changes')
+  await expect(dialog).not.toContainText('not-a-real-password')
+  await press(page, 'Change password')
+  await expect(dialog.getByRole('button', { name: 'Password', exact: true })).toBeVisible()
+})

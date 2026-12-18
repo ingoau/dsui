@@ -4,14 +4,12 @@ import { useEffect, useState, useRef } from 'react'
 import {
   Plus,
   ChevronRight,
-  Database,
   ShieldCheck,
   Folder,
   Network,
   Users,
   Settings2,
   Lock,
-  HardDrive,
   Search,
   Bell,
   ArrowLeft,
@@ -22,7 +20,9 @@ import {
   UserRound,
   FolderCog,
 } from 'lucide-react'
-import { panels, options, validValue, type Panel } from '../server/settings.ts'
+import { panels as settings, options, validValue, type Panel } from '../server/settings.ts'
+import { AccessDialog, AdminTable } from './Admin'
+import { adminPanels, type AdminArea } from './AdminFields'
 import {
   useApp,
   Wait,
@@ -36,9 +36,12 @@ import {
   Status,
   CardHead,
 } from './ui'
-import { HealthCard, StorageCard, Traffic, Resources, ActivityRow } from './Dashboard'
+import { HealthCard, Traffic, Resources, ActivityRow } from './Dashboard'
 import { go, nice, bytes } from './format'
 import type { Data } from '../server/model.ts'
+const panels = [...settings, ...adminPanels]
+const writeScreens = new Set(['powerSchedule', 'cert', 'reverse'])
+const adminScreens = new Set([...writeScreens, 'ethernet', 'bonds'])
 const names: Record<string, string> = {
   enable_samba: 'Enable SMB file service',
   enable_nfs: 'Enable NFS',
@@ -106,6 +109,27 @@ function Fields({ values }: { values: any }) {
   )
 }
 function SettingsPanel({ panel: p }: { panel: Panel }) {
+  if (adminScreens.has(p.id))
+    return (
+      <>
+        <div className="pageHeading">
+          <div className="settingTitle">
+            <a href="#control">
+              Control panel <ChevronRight />
+              {p.group}
+            </a>
+            <h1>{p.title}</h1>
+          </div>
+          <DSMlink />
+        </div>
+        <article className="card panel">
+          <AdminTable key={p.id} area={p.id as AdminArea} />
+        </article>
+      </>
+    )
+  return <GenericSettings panel={p} />
+}
+function GenericSettings({ panel: p }: { panel: Panel }) {
   const { run, session } = useApp()
   const { data: saved, error, refetch, isFetching } = usePanel(p.id)
   const [changes, change] = useState<Record<string, any>>({})
@@ -222,6 +246,16 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
           </>
         )}
       </article>
+      {p.id === 'firewall' && (
+        <article className="card panel">
+          <AdminTable area="firewall" />
+        </article>
+      )}
+      {p.id === 'tasks' && (
+        <button className="btn" onClick={() => go('monitor', 'scheduler')}>
+          Manage scheduled tasks <ChevronRight />
+        </button>
+      )}
     </>
   )
 }
@@ -303,7 +337,7 @@ export function SettingsNav({
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <span className="muted">Unavailable</span>
                   ) : (
-                    !p.edit.length && <Lock aria-label="Read only" />
+                    !writeScreens.has(p.id) && !p.edit.length && <Lock aria-label="Read only" />
                   )}
                 </a>
               ))}
@@ -363,7 +397,7 @@ function PanelIndex({ group, search }: { group?: string; search?: SettingsFilter
                   {session.mode === 'live' && !session.apis?.includes(p.api) ? (
                     <small>Unavailable</small>
                   ) : (
-                    !p.edit.length && <Lock />
+                    !writeScreens.has(p.id) && !p.edit.length && <Lock />
                   )}
                   <ChevronRight />
                 </a>
@@ -381,16 +415,14 @@ export function ControlPanel({ search }: { search: SettingsFilter }) {
   const current = panels.find((p) => p.id === part)
   return current ? <SettingsPanel key={part} panel={current} /> : <PanelIndex search={search} />
 }
-function Detail({ op, name, close }: { op: string; name: string; close: () => void }) {
+function Members({ name, close }: { name: string; close: () => void }) {
   const { run, data } = useApp()
-  const [groups, tab] = useState(false)
-  const { data: values, error, refetch } = useDetail(op, name, groups)
-  const access = op === 'permission'
-  const content = (
-    <>
+  const { data: values, error, refetch } = useDetail('members', name, false)
+  return (
+    <Dialog title={name + ' · Members'} close={close} wide>
       {!values || error ? (
         <ErrorBox error={error?.message} retry={() => void refetch()} />
-      ) : op === 'members' && Array.isArray(values.users) ? (
+      ) : Array.isArray(values.users) ? (
         <>
           {(data.users ?? []).map((u) => {
             const member = values.users.some((m: any) => (m.name || m) === u.name)
@@ -418,46 +450,8 @@ function Detail({ op, name, close }: { op: string; name: string; close: () => vo
             )
           })}
         </>
-      ) : access && Array.isArray(values.items) ? (
-        <>
-          {values.items.map((x: any) => (
-            <div className="row" key={x.name}>
-              {groups ? <Users /> : <UserRound />}
-              <div className="rowTitle">
-                <b>{x.name}</b>
-                {x.is_admin && <small>Administrator</small>}
-              </div>
-              <span>
-                {x.is_custom
-                  ? 'Custom'
-                  : x.is_deny
-                    ? 'No access'
-                    : x.is_writable
-                      ? 'Read & write'
-                      : x.is_readonly
-                        ? 'Read only'
-                        : 'Not set'}
-              </span>
-            </div>
-          ))}
-          {!values.items.length && <div className="empty">No permissions set</div>}
-          <footer>
-            <DSMlink label="Manage permissions in DSM" />
-          </footer>
-        </>
       ) : (
         <Fields values={values} />
-      )}
-    </>
-  )
-  return (
-    <Dialog title={name + ' · ' + (access ? 'Permissions' : nice(op))} close={close} wide>
-      {access ? (
-        <AccountTabs value={groups ? 'groups' : 'users'} change={(v) => tab(v === 'groups')}>
-          {content}
-        </AccountTabs>
-      ) : (
-        content
       )}
     </Dialog>
   )
@@ -537,16 +531,15 @@ function Create({ type, close }: { type: string; close: () => void }) {
     </Dialog>
   )
 }
-type ManagedKind = Exclude<ListKind, 'files'>
+type ManagedKind = Exclude<ListKind, 'files' | 'packages'>
 type ManagedItem =
-  | Data['logs'][number]
-  | ({ name: string } & Partial<Data['users'][number] & Data['shares'][number] & Data['packages'][number]>)
+  Data['logs'][number] | ({ name: string } & Partial<Data['users'][number] & Data['shares'][number]>)
 
 function ListView({ kind }: { kind: ManagedKind }) {
   const { data, run, session } = useApp()
   const [filter, set] = useState(''),
     [create, open] = useState(''),
-    [detail, show] = useState<[string, string]>()
+    [detail, show] = useState<[AdminArea | 'members', string]>()
   const users = kind === 'users' || kind === 'groups',
     shares = kind === 'shares',
     logs = kind === 'logs'
@@ -572,15 +565,7 @@ function ListView({ kind }: { kind: ManagedKind }) {
               Create {shares ? 'folder' : type.toLowerCase()}
             </button>
           )}
-          <DSMlink
-            app={
-              kind === 'packages'
-                ? 'SYNO.SDS.PkgManApp.Instance'
-                : logs
-                  ? 'SYNO.SDS.LogCenter.Instance'
-                  : undefined
-            }
-          />
+          <DSMlink app={logs ? 'SYNO.SDS.LogCenter.Instance' : undefined} />
         </div>
       </div>
       <Wait forKey={kind}>
@@ -588,10 +573,9 @@ function ListView({ kind }: { kind: ManagedKind }) {
         <Rows rows={rows} resetKey={resetKey} label={logs ? 'Activity' : nice(kind)}>
           {({ original: r, id }) => {
             if ('message' in r) return <ActivityRow key={id} entry={r} visible={visible} />
-            const Icon = shares ? Folder : users ? (kind === 'users' ? UserRound : Users) : Box
-            const running = /running|^run$|started/i.test(r.status ?? '')
+            const Icon = shares ? Folder : kind === 'users' ? UserRound : Users
             return (
-              <div key={r.id || r.name} className="row">
+              <div key={r.name} className="row adminItem">
                 <span className="nasIcon">
                   <Icon className={shares ? 'folderIcon' : ''} />
                 </span>
@@ -604,7 +588,7 @@ function ListView({ kind }: { kind: ManagedKind }) {
                     <b>{r.name}</b>
                   )}
                   <small>
-                    {(['description', 'email', 'version', 'volume', 'used'] as const)
+                    {(['description', 'email', 'volume', 'used'] as const)
                       .filter((id) => r[id] !== undefined && visible(id))
                       .map((id) => (id === 'used' ? bytes(r.used!) : r[id]))
                       .filter(Boolean)
@@ -615,6 +599,13 @@ function ListView({ kind }: { kind: ManagedKind }) {
                   {kind === 'users' && (
                     <>
                       {visible('status') && <Status value={r.disabled ? 'Disabled' : 'Active'} />}
+                      <button
+                        className="btn"
+                        onClick={() => show(['users', r.name])}
+                        aria-label={'Edit ' + r.name}
+                      >
+                        Edit
+                      </button>
                       {r.name !== session.user && (
                         <Action
                           label={r.disabled ? 'Enable' : 'Disable'}
@@ -632,24 +623,19 @@ function ListView({ kind }: { kind: ManagedKind }) {
                   )}
                   {shares && (
                     <>
-                      <button className="btn" onClick={() => show(['permission', r.name])}>
+                      <button
+                        className="btn"
+                        onClick={() => show(['shares', r.name])}
+                        aria-label={'Edit ' + r.name}
+                      >
+                        Edit
+                      </button>
+                      <button className="btn" onClick={() => show(['permissions', r.name])}>
                         Permissions
                       </button>
-                      <button className="btn" onClick={() => show(['snapshots', r.name])}>
+                      <button className="btn" onClick={() => go('protection', 'snapshots/' + r.name)}>
                         Snapshots
                       </button>
-                    </>
-                  )}
-                  {kind === 'packages' && (
-                    <>
-                      {visible('status') && <Status value={r.status} />}
-                      {r.startable !== false && (running || /stop/i.test(r.status ?? '')) && (
-                        <Action
-                          label={running ? 'Stop' : 'Start'}
-                          title={(running ? 'Stop ' : 'Start ') + r.name + '?'}
-                          act={() => run('package', { action: running ? 'stop' : 'start', id: r.id })}
-                        />
-                      )}
                     </>
                   )}
                 </div>
@@ -659,7 +645,12 @@ function ListView({ kind }: { kind: ManagedKind }) {
         </Rows>
       </Wait>
       {create && <Create type={create} close={() => open('')} />}
-      {detail && <Detail op={detail[0]} name={detail[1]} close={() => show(undefined)} />}
+      {detail &&
+        (detail[0] === 'members' ? (
+          <Members name={detail[1]} close={() => show(undefined)} />
+        ) : (
+          <AccessDialog initial={detail[0]} name={detail[1]} close={() => show(undefined)} />
+        ))}
     </>
   )
 }
@@ -667,80 +658,7 @@ export function Management() {
   const { page, part, data, session, run } = useApp()
   const s = data.system,
     st = data.storage
-  const drive = st?.drives[Number(part) - 1]
   if (page === 'security') return <PanelIndex group="Security" />
-  if (page === 'storage')
-    return (
-      <div className="stack">
-        {drive && (
-          <Dialog title={drive.name} close={() => go('storage')}>
-            <Fields
-              values={{
-                model: drive.model,
-                capacity: bytes(drive.size),
-                temperature: drive.temp ? drive.temp + ' °C' : '—',
-                status: drive.status,
-                'S.M.A.R.T.': drive.smart,
-              }}
-            />
-          </Dialog>
-        )}
-        <div className="dashboard">
-          <StorageCard />
-          <article className="card">
-            <CardHead title="Storage pools">
-              <DSMlink app="SYNO.SDS.StorageManager.Instance" />
-            </CardHead>
-            <Wait forKey="storage">
-              {st?.pools.map((v) => (
-                <div className="row" key={v.name}>
-                  <Database />
-                  <div className="rowTitle">
-                    <b>{v.name}</b>
-                    <small>{v.raid}</small>
-                  </div>
-                  <Status value={v.status} />
-                </div>
-              ))}
-            </Wait>
-          </article>
-        </div>
-        <article className="card">
-          <CardHead title="Volumes" />
-          {st?.volumes.map((v) => (
-            <div className="row" key={v.name}>
-              <HardDrive />
-              <div className="rowTitle">
-                <b>{v.name}</b>
-                <small>
-                  {v.fs} · {bytes(v.used)} of {bytes(v.total)} used
-                </small>
-                <progress value={v.used} max={v.total} />
-              </div>
-              <Status value={v.status} />
-            </div>
-          ))}
-        </article>
-        <article className="card">
-          <CardHead title="Drives" />
-          {st?.drives.map((d, i) => (
-            <div className="row" key={d.name}>
-              <HardDrive />
-              <div className="rowTitle">
-                <button className="textLink" onClick={() => go('storage', String(i + 1))}>
-                  {d.name}
-                </button>
-                <small>
-                  {d.model} · {bytes(d.size)} · {d.temp || '—'} °C
-                </small>
-              </div>
-              <small>S.M.A.R.T. · {nice(d.smart || 'Unknown')}</small>
-              <Status value={d.status} />
-            </div>
-          ))}
-        </article>
-      </div>
-    )
   if (page === 'resources')
     return (
       <div className="stack">
@@ -811,7 +729,7 @@ export function Management() {
             <DSMlink />
           </div>
           <div className="topLinks">
-            {['power', 'sleep', 'fan', 'alarm', 'tasks', 'updates', 'clock'].map((id) => (
+            {['power', 'powerSchedule', 'sleep', 'fan', 'alarm', 'tasks', 'updates', 'clock'].map((id) => (
               <button className="btn" key={id} onClick={() => go('control', id)}>
                 {panels.find((p) => p.id === id)?.title}
               </button>
