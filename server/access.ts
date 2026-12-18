@@ -5,10 +5,10 @@ import { DSM, HttpError, reads } from './dsm.ts'
 // Keep transport objects and opaque fields on the server. Only the display
 // projection and a revision travel to the browser. This is particularly
 // important for list-replacement APIs (ACLs, NFS and firewall rules).
-type RecordData = Record<string, any>
+export type RecordData = Record<string, any>
 type Row = Record<string, string | boolean>
 type Verb = 'create' | 'update' | 'remove' | 'password'
-type Screen = {
+export type Screen = {
   rows: Row[]
   source?: unknown
   message?: string
@@ -42,7 +42,11 @@ function one(v: unknown, allowed: string[]) {
 }
 function integer(v: unknown, min: number, max: number) {
   check(
-    /^\d+$/.test(String(v)) && Number.isSafeInteger(Number(v)) && Number(v) >= min && Number(v) <= max,
+    (typeof v === 'number' || typeof v === 'string') &&
+      /^\d+$/.test(String(v)) &&
+      Number.isSafeInteger(Number(v)) &&
+      Number(v) >= min &&
+      Number(v) <= max,
     'Enter a value from ' + min + ' to ' + max + '.',
   )
   return Number(v)
@@ -73,7 +77,7 @@ function email(v: unknown, empty = false) {
   return value
 }
 function list(x: unknown): RecordData[] {
-  if (!Array.isArray(x) || x.some((r) => !r || typeof r !== 'object'))
+  if (!Array.isArray(x) || x.some((r) => !r || typeof r !== 'object' || Array.isArray(r)))
     throw new HttpError(502, 'DSM returned an unfamiliar list. Use Control Panel for this operation.')
   return x
 }
@@ -82,12 +86,7 @@ function checkedList(v: RecordData) {
   check(!v.total || Number(v.total) === rows.length, 'Incomplete list from DSM. No changes have been made.')
   return rows
 }
-function replace(
-  rows: RecordData[],
-  index: number,
-  verb: Verb,
-  build: (original: RecordData) => RecordData,
-) {
+function replace(rows: RecordData[], index: number, verb: Verb, build: (original: RecordData) => RecordData) {
   const next = [...rows]
   if (verb === 'create') next.push(build({}))
   else if (verb === 'remove') next.splice(index, 1)
@@ -270,7 +269,7 @@ async function nfs(c: DSM, b: RecordData): Promise<Screen> {
           async: bool(d.async),
           crossmnt: bool(d.crossmnt),
           insecure: bool(d.insecure),
-          security_flavor,
+          security_flavor: { ...r.security_flavor, ...security_flavor },
         }
       })
       check(new Set(rule.map((x) => x.client)).size === rule.length, 'This client already has a rule.')
@@ -329,14 +328,53 @@ async function accounts(c: DSM): Promise<Screen> {
       }
       await c.call('SYNO.Core.User', 'set', { name: user, ...data }, 1)
       const updated = (await read()).find((x) => x.name === user)
+      confirm(updated && text(updated.description) === data.description && text(updated.email) === data.email)
+    },
+  }
+}
+async function quotas(c: DSM, b: RecordData): Promise<Screen> {
+  const api = 'SYNO.Core.Share.Quota'
+  const share = name(b.name)
+  const read = async () => {
+    const all = checkedList(await c.call(api, 'list', { name: share, offset: 0, limit: -1 }, 1))
+    const rows = all.map((r) => ({
+      name: name(r.username ?? r.name),
+      quota: String(integer(r.quota_size, 0, Number.MAX_SAFE_INTEGER)),
+      used: text(r.quota_used),
+    }))
+    check(new Set(rows.map((x) => x.name)).size === rows.length, 'Duplicate names in the DSM quota list.')
+    return rows
+  }
+  const rows = await read()
+  return {
+    rows,
+    source: rows.map(({ name, quota }) => ({ name, quota })),
+    message: 'A quota of 0 removes the individual limit. Shared folder and volume limits still apply.',
+    async action(verb, i, d) {
+      check(verb === 'update')
+      const quotas = rows.map((r, j) => ({
+        username: r.name,
+        quota_size: i === j ? integer(d.quota, 0, Number.MAX_SAFE_INTEGER) : Number(r.quota),
+      }))
+      await c.call(api, 'set', { name: share, quotas }, 1)
+      const current = await read()
       confirm(
-        updated && text(updated.description) === data.description && text(updated.email) === data.email,
+        quotas.every((q) => current.some((u) => u.name === q.username && Number(u.quota) === q.quota_size)),
       )
     },
   }
 }
+
+export { check, field, text, bool, one, integer, host, list, replace, confirm }
+
 const pending = new Set<string>()
-export async function access(c: DSM, op: string, b: RecordData) {
+export async function withRevision(
+  c: DSM,
+  op: string,
+  b: RecordData,
+  load: () => Promise<Screen>,
+  allowed: Verb[],
+) {
   const write = b.verb !== undefined
   if (write) {
     check(b.confirmed === true && typeof b.revision === 'string', 'Review this change before saving.')
@@ -344,34 +382,32 @@ export async function access(c: DSM, op: string, b: RecordData) {
     pending.add(c.base)
   }
   try {
-    let screen: Screen
-    switch (op) {
-      case 'shares':
-        screen = await shares(c)
-        break
-      case 'permissions':
-        screen = await permissions(c, b)
-        break
-      case 'nfs':
-        screen = await nfs(c, b)
-        break
-      case 'users':
-        screen = await accounts(c)
-        break
-      default:
-        throw new HttpError(404, 'Unknown access operation.')
-    }
+    const screen = await load()
     const token = revision([op, b.name, b.groups === true, screen.source ?? screen.rows])
     if (!write) return { rows: screen.rows, message: screen.message, revision: token }
     if (token !== b.revision) throw new HttpError(409, 'Settings changed in DSM. Reload before saving.')
-    const verb = one(
-      b.verb,
-      op === 'nfs' ? ['create', 'update', 'remove'] : op === 'users' ? ['update', 'password'] : ['update'],
-    ) as Verb
+    const verb = one(b.verb, allowed) as Verb
     const i = verb === 'create' ? -1 : integer(b.index, 0, screen.rows.length - 1)
+    check(i < 0 || !screen.rows[i].readOnly, 'Manage this entry in DSM.')
     check(verb === 'remove' || (b.draft && typeof b.draft === 'object' && !Array.isArray(b.draft)))
     return { message: (await screen.action(verb, i, b.draft)) || 'Saved and verified in DSM.' }
   } finally {
     if (write) pending.delete(c.base)
+  }
+}
+export async function access(c: DSM, op: string, b: RecordData) {
+  switch (op) {
+    case 'shares':
+      return withRevision(c, op, b, () => shares(c), ['update'])
+    case 'permissions':
+      return withRevision(c, op, b, () => permissions(c, b), ['update'])
+    case 'nfs':
+      return withRevision(c, op, b, () => nfs(c, b), ['create', 'update', 'remove'])
+    case 'users':
+      return withRevision(c, op, b, () => accounts(c), ['update', 'password'])
+    case 'quotas':
+      return withRevision(c, op, b, () => quotas(c, b), ['update'])
+    default:
+      throw new HttpError(404, 'Unknown access operation.')
   }
 }
