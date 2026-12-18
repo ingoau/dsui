@@ -4,6 +4,7 @@ import { DSM, normalize } from '../server/dsm.ts'
 import { operation } from '../server/operations.ts'
 import { panels } from '../server/settings.ts'
 const client = new DSM('https://nas.example')
+client.admin = true
 test('discover, authenticate, encode and log out without exposing the password in URLs', async (t) => {
   const urls: string[] = []
   const requests: URLSearchParams[] = []

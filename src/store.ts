@@ -51,6 +51,10 @@ export function useStore(session: Session, interval: number) {
   const queries = useQueries({
     queries: resources.map((key) => ({
       queryKey: ['resource', key],
+      enabled:
+        !!local ||
+        session.admin !== false ||
+        !['users', 'groups', 'connections', 'interfaces', 'logs', 'packages'].includes(key),
       queryFn: ({ signal }: { signal: AbortSignal }) => (local ? local.data[key] : readResource(key, signal)),
       initialData: local?.data[key],
       refetchInterval: local ? (false as const) : key === 'metrics' ? interval * 1000 : 120_000,
@@ -77,6 +81,10 @@ export function useStore(session: Session, interval: number) {
       invalidate('files'),
       invalidate('panel'),
       invalidate('detail'),
+      invalidate('monitor'),
+      invalidate('apps'),
+      invalidate('catalog'),
+      invalidate('history'),
     ])
   }
   function read(op: string, body: unknown, signal?: AbortSignal) {

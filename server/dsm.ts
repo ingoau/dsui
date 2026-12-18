@@ -1,6 +1,6 @@
 import { Agent } from 'undici'
 import { readFileSync } from 'node:fs'
-const transport = process.env.DSM_CERT_FILE
+export const transport = process.env.DSM_CERT_FILE
   ? {
       dispatcher: new Agent({
         connect: {
@@ -28,7 +28,8 @@ export class DSM {
   user = ''
   sid = ''
   token = ''
-  session = 'Harbor-' + crypto.randomUUID().slice(0, 12)
+  admin = false
+  session = 'DSUI-' + crypto.randomUUID().slice(0, 12)
   info: Record<string, Method> = {}
   constructor(base: string) {
     this.base = base
@@ -90,15 +91,14 @@ export class DSM {
     const response = await fetch(url, {
       method: 'POST',
       body,
-      signal: AbortSignal.timeout(download || file ? 300000 : 20000),
+      signal: AbortSignal.timeout(download ? 86400000 : file ? 300000 : 20000),
       redirect: 'error',
       ...transport,
     })
     if (!response.ok) throw new HttpError(502, 'DSM responded with HTTP ' + response.status + '.')
     if (
       download &&
-      (!response.headers.get('content-type')?.includes('json') ||
-        response.headers.has('content-disposition'))
+      (!response.headers.get('content-type')?.includes('json') || response.headers.has('content-disposition'))
     )
       return response
     const result = (await response.json()) as any
@@ -134,11 +134,7 @@ export const reads: Record<Resource, [string, string, Params?, number?]> = {
   system: ['SYNO.Core.System', 'info'],
   metrics: ['SYNO.Core.System.Utilization', 'get'],
   storage: ['SYNO.Storage.CGI.Storage', 'load_info'],
-  shares: [
-    'SYNO.Core.Share',
-    'list',
-    { additional: ['hidden', 'encryption', 'recyclebin', 'share_quota'] },
-  ],
+  shares: ['SYNO.Core.Share', 'list', { additional: ['hidden', 'encryption', 'recyclebin', 'share_quota'] }],
   logs: ['SYNO.Core.SyslogClient.Log', 'list', { logtype: 'system', offset: 0, limit: 200 }, 1],
   users: ['SYNO.Core.User', 'list', { ...local, additional: ['description', 'email', 'expired'] }, 1],
   groups: ['SYNO.Core.Group', 'list', { ...local, additional: ['description'] }, 1],
@@ -146,7 +142,17 @@ export const reads: Record<Resource, [string, string, Params?, number?]> = {
   packages: [
     'SYNO.Core.Package',
     'list',
-    { additional: ['status', 'installed_info', 'startable', 'install_type'], ignore_hidden: false },
+    {
+      additional: [
+        'status',
+        'installed_info',
+        'startable',
+        'install_type',
+        'dsm_apps',
+        'available_operation',
+      ],
+      ignore_hidden: false,
+    },
     2,
   ],
   connections: ['SYNO.Core.CurrentConnection', 'list', {}, 1],
@@ -258,12 +264,25 @@ export function normalize(key: Resource, d: any): Data[Resource] {
         .map((p) => ({
           id: p.id,
           startable: p.additional?.startable,
+          launch: launchName(p.additional?.dsm_apps),
+          update: !!p.additional?.available_operation?.upgrade,
           name: p.dname || p.name || p.id,
           version: p.version,
           status: p.additional?.status?.status || p.additional?.status || p.status || 'Installed',
         }))
         .map((p) => ({ ...p, status: typeof p.status === 'string' ? p.status : 'Installed' }))
   }
+}
+// DSM also lists nested dialogs, controllers and tray widgets here. Only expose a top-level entry.
+export function launchName(classes: unknown) {
+  if (typeof classes !== 'string') return
+  return classes
+    .split(/\s+/)
+    .find(
+      (name) =>
+        /^SYNO(?:\.[\w$]+){1,8}\.(Instance|Application)$/.test(name) &&
+        !/\.(Tray|TrayApp|Component|Controller|AppPrivilege|ContainerDetail|Widget|Dialog)\./.test(name),
+    )
 }
 export async function listFiles(client: DSM, path: string) {
   const data = await client.call(

@@ -1,3 +1,8 @@
+import { catalog, installPackage, installedPackages } from './apps.ts'
+import { monitor } from './monitor.ts'
+import { admin } from './admin.ts'
+import { protection } from './protection.ts'
+import { fileOperation, fileOps } from './files.ts'
 import { DSM, HttpError, listFiles, normalize, reads } from './dsm.ts'
 import { panels, cleanSettings, validValue } from './settings.ts'
 import type { Resource } from './model.ts'
@@ -28,6 +33,43 @@ function name(value: unknown): string {
   return value
 }
 export async function operation(c: DSM, op: string, b: any) {
+  if (fileOps.has(op)) return fileOperation(c, op, b)
+  if (
+    c.admin === false &&
+    (op.startsWith('monitor/') ||
+      [
+        'admin',
+        'protection',
+        'catalog',
+        'installPackage',
+        'package',
+        'adminAccess',
+        'createShare',
+        'createUser',
+        'createGroup',
+        'account',
+        'membership',
+        'members',
+        'permission',
+        'power',
+        'snapshots',
+        'panel',
+        'save',
+        'users',
+        'groups',
+        'connections',
+        'interfaces',
+        'logs',
+        'packages',
+      ].includes(op))
+  )
+    throw new HttpError(403, 'Administrator privileges required.')
+  if (op.startsWith('monitor/')) return monitor(c, op.slice(8), b)
+  if (op === 'admin') return admin(c, b)
+  if (op === 'protection') return protection(c, b.action, b)
+  if (op === 'catalog') return catalog(c)
+  if (op === 'installPackage') return installPackage(c, b)
+  if (op === 'packages') return installedPackages(c)
   if (op === 'system') {
     const d = await c.call(...reads.system)
     const network = await c.call('SYNO.Core.Network', 'get').catch(() => ({}))
@@ -155,21 +197,11 @@ export async function operation(c: DSM, op: string, b: any) {
       )
       break
     case 'createGroup':
-      await c.call(
-        'SYNO.Core.Group',
-        'create',
-        { name: name(b.name), description: String(b.description) },
-        1,
-      )
+      await c.call('SYNO.Core.Group', 'create', { name: name(b.name), description: String(b.description) }, 1)
       break
     case 'account':
       requireValue(typeof b.disabled === 'boolean' && b.name !== c.user)
-      await c.call(
-        'SYNO.Core.User',
-        'set',
-        { name: name(b.name), expired: b.disabled ? 'now' : 'normal' },
-        1,
-      )
+      await c.call('SYNO.Core.User', 'set', { name: name(b.name), expired: b.disabled ? 'now' : 'normal' }, 1)
       break
     case 'membership': {
       const group = name(b.group),

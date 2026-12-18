@@ -4,6 +4,7 @@ import { extname } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { DSM, HttpError } from './dsm.ts'
+import { streamUpload } from './files.ts'
 import { operation } from './operations.ts'
 
 const base = process.env.DSM_URL?.replace(/\/$/, '') || ''
@@ -63,7 +64,9 @@ const server = createServer(async (req, res) => {
   if (!dev)
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src " +
+        (base.startsWith('https:') ? base : "'none'") +
+        "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
   const url = req.url || '/'
   if (!url.startsWith('/api/')) {
@@ -88,6 +91,7 @@ const server = createServer(async (req, res) => {
     json({
       mode: c ? 'live' : base ? 'login' : 'demo',
       url: base,
+      admin: c?.admin ?? !base,
       user: c?.user || '',
       apis: c ? Object.keys(c.info) : [],
     })
@@ -101,11 +105,22 @@ const server = createServer(async (req, res) => {
       throw new HttpError(401, 'Session expired.')
     }
     if (op === 'session') return session(entry?.client)
+    if (op === 'fileUpload' && entry) {
+      entry.last = Date.now()
+      return json(await streamUpload(entry.client, req))
+    }
     const body = await parse(req, op === 'upload')
     if (op === 'login' && base) {
       if (!body.user || !body.password) throw new HttpError(400, 'Username and password are required.')
       const client = new DSM(base)
       await client.login(body.user, body.password, body.otp)
+      // DSM remains the authority for every operation. Unknown roles get no management controls.
+      try {
+        const desktop = await client.call('SYNO.Core.Desktop.Initdata', 'get')
+        client.admin = desktop.Session?.is_admin === true
+      } catch {
+        client.admin = false
+      }
       close(id)
       const token = crypto.randomUUID()
       sessions.set(token, { client, last: Date.now() })
@@ -151,5 +166,5 @@ const server = createServer(async (req, res) => {
   }
 })
 server.listen(Number(process.env.PORT || 8080), process.env.HOST || '0.0.0.0', () =>
-  console.log('Harbor listening on', server.address(), base ? 'DSM configured' : 'demo mode'),
+  console.log('DSUI listening on', server.address(), base ? 'DSM configured' : 'demo mode'),
 )

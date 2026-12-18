@@ -41,11 +41,26 @@ export type Data = {
   logs: Log[]
   users: Account[]
   groups: Account[]
-  packages: { startable?: boolean; id: string; name: string; version: string; status: string }[]
+  packages: {
+    startable?: boolean
+    launch?: string
+    update?: boolean
+    portal?: string
+    id: string
+    name: string
+    version: string
+    status: string
+  }[]
   connections: { user: string; ip: string; protocol: string; time: string }[]
   interfaces: { name: string; ip: string; mac: string; speed: string; status: string }[]
 }
-export type Session = { mode: 'demo' | 'live' | 'login'; user: string; url: string; apis?: string[] }
+export type Session = {
+  mode: 'demo' | 'live' | 'login'
+  user: string
+  url: string
+  apis?: string[]
+  admin?: boolean
+}
 export type Resource = keyof Data
 export const resources: Resource[] = [
   'system',

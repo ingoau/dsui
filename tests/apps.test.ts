@@ -1,0 +1,66 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DSM, launchName } from '../server/dsm.ts'
+import { installPackage, installedPackages } from '../server/apps.ts'
+import { operation } from '../server/operations.ts'
+
+test('resolve launch classes without trusting widgets or script URLs', () => {
+  assert.equal(
+    launchName('SYNO.Demo.Controller.View SYNO.Demo.Application SYNO.Demo.Help.Instance'),
+    'SYNO.Demo.Application',
+  )
+  assert.equal(
+    launchName('SYNO.Demo.TrayApp SYNO.Demo.Dialog.Instance javascript:evil.Application'),
+    undefined,
+  )
+})
+test('role gates management requests before any NAS call', async () => {
+  const client = new DSM('https://nas.example')
+  for (const op of [
+    'users',
+    'save',
+    'monitor/taskAction',
+    'admin',
+    'package',
+    'installPackage',
+    'protection',
+  ])
+    await assert.rejects(operation(client, op, {}), /Administrator/)
+})
+test('catalog guards against stale versions, missing dependencies and caller-supplied download URLs', async () => {
+  const client = new DSM('https://nas.example')
+  const offer = {
+    id: 'Demo',
+    version: '2',
+    source: 'syno',
+    qinst: true,
+    deppkgs: {} as Record<string, string>,
+  }
+  let installs = 0
+  client.call = async (api, method, params) => {
+    if (api.endsWith('AppPortal'))
+      return { portal: [{ id: 'SYNO.Demo.Instance', alias: '//other', enable_alias: true }] }
+    if (api.endsWith('Server')) return { packages: [offer] }
+    if (method === 'list')
+      return { packages: [{ id: 'Tool', additional: { dsm_apps: 'SYNO.Demo.Instance' } }] }
+    if (method === 'check') return { volume_path: '/volume1' }
+    assert.deepEqual(params, {
+      name: 'Demo',
+      blqinst: true,
+      volume_path: '/volume1',
+      is_syno: true,
+      beta: false,
+      installrunpackage: false,
+    })
+    installs++
+    return { progress: 0 }
+  }
+  assert.equal((await installedPackages(client))[0].portal, undefined)
+  const request = { id: 'Demo', previous: '', version: '2', url: 'https://untrusted.example' }
+  await assert.rejects(installPackage(client, { ...request, version: '1' }), /eligibility/)
+  offer.deppkgs.Missing = '1'
+  await assert.rejects(installPackage(client, request), /eligibility/)
+  delete offer.deppkgs.Missing
+  await installPackage(client, request)
+  assert.equal(installs, 1)
+})

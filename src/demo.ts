@@ -1,3 +1,6 @@
+import { createAdminDemo } from './AdminDemo.ts'
+import { createFileDemo } from './fileDemo.ts'
+import { createProtectionDemo } from './protectionDemo.ts'
 import { panels } from '../server/settings.ts'
 import type { Data, Entry, Metric } from '../server/model.ts'
 const TB = 1e12
@@ -134,9 +137,21 @@ export function createDemo() {
   const data = structuredClone(demo)
   let files = [...demoFiles]
   const contents = new Map<string, Blob>()
+  const fileDemo = createFileDemo(
+    () => files,
+    (entries) => {
+      files = entries
+    },
+    contents,
+  )
+  const adminDemo = createAdminDemo(data)
+  const protection = createProtectionDemo(data)
   const memberships = new Map<string, Set<string>>()
   const settings = new Map(panels.map((p) => [p.id, p.sample]))
   async function request(op: string, b: any = {}) {
+    if (fileDemo.has(op)) return fileDemo.request(op, b)
+    if (op === 'admin') return adminDemo(b)
+    if (op === 'protection') return protection(b)
     if (op === 'panel') return settings.get(b.id)
     if (op === 'save') {
       const next = { ...settings.get(b.id), ...b.changes }
@@ -145,7 +160,7 @@ export function createDemo() {
       return next
     }
     if (op === 'files') return files.filter((f) => f.path.slice(0, f.path.lastIndexOf('/')) === b.path)
-    if (op === 'download') return contents.get(b.path) ?? new Blob(['Welcome to Harbor — NAS demo file.\n'])
+    if (op === 'download') return contents.get(b.path) ?? new Blob(['Welcome to DSUI — NAS demo file.\n'])
     if (op === 'members' || op === 'membership') {
       const group = b.group || b.name
       const members =

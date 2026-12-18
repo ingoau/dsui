@@ -29,6 +29,7 @@ async function open(page: Page, hash = '', mock?: (op: string, body: any) => unk
         json: {
           mode: mock ? 'live' : 'demo',
           user: 'alex',
+          admin: true,
           url: mock ? 'https://mock.invalid' : '',
           apis: panels.map((panel) => panel.api),
         },
