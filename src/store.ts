@@ -78,7 +78,8 @@ export function useStore(session: Session, interval: number) {
         return response.blob()
       }
       const value = await api(op, b)
-      if (!['files', 'panel', 'members', 'permission', 'snapshots'].includes(op)) void refresh()
+      if (!['files', 'panel', 'members', 'permission', 'snapshots', 'fileTask', 'fileStatus'].includes(op))
+        void refresh()
       return value
     }
     if (op === 'panel') return settings.current.get(b.id)
@@ -98,6 +99,26 @@ export function useStore(session: Session, interval: number) {
     if (op === 'permission')
       return { administrators: 'Read & write', users: 'Read only', guest: 'No access' }
     if (op === 'snapshots') return { snapshots: [] }
+    if (op === 'fileTask') {
+      const tree = files.current.filter((f) => f.path === b.path || f.path.startsWith(b.path + '/'))
+      const dest = b.target + b.path.slice(b.path.lastIndexOf('/'))
+      if (b.action !== 'delete') {
+        if (files.current.some((f) => f.path === dest))
+          throw Error('That name already exists in this folder.')
+        for (const entry of tree) {
+          const path = dest + entry.path.slice(b.path.length)
+          files.current.push({ ...entry, path })
+          if (contents.current.has(entry.path))
+            contents.current.set(path, contents.current.get(entry.path)!)
+        }
+      }
+      if (b.action !== 'copy') {
+        files.current = files.current.filter((f) => !tree.includes(f))
+        tree.forEach((f) => contents.current.delete(f.path))
+      }
+      update((v) => v + 1)
+      return { finished: true }
+    }
     if (op === 'upload') {
       const form = b as FormData,
         file = form.get('file') as File

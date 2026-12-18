@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ChevronDown,
   Check,
-  ChevronRight,
   Cpu,
   MemoryStick,
   HardDrive,
@@ -20,18 +19,16 @@ import {
   FolderPlus,
   CloudCheck,
   TriangleAlert,
-  Database,
   Ellipsis,
 } from 'lucide-react'
 import type { Metric, Log } from '../server/model.ts'
-import { useApp, Wait, CardHead, ErrorBox } from './ui'
+import { useApp, Wait, CardHead } from './ui'
 import { ago, bytes, go, health } from './format'
 
 export function HealthCard() {
   const {
     data: { system: s, storage },
     errors,
-    session,
   } = useApp()
   const healthy =
     storage &&
@@ -356,7 +353,7 @@ export function Resources() {
                     <Icon />
                   </span>
                   <div>
-                    <span>{['CPU', 'Memory', 'Disk usage'][i]}</span>
+                    <span>{['CPU', 'Memory', 'Disk activity'][i]}</span>
                     <strong>
                       {last[key] == null || !Number.isFinite(last[key]) ? '—' : Math.round(last[key]) + '%'}
                       {i === 1 && !!system?.ram && <small> of {bytes(system.ram)}</small>}

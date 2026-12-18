@@ -20,26 +20,16 @@ import {
   Search,
   Bell,
   ChevronDown,
-  ChevronRight,
   ChevronsUpDown,
   PanelLeft,
   Menu,
   RefreshCw,
-  Check,
   LogOut,
   Server,
   ArrowUp,
   ArrowDown,
-  Command,
-  Wifi,
-  LifeBuoy,
-  Pin,
   CheckCircle2,
-  X,
-  Sun,
   Moon,
-  Boxes,
-  Clock3,
   ArrowRight,
   type LucideIcon,
 } from 'lucide-react'
@@ -151,12 +141,13 @@ function Palette({ close }: { close: () => void }) {
         ],
     ),
   ]
+  const keywords = new Map(panels.map((p) => [p.title, p.edit.join(' ').replaceAll('_', ' ')]))
   const match = items.filter(([t, , cat]) =>
     query
       .toLowerCase()
       .trim()
       .split(/ +/)
-      .every((s) => (t + ' ' + cat).toLowerCase().includes(s)),
+      .every((s) => (t + ' ' + cat + ' ' + (keywords.get(t) ?? '')).toLowerCase().includes(s)),
   )
   useEffect(() => {
     list.current?.children[current]?.scrollIntoView({ block: 'nearest' })

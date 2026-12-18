@@ -1,5 +1,12 @@
 export type Metric = { time: number; cpu: number; ram: number; down: number; up: number; disk: number }
-export type Volume = { name: string; used: number; total: number; fs: string; status: string }
+export type Volume = {
+  path?: string
+  name: string
+  used: number
+  total: number
+  fs: string
+  status: string
+}
 export type Drive = {
   name: string
   model: string

@@ -6,6 +6,7 @@ export type Panel = {
   api: string
   method: 'get' | 'list'
   version?: number
+  params?: Record<string, Value>
   sample: Record<string, Value>
   edit: string[]
 }
@@ -35,7 +36,7 @@ const files = 'File services',
   sys = 'System',
   notify = 'Notifications',
   apps = 'Applications'
-export const panels = [
+export const panels: Panel[] = [
   panel(
     'smb',
     'SMB',
@@ -50,8 +51,17 @@ export const panels = [
       enable_op_lock: true,
       enable_smb2_leases: true,
       enable_enhance_log: false,
+      enable_multichannel: false,
+      enable_durable_handles: true,
+      enable_local_master_browser: false,
+      enable_dirsort: false,
+      disable_shadow_copy: false,
+      enable_strict_sync: false,
+      enable_msdfs: false,
+      enable_symlink: false,
+      enable_aio_read: true,
     },
-    'enable_samba workgroup smb_min_protocol smb_max_protocol enable_access_based_share_enum enable_op_lock enable_smb2_leases enable_enhance_log',
+    'enable_samba workgroup smb_min_protocol smb_max_protocol enable_access_based_share_enum enable_op_lock enable_smb2_leases enable_enhance_log enable_multichannel enable_durable_handles enable_local_master_browser enable_dirsort disable_shadow_copy enable_strict_sync enable_msdfs enable_symlink enable_aio_read',
     3,
   ),
   panel(
@@ -135,8 +145,15 @@ export const panels = [
     { password_expire_enable: false, enable_login_prompt: true, enable_mail_notification: false },
     'password_expire_enable enable_login_prompt enable_mail_notification',
   ),
-  panel('domain', 'Domain & LDAP', access, 'Directory.Domain.Conf', { domain: 'Not joined' }),
-  panel('sso', 'Single sign-on', access, 'Directory.SSO.Setting', { enabled: false }),
+  panel('domain', 'Domain', access, 'Directory.Domain.Conf', { domain: 'Not joined' }),
+  panel(
+    'sso',
+    'Single sign-on',
+    access,
+    'Directory.SSO',
+    { enable_sso: false, host: '', sso_default_login: false },
+    'enable_sso host sso_default_login',
+  ),
   panel('privileges', 'Application privileges', access, 'AppPriv.App[]', {
     apps: 'File Station, Synology Drive',
   }),
@@ -257,8 +274,8 @@ export const panels = [
     'Power recovery & Wake on LAN',
     hardware,
     'Hardware.PowerRecovery',
-    { rc_power_config: true, wol1: false, wol2: false },
-    'rc_power_config wol1 wol2',
+    { rc_power_config: true, wol1: false, wol2: false, wol3: false, wol4: false },
+    'rc_power_config wol1 wol2 wol3 wol4',
   ),
   panel(
     'sleep',
@@ -273,8 +290,14 @@ export const panels = [
     'Beep control',
     hardware,
     'Hardware.BeepControl',
-    { fan_fail: true, volume_or_cache_crash: true, poweron_beep: true },
-    'fan_fail volume_or_cache_crash poweron_beep',
+    {
+      fan_fail: true,
+      volume_or_cache_crash: true,
+      poweron_beep: true,
+      poweroff_beep: true,
+      reset_beep: true,
+    },
+    'fan_fail volume_or_cache_crash poweron_beep poweroff_beep reset_beep',
   ),
   panel(
     'led',
@@ -284,7 +307,14 @@ export const panels = [
     { led_brightness: 3 },
     'led_brightness',
   ),
-  panel('ups', 'UPS', hardware, 'ExternalDevice.UPS', { enable_ups: false }),
+  panel(
+    'ups',
+    'UPS',
+    hardware,
+    'ExternalDevice.UPS',
+    { enable: false, delay_time: 300, shutdown_device: false },
+    'enable delay_time shutdown_device',
+  ),
   panel('usb', 'External drives', hardware, 'ExternalDevice.Storage.USB[]', { devices: 'None connected' }),
   panel('printers', 'Printers', hardware, 'ExternalDevice.Printer[]', { printers: 'None connected' }),
   panel('ram', 'Memory compression', hardware, 'Hardware.ZRAM', { enable_zram: true }, 'enable_zram'),
@@ -328,7 +358,7 @@ export const panels = [
     },
     'enable_mail sender_name subject_prefix send_welcome_mail',
   ),
-  panel('push', 'Push service', notify, 'Notification.Push.Conf', { enabled: true }),
+  panel('push', 'Push service', notify, 'Notification.Push.Conf', { mobile_enable: true }, 'mobile_enable'),
   panel('webhooks', 'Webhooks', notify, 'Notification.Push.Webhook.Provider[]', { providers: 'None' }),
   panel('rules', 'Notification rules', notify, 'Notification.Advance.FilterSettings[]', {
     profile: 'Important events',
@@ -341,6 +371,126 @@ export const panels = [
     'Package.Setting',
     { enable_autoupdate: false, autoupdateall: false, autoupdateimportant: true },
     'enable_autoupdate autoupdateall autoupdateimportant',
+  ),
+
+  panel(
+    'transferlogs',
+    'File transfer logs',
+    files,
+    'SyslogClient.FileTransfer',
+    { afp: false, cifs: true, filestation: true, ftp: false, tftp: false, webdav: false },
+    'afp cifs filestation ftp tftp webdav',
+  ),
+  panel(
+    'ftpsecurity',
+    'FTP permissions',
+    files,
+    'FileServ.FTP.Security',
+    {
+      anonymous: false,
+      anonymous_chroot: true,
+      anonymous_chroot_share: '',
+      enable_umask: true,
+      user_chroot: true,
+    },
+    'anonymous anonymous_chroot anonymous_chroot_share enable_umask user_chroot',
+  ),
+  panel(
+    'nfsadvanced',
+    'Advanced NFS options',
+    files,
+    'FileServ.NFS.AdvancedSetting',
+    {
+      unix_pri_enable: false,
+      read_size: 8192,
+      write_size: 8192,
+      nfs_v4_domain: 'localdomain',
+      nlm_port: 0,
+      statd_port: 0,
+    },
+    'unix_pri_enable read_size write_size nfs_v4_domain nlm_port statd_port',
+  ),
+  panel('nfsmap', 'NFS identity mapping', files, 'FileServ.NFS.IDMap[]', { entries: 0 }),
+  panel('ldap', 'LDAP client', access, 'Directory.LDAP', {
+    enable_client: false,
+    enable_cifs: false,
+    base_dn: '',
+  }),
+  panel('names', 'Reserved usernames', access, 'User.UsernamePolicy[]', { reserved: 'admin, root, guest' }),
+  panel('groups', 'Group settings', access, 'GroupSettings', { groups: 4 }),
+  panel('ovs', 'Open vSwitch', net, 'Network.OVS', { enable_ovs: false }, 'enable_ovs'),
+  panel('quickaccess', 'QuickConnect permissions', net, 'QuickConnect.Permission', {
+    services: 'DSM, File Station',
+  }),
+  panel(
+    'compression',
+    'HTTP compression',
+    net,
+    'Web.Security.HTTPCompression',
+    { http_compression: true },
+    'http_compression',
+  ),
+  panel('profiles', 'Firewall profiles', sec, 'Security.Firewall.Profile[]', { profile_names: 'Default' }),
+  panel('embed', 'Frame protection', sec, 'Security.DSM.Embed', { enable_block: true }, 'enable_block'),
+  panel('trusted', 'Trusted proxies', sec, 'Security.DSM.Proxy', { proxylist: 'None' }),
+  panel(
+    'scan',
+    'Security Advisor schedule',
+    sec,
+    'SecurityScan.Conf',
+    { enableSchedule: false, updateBeforeScan: true, hour: 2, minute: 0 },
+    'enableSchedule updateBeforeScan hour minute',
+  ),
+  ...['allow', 'deny'].map((type) => ({
+    ...panel(
+      type,
+      type === 'deny' ? 'Blocked IP addresses' : 'Allowed IP addresses',
+      sec,
+      'Security.AutoBlock.Rules[]',
+      { total: 0 },
+    ),
+    params: { type, offset: 0, limit: 1000 },
+  })),
+  panel(
+    'storageusb',
+    'External storage settings',
+    hardware,
+    'ExternalDevice.Storage.Setting',
+    { forbid_usb: false, delalloc: true },
+    'forbid_usb delalloc',
+  ),
+  panel(
+    'reset',
+    'Reset button',
+    sys,
+    'System.ResetButton',
+    { retain_admin_pwd: false },
+    'retain_admin_pwd',
+  ),
+  panel(
+    'formats',
+    'Date & time formats',
+    sys,
+    'Region.NTP.DateTimeFormat',
+    { date_format: 'Y-m-d', time_format: '24' },
+    'date_format time_format',
+  ),
+  panel(
+    'sms',
+    'SMS delivery',
+    notify,
+    'Notification.SMS.Conf',
+    { enable_sms: false, sender: '', msg_interval: 60 },
+    'enable_sms sender msg_interval',
+  ),
+  panel('mobile', 'Paired mobile devices', notify, 'Notification.Push.Mobile[]', { count: 0 }),
+  panel(
+    'config',
+    'Application title bar',
+    apps,
+    'AppPortal.Config',
+    { show_titlebar: true },
+    'show_titlebar',
   ),
 ]
 export const options: Record<string, Record<string, string>> = {
@@ -362,8 +512,9 @@ export function cleanSettings(x: any): any {
     return Object.fromEntries(
       Object.entries(x)
         .filter(
-          ([k]) =>
-            !/password|passwd|token|credential|private|secret|^key$|cookie|^sid$|script|auth_key|api_key|req_header|webhook_url/i.test(
+          ([k, v]) =>
+            typeof v === 'boolean' ||
+            !/password|passwd|^pwd$|token|credential|private|secret|(^|_)key$|cookie|^sid$|script|snmp_community|req_header|req_body|url$|^command$|^extra$|^smtp_auth$|^auth$/i.test(
               k,
             ),
         )

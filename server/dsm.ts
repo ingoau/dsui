@@ -172,7 +172,7 @@ export function normalize(key: Resource, d: any): Data[Resource] {
       }
     case 'metrics': {
       const net = total(d.network),
-        disk = total(d.disk)
+        disk = total(d.disk?.total ?? d.disk?.disk ?? d.disk)
       return [
         {
           time: Date.now(),
@@ -188,6 +188,7 @@ export function normalize(key: Resource, d: any): Data[Resource] {
       return {
         volumes: items(d, 'volumes').map((v, i) => ({
           name: v.display_name || 'Volume ' + (i + 1),
+          path: /^volume_?[0-9]+$/.test(v.id) ? '/' + v.id.replace('_', '') : undefined,
           fs: v.fs_type,
           status: v.status,
           total: Number(v.size?.total),
@@ -204,7 +205,7 @@ export function normalize(key: Resource, d: any): Data[Resource] {
         pools: (d.storagePools ?? []).map((p: any, i: number) => ({
           name: p.display_name || 'Storage pool ' + (i + 1),
           status: p.status,
-          raid: p.raid_type || p.device_type,
+          raid: String(p.raidType || p.raid_type || p.device_type || '').replaceAll('_', ' '),
         })),
       }
     case 'shares':

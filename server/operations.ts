@@ -37,7 +37,7 @@ export async function operation(c: DSM, op: string, b: any) {
   if (op === 'panel' || op === 'save') {
     const p = panels.find((p) => p.id === b.id)
     requireValue(p, 'Unknown control panel.')
-    const read = async () => cleanSettings(await c.call(p.api, p.method, {}, p.version))
+    const read = async () => cleanSettings(await c.call(p.api, p.method, p.params ?? {}, p.version))
     const current = await read()
     if (op === 'panel') return current
     const fields = Object.entries(b.changes ?? {})
@@ -61,6 +61,37 @@ export async function operation(c: DSM, op: string, b: any) {
   switch (op) {
     case 'files':
       return listFiles(c, b.path === '' ? '' : path(b.path))
+    case 'fileTask': {
+      requireValue(['copy', 'move', 'delete'].includes(b.action))
+      const source = path(b.path)
+      requireValue(source.split('/').length > 2, 'A shared folder cannot be changed here.')
+      const deleting = b.action === 'delete'
+      const target = deleting ? '' : path(b.target)
+      if (!deleting)
+        requireValue(
+          target !== source &&
+            !target.startsWith(source + '/') &&
+            target !== source.slice(0, source.lastIndexOf('/')),
+          'Choose a different destination.',
+        )
+      const service = deleting ? 'SYNO.FileStation.Delete' : 'SYNO.FileStation.CopyMove'
+      const spec = deleting
+        ? { path: [source], recursive: true }
+        : { path: [source], dest_folder_path: target, remove_src: b.action === 'move' }
+      const task = await c.call(service, 'start', spec, 2)
+      requireValue(typeof task.taskid === 'string', 'DSM returned no task ID. Refresh before retrying.')
+      return { taskid: task.taskid }
+    }
+    case 'fileStatus': {
+      const service = b.action === 'delete' ? 'SYNO.FileStation.Delete' : 'SYNO.FileStation.CopyMove'
+      const status = await c.call(service, 'status', { taskid: name(b.taskid) }, 2)
+      if (status.error || status.errors?.length)
+        throw new HttpError(
+          409,
+          'File Station could not complete the operation. Check the destination and permissions.',
+        )
+      return { finished: status.finished === true, progress: Number(status.progress || 0) }
+    }
     case 'mkdir':
       await c.call(
         'SYNO.FileStation.CreateFolder',
@@ -70,6 +101,7 @@ export async function operation(c: DSM, op: string, b: any) {
       )
       break
     case 'rename':
+      requireValue(path(b.path).split('/').length > 2)
       await c.call('SYNO.FileStation.Rename', 'rename', { path: [path(b.path)], name: [name(b.name)] }, 2)
       break
     case 'download':

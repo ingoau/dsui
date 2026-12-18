@@ -1,6 +1,5 @@
 import type { Data, Entry, Metric } from '../server/model.ts'
-const TB = 1e12,
-  GB = 1e9
+const TB = 1e12
 const now = Date.now()
 export function sample(time: number, index: number): Metric {
   const noise = (n: number) => Math.abs(Math.sin(n * 87.1234) * 123.456) % 1

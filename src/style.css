@@ -1910,3 +1910,15 @@ summary {
     margin-top: 5px;
   }
 }
+
+.dialogBody > header h2,
+.crumb,
+.results button {
+  overflow-wrap: anywhere;
+}
+.results button {
+  min-width: 0;
+}
+.dialogBody > header {
+  min-width: 0;
+}

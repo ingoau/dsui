@@ -1,10 +1,9 @@
+import { Ellipsis, Copy, MoveRight, Trash2 } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import {
   ChevronRight,
-  ChevronUp,
   Folder,
   FileText,
-  File,
   FileImage,
   FileAudio,
   FileVideo,
@@ -25,6 +24,7 @@ import { bytes, go } from './format'
 import { useApp, Dialog, ErrorBox, DSMlink } from './ui'
 export function Files() {
   const { part, run, version, prefs, setPrefs, notice } = useApp()
+  const [selected, select] = useState<Entry>()
   const chain = part.split('/').filter(Boolean)
   const [cache, save] = useState<Record<string, Entry[]>>({})
   const [search, filter] = useState(''),
@@ -95,6 +95,16 @@ export function Files() {
   }
   return (
     <article className="card panel">
+      {selected && (
+        <FileActions
+          entry={selected}
+          close={() => select(undefined)}
+          onRename={() => {
+            open(selected)
+            select(undefined)
+          }}
+        />
+      )}
       <div className="toolbar">
         <div className="inline crumb">
           {part && (
@@ -218,8 +228,12 @@ export function Files() {
                     </button>
                   ) : (
                     <>
-                      <button aria-label={'Rename ' + f.name} className="icon" onClick={() => open(f)}>
-                        <PenLine />
+                      <button
+                        aria-label={'More actions for ' + f.name}
+                        className="icon"
+                        onClick={() => select(f)}
+                      >
+                        <Ellipsis />
                       </button>
                       {!f.folder && (
                         <button
@@ -289,5 +303,134 @@ export function Files() {
         </Dialog>
       )}
     </article>
+  )
+}
+function FileActions({
+  entry,
+  close,
+  onRename,
+}: {
+  entry: Entry
+  close: () => void
+  onRename: () => void
+}) {
+  const { run, refresh, notice } = useApp()
+  const [action, setAction] = useState('')
+  const [target, pick] = useState('')
+  const [dirs, load] = useState<Entry[]>()
+  const [error, fail] = useState(''),
+    [busy, set] = useState(false)
+  useEffect(() => {
+    if (!['copy', 'move'].includes(action)) return
+    let active = true
+    load(undefined)
+    fail('')
+    run('files', { path: target })
+      .then((rows: Entry[]) => {
+        if (active) load(rows.filter((f) => f.folder && f.path !== entry.path))
+      })
+      .catch((e) => {
+        if (active) fail(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [target, action])
+  async function execute() {
+    set(true)
+    fail('')
+    try {
+      const task = await run('fileTask', { action, target, path: entry.path })
+      let complete = task.finished
+      for (let i = 0; i < 20 && !complete; i++) {
+        await new Promise((r) => setTimeout(r, 700))
+        complete = (await run('fileStatus', { action, taskid: task.taskid })).finished
+      }
+      if (!complete) notice('Still running in File Station. Refresh when it finishes.')
+      else notice(action === 'move' ? 'Moved' : action === 'copy' ? 'Copied' : 'Deleted')
+      void refresh()
+      close()
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      set(false)
+    }
+  }
+  const deleting = action === 'delete'
+  return (
+    <Dialog title={entry.name} close={() => !busy && close()}>
+      {!action ? (
+        <div className="results">
+          <button onClick={onRename}>
+            <PenLine />
+            Rename
+          </button>
+          <button onClick={() => setAction('copy')}>
+            <Copy />
+            Copy to…
+          </button>
+          <button onClick={() => setAction('move')}>
+            <MoveRight />
+            Move to…
+          </button>
+          <button className="danger" onClick={() => setAction('delete')}>
+            <Trash2 />
+            Delete…
+          </button>
+        </div>
+      ) : (
+        <>
+          {deleting ? (
+            <p>
+              Delete {entry.name}
+              {entry.folder ? ' and everything in it' : ''}? If the recycle bin is disabled this is
+              permanent.
+            </p>
+          ) : (
+            <>
+              <div className="inline crumb">
+                {target && (
+                  <button
+                    className="icon"
+                    disabled={busy}
+                    onClick={() => pick(target.slice(0, target.lastIndexOf('/')))}
+                  >
+                    <ArrowUp />
+                  </button>
+                )}
+                {target || 'All shares'}
+              </div>
+              <div className="results">
+                {dirs?.map((f) => (
+                  <button disabled={busy} key={f.path} onClick={() => pick(f.path)}>
+                    <Folder className="folderIcon" />
+                    {f.name}
+                  </button>
+                ))}
+                {!dirs && !error && <ErrorBox />}
+                {dirs && !dirs.length && <p>No subfolders</p>}
+              </div>
+            </>
+          )}
+          {error && <ErrorBox error={error} />}
+          <footer>
+            <button className="btn" disabled={busy} onClick={close}>
+              Cancel
+            </button>
+            <button
+              className={'btn ' + (deleting ? 'destructive' : 'primary')}
+              disabled={
+                busy ||
+                (!deleting &&
+                  (!dirs || !target || target === entry.path.slice(0, entry.path.lastIndexOf('/'))))
+              }
+              onClick={execute}
+            >
+              {busy ? 'Working…' : deleting ? 'Delete' : action === 'move' ? 'Move here' : 'Copy here'}
+            </button>
+          </footer>
+        </>
+      )}
+    </Dialog>
   )
 }

@@ -1,10 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Plus,
   ChevronRight,
-  Server,
-  Clock3,
-  MonitorCog,
   Database,
   ShieldCheck,
   Folder,
@@ -15,16 +12,11 @@ import {
   HardDrive,
   Search,
   Bell,
-  PanelsTopLeft,
   ArrowLeft,
   Box,
   PlugZap,
   UserRound,
-  Power,
-  Check,
   FolderCog,
-  Cpu,
-  Radio,
 } from 'lucide-react'
 import { panels, options, validValue, type Panel } from '../server/settings.ts'
 import { useApp, Wait, Dialog, Switch, ErrorBox, DSMlink, Action, Status, CardHead } from './ui'
@@ -98,7 +90,7 @@ function Fields({ values }: { values: any }) {
   )
 }
 function SettingsPanel({ panel: p }: { panel: Panel }) {
-  const { run, notice, session, version } = useApp()
+  const { run, session } = useApp()
   const [saved, load] = useState<Record<string, any>>(),
     [error, fail] = useState('')
   const [changes, change] = useState<Record<string, any>>({})
@@ -118,7 +110,7 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
     }
   }, [reload])
   const canEdit = (k: string) => !!saved && validValue(p, k, saved[k])
-  const fields = Object.keys(saved ?? {}).filter(canEdit)
+  const fields = p.edit.filter(canEdit)
   const other = Object.fromEntries(Object.entries(saved ?? {}).filter(([k]) => !canEdit(k)))
   function update(k: string, v: unknown) {
     const next = { ...changes, [k]: v }
@@ -365,7 +357,7 @@ function Create({ type, close }: { type: string; close: () => void }) {
               Volume
               <select name="volume">
                 {(data.storage?.volumes || []).map((v, i) => (
-                  <option key={i} value={'/volume' + (i + 1)}>
+                  <option key={i} value={v.path ?? '/volume' + (i + 1)}>
                     {v.name}
                   </option>
                 ))}
@@ -403,7 +395,7 @@ function Create({ type, close }: { type: string; close: () => void }) {
   )
 }
 function ListView({ kind }: { kind: Resource }) {
-  const { data, part, run, session } = useApp()
+  const { data, run, session } = useApp()
   const [filter, set] = useState(''),
     [create, open] = useState(''),
     [detail, show] = useState<[string, string]>()
