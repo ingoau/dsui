@@ -1,4 +1,5 @@
 import type { AppEntry } from './model.ts'
+import { browserDsmLink, dsmBrowserOrigin } from './urls.ts'
 const aliases: Record<string, string> = {
   FileBrowser: 'File Station',
   SynoFinder: 'Universal Search',
@@ -9,6 +10,7 @@ const aliases: Record<string, string> = {
 export function applicationRegistry(base: string, desktop: any): AppEntry[] {
   const apps = new Map<string, AppEntry>()
   const launches = new Set<string>()
+  const hosts = new Set([new URL(base).hostname, new URL(dsmBrowserOrigin || base).hostname])
   for (const [path, classes] of Object.entries<any>(desktop?.JSConfig || {})) {
     const pkg = path.match(/^\/?webman\/3rdparty\/([\w.-]+)(?:\/|$)/)?.[1]
     if ((!pkg && path !== '.url') || !classes) continue
@@ -44,15 +46,16 @@ export function applicationRegistry(base: string, desktop: any): AppEntry[] {
             !pkg || config.url.startsWith('3rdparty/') ? root : root + '3rdparty/' + pkg + '/',
           )
           if (
-            target.protocol !== 'https:' ||
-            target.hostname !== new URL(base).hostname ||
+            !['http:', 'https:'].includes(target.protocol) ||
+            !hosts.has(target.hostname) ||
             target.username ||
             target.password
           )
             continue
           if ([...target.searchParams.keys()].some((k) => /sid|token|passw/i.test(k))) continue
           if (target.pathname.startsWith('/webapi/')) continue
-          url = target.href
+          url = browserDsmLink(target.href)
+          if (!url.startsWith('https:')) continue
         } catch {
           continue
         }

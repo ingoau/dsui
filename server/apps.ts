@@ -1,5 +1,7 @@
 import { DSM, HttpError, normalize, reads } from './dsm.ts'
-import type { Data } from './model.ts'
+import { applicationRegistry } from './desktop.ts'
+import { packageFingerprint, type Data } from './model.ts'
+import { dsmBrowserOrigin } from './urls.ts'
 
 type Installed = Data['packages'][number]
 export type Offer = {
@@ -11,6 +13,24 @@ export type Offer = {
   dependencies: string[]
   quick: boolean
   previous: string
+}
+
+// Installation and service startup are asynchronous. Re-discover only once DSM's
+// actual inventory changes, including changes made outside this session.
+const inventories = new WeakMap<DSM, string>()
+async function refreshApplications(c: DSM, packages: Installed[]) {
+  const current = packageFingerprint(packages)
+  const previous = inventories.get(c)
+  if (previous !== undefined && previous !== current) {
+    const [info, desktop] = await Promise.all([
+      c.call('SYNO.API.Info', 'query', { query: 'all' }),
+      c.call('SYNO.Core.Desktop.Initdata', 'get'),
+    ])
+    const apps = applicationRegistry(c.base, desktop)
+    c.info = info
+    c.apps = apps
+  }
+  inventories.set(c, current)
 }
 
 export async function installedPackages(c: DSM): Promise<Installed[]> {
@@ -28,13 +48,18 @@ export async function installedPackages(c: DSM): Promise<Installed[]> {
     c.call('SYNO.Core.AppPortal', 'list').catch(() => null),
   ])
   const entries = normalize('packages', packages) as Installed[]
+  await refreshApplications(c, entries)
   for (const p of entries) {
     const app = c.apps?.find((a) => a.id === p.id || a.launch === p.launch)
     if (app) p.launch = app.launch
     const route =
       Array.isArray(portal?.portal) && portal.portal.find((r: any) => p.launch && r.id === p.launch)
     // Only allow DSM's own HTTPS Login Portal aliases. No arbitrary embed destinations.
-    if (route?.enable_alias === true && /^\/?[\w-]{1,100}$/.test(route.alias) && c.base.startsWith('https:'))
+    if (
+      route?.enable_alias === true &&
+      /^\/?[\w-]{1,100}$/.test(route.alias) &&
+      (dsmBrowserOrigin || c.base).startsWith('https:')
+    )
       p.portal = '/' + route.alias.replace(/^\//, '') + '/'
   }
   return entries

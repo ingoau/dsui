@@ -60,6 +60,13 @@ export type Data = {
   interfaces: { name: string; ip: string; mac: string; speed: string; status: string }[]
 }
 export type AppEntry = { id: string; title: string; launch: string; url?: string; standalone: boolean }
+// DSM's package ordering can change between polls without changing any application.
+export function packageFingerprint(packages: Data['packages']) {
+  return packages
+    .map((p) => JSON.stringify([p.id, p.version, p.status]))
+    .sort()
+    .join('\n')
+}
 export type Session = {
   apps?: AppEntry[]
   mode: 'demo' | 'live' | 'login'
