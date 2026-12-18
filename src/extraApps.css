@@ -1,0 +1,192 @@
+.extraApp,
+.extraForm {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extraLine,
+.extraRight,
+.extraRight > span,
+.photoError {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.extraLine {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0 12px;
+}
+.extraLine h2,
+.extraLine h3,
+.extraLine p {
+  margin: 0;
+}
+.extraLine h2 {
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+.extraLine h3 {
+  font-size: 15px;
+}
+.extraRight {
+  margin-left: auto;
+}
+.extraRight > span {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  gap: 4px;
+}
+.extraApp input[type='search'],
+.extraForm input {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--card);
+  padding: 8px;
+  color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
+}
+.extraApp input[type='search'] {
+  width: 260px;
+}
+.extraForm label {
+  font-size: 13px;
+  color: var(--text);
+}
+.extraForm label .choice,
+.extraForm input {
+  width: 100%;
+  margin-top: 5px;
+}
+.extraError {
+  padding: 8px;
+  border-left: 3px solid var(--accent);
+  background: var(--subtle);
+}
+.extraEmpty,
+.photoError {
+  padding: 20px;
+  color: var(--text);
+  text-align: center;
+}
+.queueTask,
+.photoAlbum {
+  flex-wrap: nowrap;
+}
+.queueName {
+  flex: 1;
+  max-width: 650px;
+  min-width: 0;
+}
+.queueName small,
+.photoCaption {
+  display: block;
+  margin-top: 3px;
+  color: var(--text);
+  font-size: 13px;
+}
+.queueName progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 6px;
+  accent-color: var(--accent);
+}
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(164px, 100%), 1fr));
+  gap: 12px;
+}
+.photoGrid button {
+  text-align: left;
+  min-width: 0;
+}
+.photoTile,
+.photoView {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--subtle);
+  min-width: 0;
+}
+.photoTile {
+  aspect-ratio: 4/3;
+}
+.photoView {
+  min-height: 150px;
+}
+.photoView img {
+  display: block;
+  max-width: 100%;
+  max-height: 56vh;
+  object-fit: contain;
+}
+.photoTile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
+  min-width: 0;
+}
+.photoError {
+  justify-content: center;
+  font-size: 13px;
+}
+.photoCaption {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.photoGrid button:hover .photoCaption,
+.photoAlbum:hover {
+  color: var(--accent);
+}
+.extraApp label.btn:focus-within {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 630px) {
+  .extraApp input[type='search'] {
+    width: 100%;
+  }
+  .extraApp .extraRight {
+    margin-left: 0;
+  }
+  .extraRight > span {
+    font-size: 12px;
+  }
+  .queueTask .extraRight {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .extraLine h2 {
+    font-size: 17px;
+  }
+  .photoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .photoAlbum .extraRight {
+    margin-left: auto;
+  }
+  .photoView + .extraLine small {
+    flex: 1;
+    text-align: center;
+  }
+}
+.extraApp label.btn {
+  position: relative;
+  overflow: hidden;
+}
+.extraApp input[type='file'].srOnly {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  padding: 0;
+}
