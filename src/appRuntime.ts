@@ -33,6 +33,21 @@ export function launchTargets(pkg: Package, origin: string) {
   return { native, launch, portal }
 }
 
+// The package list, details view, native views and DSM launchers all pin the same app.
+// Keep this identity stable while stopped so a restart restores direct navigation.
+export function packageKey(pkg: Package, session: Session) {
+  const entry = session.apps?.find((a) => a.id === pkg.id || a.launch === pkg.launch)
+  if (entry) return 'apps/' + entry.id
+  return (pkg.portal || pkg.launch || hosts.has(pkg.id) ? 'apps/' : 'packages/') + pkg.id
+}
+export function appPinKey(key: string, session: Session, data: Partial<Data>) {
+  if (!key.startsWith('packages/') && !key.startsWith('apps/')) return key
+  const pkg = data.packages?.find(
+    (p) => key === 'packages/' + p.id || key === 'apps/' + p.id || key === hosts.get(p.id),
+  )
+  return pkg ? packageKey(pkg, session) : key
+}
+
 // Navigation, pins and command search use the same package/class resolution as the launcher.
 // Preserve the original key for editing a pin and for apps with no DSUI view.
 export function appDestination(key: string, session: Session, data: Partial<Data>) {

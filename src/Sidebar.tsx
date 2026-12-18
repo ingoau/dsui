@@ -1,4 +1,4 @@
-import { appDestination } from './appRuntime'
+import { appDestination, appPinKey } from './appRuntime'
 import { useNotifications } from './Jobs'
 import { useState, type ReactNode } from 'react'
 import {
@@ -36,9 +36,10 @@ export function Brand() {
 }
 function useLayout() {
   const { prefs, setPrefs, data, session } = useApp()
-  const layout = prefs.groups.map((g) => ({ ...g, items: [...g.items] }))
+  const canonical = (id: string) => appPinKey(id, session, data)
+  const layout = prefs.groups.map((g) => ({ ...g, items: [...new Set(g.items.map(canonical))] }))
   const pinned = new Set([...prefs.pins.map(pinnedId), ...layout[1].items])
-  layout[1].items = [...prefs.pinOrder.filter((x) => pinned.delete(x)), ...pinned]
+  layout[1].items = [...prefs.pinOrder.map(canonical).filter((x) => pinned.delete(x)), ...pinned]
   function save() {
     const pins = layout[1].items.filter((x) => x.startsWith('files//')).map((x) => x.slice(7))
     const next = layout.map((g, i) =>
@@ -46,11 +47,12 @@ function useLayout() {
     )
     setPrefs({ groups: next, pins, pinOrder: layout[1].items })
   }
-  return { layout, save, list: destinations(data, session) }
+  return { layout, save, canonical }
 }
-export function PinLink({ id, label }: { id: string; label: string }) {
-  const { layout, save } = useLayout()
+export function PinLink({ id: key, label }: { id: string; label: string }) {
+  const { layout, save, canonical } = useLayout()
   const { notice } = useApp()
+  const id = canonical(key)
   const pinned = layout[1].items.includes(id)
   const action = (pinned ? 'Unpin ' : 'Pin ') + label
   return (
@@ -73,8 +75,9 @@ export function PinLink({ id, label }: { id: string; label: string }) {
 }
 
 export function SidebarEditor({ close, add = false }: { close: () => void; add?: boolean }) {
-  const { layout, save, list } = useLayout()
-  const { setPrefs, session } = useApp()
+  const { layout, save } = useLayout()
+  const { setPrefs, session, data } = useApp()
+  const list = destinations(data, session)
   const [section, choose] = useState(add ? 1 : -1),
     [q, set] = useState(''),
     [name, rename] = useState('')
@@ -281,7 +284,8 @@ export function Sidebar({
   control?: ReactNode
 }) {
   const { prefs, setPrefs, page, part, session, modal, data, errors } = useApp()
-  const { layout, save, list } = useLayout()
+  const { layout, save } = useLayout()
+  const list = destinations(data, session)
   const [drag, start] = useState('')
   const [tree, setTree] = useState(true)
   const [prev, remember] = useState(page)

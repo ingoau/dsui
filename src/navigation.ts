@@ -1,7 +1,8 @@
-import { launchTargets } from './appRuntime'
+import { packageKey } from './appRuntime'
 import {
   LayoutGrid,
   FolderClosed,
+  Link2,
   HardDrive,
   Activity,
   ScrollText,
@@ -31,6 +32,7 @@ export type Destination = [string, string, LucideIcon, string?]
 export const nav: Destination[] = [
   ['overview', 'Overview', LayoutGrid, 'o'],
   ['files', 'Files', FolderClosed, 'f'],
+  ['sharing', 'Sharing links', Link2],
   ['storage', 'Storage', HardDrive, 's'],
   ['resources', 'Resources', Activity, 'r'],
   ['activity', 'Activity', ScrollText, 'a'],
@@ -58,11 +60,14 @@ export const nav: Destination[] = [
   ['control/ethernet', 'Network interfaces', Network],
 ]
 export const adminPage = (id: string) =>
-  !['overview', 'apps', 'files', 'resources', 'system', 'preferences', 'history'].includes(id.split('/')[0])
+  !['overview', 'apps', 'files', 'sharing', 'resources', 'system', 'preferences', 'history'].includes(
+    id.split('/')[0],
+  )
 export const isAdmin = (session: Session) => session.mode === 'demo' || session.admin === true
 export const destination = (key: string) => {
-  const [page, part] = key.split('/')
-  return '#' + page + (part ? '/' + encodeURIComponent(key.slice(page.length + 1)) : '')
+  const [page, ...segments] = key.split('/')
+  const part = segments.join('/')
+  return '#' + page + (part ? '/' + encodeURIComponent(part) : '')
 }
 const panelLabels = new Map([
   ['smb', 'SMB sharing'],
@@ -83,14 +88,7 @@ export function destinations(data: Partial<Data>, session: Session): Destination
     ...(admin
       ? (data.packages ?? [])
           .filter((p) => !session.apps?.some((a) => a.id === p.id || a.launch === p.launch))
-          .map(
-            (p) =>
-              [
-                (launchTargets(p, session.url).native || p.portal ? 'apps/' : 'packages/') + p.id,
-                p.name,
-                Boxes,
-              ] as Destination,
-          )
+          .map((p) => [packageKey(p, session), p.name, Boxes] as Destination)
       : []),
     ...(data.shares ?? []).map((s) => ['files//' + s.name, s.name, FolderClosed] as Destination),
   ]

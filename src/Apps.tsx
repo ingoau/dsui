@@ -19,7 +19,7 @@ function Host({ pkg }: { pkg: Data['packages'][number] }) {
       <div className="toolRow">
         <h2>{pkg.name}</h2>
         <Status value={pkg.status} />
-        <PinLink id={(native || portal ? 'apps/' : 'packages/') + pkg.id} label={pkg.name} />
+        <PinLink id={'packages/' + pkg.id} label={pkg.name} />
       </div>
       <p>
         {pkg.id} · {pkg.version}
@@ -154,27 +154,31 @@ function Launcher() {
   )
 }
 export default function Apps() {
-  const { data, part, run, read, session } = useApp()
+  const { data, part, run, read, session, errors, page } = useApp()
   const [q, filter] = useState('')
   const [tab, choose] = useState('Installed')
   const [submitted, track] = useState<Record<string, string>>({})
-  const { page } = useApp()
   const active = data.packages?.find((p) => p.id === part)
   const catalog = useQuery<Offer[]>({
     queryKey: ['catalog'],
     queryFn: ({ signal }) => read('catalog', {}, signal),
-    enabled: page === 'packages' && !active && tab !== 'Installed',
+    enabled: page === 'packages' && !part && tab !== 'Installed',
   })
   const matches = (s: string) => s.toLowerCase().includes(q.toLowerCase())
-  if (page === 'apps') return <Launcher />
+  if (page === 'apps') {
+    if (isAdmin(session) && !data.packages && !errors.packages) return <ErrorBox />
+    return <Launcher />
+  }
   if (part === 'downloads' || part === 'photos') return <ExtraApps app={part} />
-  if (active)
+  if (part)
     return (
       <>
         <button className="textLink" onClick={() => go('packages')}>
           ← All packages
         </button>
-        <Host pkg={active} />
+        <Wait forKey="packages">
+          {active ? <Host pkg={active} /> : <div className="empty">This package is no longer installed.</div>}
+        </Wait>
       </>
     )
   const offers = catalog.data?.filter(

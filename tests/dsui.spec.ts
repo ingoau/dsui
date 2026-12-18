@@ -138,6 +138,73 @@ test('pinned apps and command results open DSUI tools directly', async ({ page }
   await expect(page.getByRole('heading', { name: 'Synology Photos' })).toBeVisible()
 })
 
+test('pinned shares and subfolders preserve their full File Station paths', async ({ page }) => {
+  await start(page)
+  const nav = page.getByRole('navigation')
+  await nav.getByRole('link', { name: 'Media', exact: true }).click()
+  await expect(page).toHaveURL(/#files\/%2FMedia$/)
+  await expect(page.locator('.fmPanel')).toContainText('Movies')
+  await page.evaluate(() => {
+    const key = 'dsui-prefs-demo'
+    const prefs = JSON.parse(localStorage.getItem(key)!)
+    prefs.pins = ['Media/Movies']
+    localStorage.setItem(key, JSON.stringify(prefs))
+  })
+  await page.goto('https://dsui.test/#overview')
+  await page.reload()
+  await nav.getByRole('link', { name: 'Movies', exact: true }).click()
+  await expect(page).toHaveURL(/#files\/%2FMedia%2FMovies$/)
+})
+
+test('package pins open the app and share one identity with old pins and launchers', async ({ page }) => {
+  await start(page, 'packages')
+  await click(page, 'Pin Download Station')
+  const nav = page.getByRole('navigation')
+  const pin = nav.getByRole('link', { name: 'Download Station', exact: true })
+  await expect(pin).toHaveAttribute('href', '#packages/downloads')
+  await nav.getByRole('link', { name: 'Applications' }).click()
+  await expect(page.getByRole('button', { name: 'Unpin Download Station' })).toBeVisible()
+  await page.evaluate(() => {
+    const key = 'dsui-prefs-demo'
+    const prefs = JSON.parse(localStorage.getItem(key)!)
+    prefs.groups[1].items.push('packages/DownloadStation')
+    prefs.pinOrder.unshift('packages/DownloadStation')
+    localStorage.setItem(key, JSON.stringify(prefs))
+  })
+  await page.reload()
+  await expect(nav.getByRole('link', { name: /Download ?Station/ })).toHaveCount(1)
+  await pin.click()
+  await expect(page.getByRole('heading', { name: 'Download Station' })).toBeVisible()
+  await nav.getByRole('link', { name: 'Packages', exact: true }).click()
+  await click(page, 'Unpin Download Station')
+  await expect(pin).toHaveCount(0)
+})
+
+test('a package deep link waits for inventory without rendering the package list', async ({ page }) => {
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/*', async (route) => {
+    const u = new URL(route.request().url())
+    expect(u.origin).toBe('https://dsui.test')
+    if (u.pathname === '/api/session')
+      return route.fulfill({
+        json: { mode: 'live', user: 'sample', admin: true, url: 'https://fixture.test', apis: [] },
+      })
+    if (u.pathname === '/api/packages') await pending
+    if (u.pathname.startsWith('/api/'))
+      return route.fulfill({ json: demo[u.pathname.slice(5) as keyof typeof demo] || {} })
+    return route.fulfill({ path: 'dist' + (u.pathname === '/' ? '/index.html' : u.pathname) })
+  })
+  await page.goto('https://dsui.test/#packages/DownloadStation')
+  await expect(page.getByRole('button', { name: /All packages/ })).toBeVisible()
+  await expect(page.getByPlaceholder('Find a package')).toHaveCount(0)
+  await expect(page.getByText('This package is no longer installed.')).toHaveCount(0)
+  release()
+  await expect(page.getByRole('heading', { name: 'Download Station' })).toBeVisible()
+})
+
 test('a permitted DSM portal opens inside the shell without sharing the DSUI session', async ({ page }) => {
   const visits: string[] = []
   await page.route('**/*', async (route) => {
