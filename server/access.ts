@@ -1,0 +1,377 @@
+import { createHash } from 'node:crypto'
+import { isIP } from 'node:net'
+import { DSM, HttpError, reads } from './dsm.ts'
+
+// Keep transport objects and opaque fields on the server. Only the display
+// projection and a revision travel to the browser. This is particularly
+// important for list-replacement APIs (ACLs, NFS and firewall rules).
+type RecordData = Record<string, any>
+type Row = Record<string, string | boolean>
+type Verb = 'create' | 'update' | 'remove' | 'password'
+type Screen = {
+  rows: Row[]
+  source?: unknown
+  message?: string
+  action: (verb: Verb, index: number, draft: RecordData) => Promise<string | void>
+}
+function check(v: unknown, message = 'Invalid input.'): asserts v {
+  if (!v) throw new HttpError(400, message)
+}
+function field(v: unknown, label: string, length = 255, empty = false) {
+  check(
+    typeof v === 'string' && !/[\x00-\x1f\x7f]/.test(v) && v.length <= length && (empty || !!v.trim()),
+    'Check ' + label + '.',
+  )
+  return v
+}
+function text(v: unknown) {
+  return typeof v === 'string' || typeof v === 'number' ? String(v) : ''
+}
+function name(v: unknown) {
+  const value = field(v, 'name')
+  check(!/[\/\\]/.test(value) && value !== '.' && value !== '..', 'Invalid name.')
+  return value
+}
+function bool(v: unknown) {
+  check(typeof v === 'boolean')
+  return v
+}
+function one(v: unknown, allowed: string[]) {
+  check(typeof v === 'string' && allowed.includes(v), 'Choose an available option.')
+  return v
+}
+function integer(v: unknown, min: number, max: number) {
+  check(
+    /^\d+$/.test(String(v)) && Number.isSafeInteger(Number(v)) && Number(v) >= min && Number(v) <= max,
+    'Enter a value from ' + min + ' to ' + max + '.',
+  )
+  return Number(v)
+}
+function domain(v: unknown) {
+  const host = field(v, 'hostname', 253)
+  check(
+    host.split('.').every((part) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(part)) &&
+      !/^[\d.]+$/.test(host),
+    'Invalid hostname.',
+  )
+  return host
+}
+function host(v: unknown) {
+  return typeof v === 'string' && isIP(v) ? v : domain(v)
+}
+function network(v: unknown) {
+  const s = field(v, 'IP address or subnet')
+  const [address, bits, ...other] = s.split('/')
+  const family = isIP(address)
+  check(family && other.length === 0, 'Enter an IP address or subnet.')
+  if (bits !== undefined) integer(bits, 0, family === 4 ? 32 : 128)
+  return s
+}
+function email(v: unknown, empty = false) {
+  const value = field(v, 'email address', 254, empty)
+  check(!value || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value), 'Enter a valid email address.')
+  return value
+}
+function list(x: unknown): RecordData[] {
+  if (!Array.isArray(x) || x.some((r) => !r || typeof r !== 'object'))
+    throw new HttpError(502, 'DSM returned an unfamiliar list. Use Control Panel for this operation.')
+  return x
+}
+function checkedList(v: RecordData) {
+  const rows = list(v.items)
+  check(!v.total || Number(v.total) === rows.length, 'Incomplete list from DSM. No changes have been made.')
+  return rows
+}
+function replace(
+  rows: RecordData[],
+  index: number,
+  verb: Verb,
+  build: (original: RecordData) => RecordData,
+) {
+  const next = [...rows]
+  if (verb === 'create') next.push(build({}))
+  else if (verb === 'remove') next.splice(index, 1)
+  else if (verb === 'update') next[index] = build(rows[index])
+  else throw new HttpError(400, 'Unsupported list operation.')
+  return next
+}
+function confirm(ok: unknown) {
+  if (!ok) throw new HttpError(409, 'DSM did not confirm the new values. Reload before trying again.')
+}
+function revision(state: unknown) {
+  return createHash('sha256').update(JSON.stringify(state)).digest('hex')
+}
+
+async function shares(c: DSM): Promise<Screen> {
+  const fetch = async () =>
+    list(
+      (
+        await c.call(
+          'SYNO.Core.Share',
+          'list',
+          { additional: ['hidden', 'recyclebin', 'share_quota', 'is_aclmode', 'encryption'] },
+          1,
+        )
+      ).shares,
+    )
+  const all = await fetch()
+  function show(s: RecordData) {
+    const quota = Number(s.quota_value)
+    return {
+      name: text(s.name),
+      volume: text(s.vol_path),
+      desc: text(s.desc),
+      bin: s.enable_recycle_bin === true,
+      admin: s.recycle_bin_admin_only === true,
+      hidden: s.hidden === true,
+      quota: Number.isSafeInteger(quota) && quota >= 0 && s.quota_value != null ? String(quota) : '',
+      acl: s.is_aclmode === true,
+      readOnly: !!s.is_usb_share || !s.vol_path,
+    }
+  }
+  return {
+    rows: all.map(show),
+    async action(verb, i, d) {
+      const before = show(all[i])
+      check(verb === 'update' && !before.readOnly)
+      const settings: RecordData = {
+        name: before.name,
+        vol_path: before.volume,
+        desc: field(d.desc, 'description', 64, true),
+        hidden: bool(d.hidden),
+        enable_recycle_bin: bool(d.bin),
+        recycle_bin_admin_only: d.bin && bool(d.admin),
+      }
+      if (before.quota !== '' && before.quota !== d.quota)
+        settings.share_quota = integer(d.quota, 0, 2147483647)
+      await c.call('SYNO.Core.Share', 'set', { name: before.name, shareinfo: settings }, 1)
+      const after = (await fetch()).map(show).find((x) => x.name === before.name)
+      confirm(
+        after &&
+          after.desc === d.desc &&
+          after.bin === d.bin &&
+          after.hidden === d.hidden &&
+          (!d.bin || after.admin === d.admin) &&
+          (settings.share_quota === undefined || Number(after.quota) === settings.share_quota),
+      )
+    },
+  }
+}
+
+async function permissions(c: DSM, b: RecordData): Promise<Screen> {
+  const target = { name: name(b.name), user_group_type: b.groups === true ? 'local_group' : 'local_user' }
+  const read = async () =>
+    checkedList(
+      await c.call(
+        'SYNO.Core.Share.Permission',
+        'list',
+        {
+          ...target,
+          action: 'enum',
+          offset: 0,
+          limit: -1,
+          with_inherit: false,
+          is_unite_permission: false,
+        },
+        1,
+      ),
+    )
+  const all = await read()
+  const policy = (r: RecordData) =>
+    r.is_custom
+      ? 'Custom'
+      : r.is_deny
+        ? 'Deny'
+        : r.is_writable
+          ? 'Read & write'
+          : r.is_readonly
+            ? 'Read only'
+            : 'Not set'
+  const rows = all.map((r) => ({
+    name: text(r.name),
+    permission: policy(r),
+    admin: !!r.is_admin,
+    readOnly:
+      !!r.is_custom ||
+      (r.name === c.user && b.groups !== true) ||
+      (r.name === 'administrators' && b.groups === true),
+  }))
+  const custom = all.some((r) => r.is_custom)
+  return {
+    rows: custom ? rows.map((r) => ({ ...r, readOnly: true })) : rows,
+    source: all,
+    message: custom
+      ? 'Custom ACLs detected. To preserve their per-file permissions, edit this access list in DSM.'
+      : 'These are direct share permissions. Other user and group rules may also apply.',
+    async action(verb, i, d) {
+      check(
+        verb === 'update' && !rows[i].readOnly && !custom,
+        'Manage custom ACLs and administrator access in DSM.',
+      )
+      const level = one(d.permission, ['Read & write', 'Read only', 'Deny', 'Not set'])
+      const permissions = all.map((r, index) => ({
+        name: r.name,
+        ...(r.inherit !== undefined ? { inherit: r.inherit } : {}),
+        is_deny: i === index ? level === 'Deny' : !!r.is_deny,
+        is_writable: i === index ? level === 'Read & write' : !!r.is_writable,
+        is_readonly: i === index ? level === 'Read only' : !!r.is_readonly,
+      }))
+      await c.call('SYNO.Core.Share.Permission', 'set', { ...target, permissions }, 1)
+      const after = (await read()).find((r) => r.name === rows[i].name)
+      confirm(after && policy(after) === level)
+    },
+  }
+}
+
+async function nfs(c: DSM, b: RecordData): Promise<Screen> {
+  const api = 'SYNO.Core.FileServ.NFS.SharePrivilege'
+  const share_name = name(b.name)
+  const read = async () => list((await c.call(api, 'load', { share_name }, 1)).rule)
+  const all = await read()
+  const modes = ['guest', 'all_guest', 'admin', 'all_admin', 'root']
+  const rows = all.map((r) => ({
+    client: text(r.client),
+    privilege: text(r.privilege),
+    squash: text(r.root_squash),
+    async: r.async === true,
+    crossmnt: r.crossmnt === true,
+    insecure: r.insecure === true,
+    sys: r.security_flavor?.sys === true,
+    kerberos: r.security_flavor?.kerberos === true,
+    integrity: r.security_flavor?.kerberos_integrity === true,
+    privacy: r.security_flavor?.kerberos_privacy === true,
+    readOnly: !modes.includes(r.root_squash) || !r.security_flavor || !['rw', 'ro'].includes(r.privilege),
+  }))
+  return {
+    rows,
+    source: all,
+    message:
+      'Each export grants access to an NFS client. “No mapping” retains root access. Enable NFS in File services before mounting.',
+    async action(verb, i, d) {
+      check(verb === 'create' || !rows[i].readOnly)
+      const rule = replace(all, i, verb, (r) => {
+        const client = String(d.client).includes('/')
+          ? network(d.client)
+          : d.client === '*'
+            ? '*'
+            : host(d.client)
+        const security_flavor = {
+          sys: bool(d.sys),
+          kerberos: bool(d.kerberos),
+          kerberos_integrity: bool(d.integrity),
+          kerberos_privacy: bool(d.privacy),
+        }
+        check(Object.values(security_flavor).some(Boolean), 'Choose at least one authentication method.')
+        return {
+          ...r,
+          client,
+          privilege: one(d.privilege, ['ro', 'rw']),
+          root_squash: one(d.squash, modes),
+          async: bool(d.async),
+          crossmnt: bool(d.crossmnt),
+          insecure: bool(d.insecure),
+          security_flavor,
+        }
+      })
+      check(new Set(rule.map((x) => x.client)).size === rule.length, 'This client already has a rule.')
+      await c.call(api, 'save', { share_name, rule }, 1)
+      const updated = await read()
+      confirm(
+        updated.length === rule.length &&
+          rule.every((r) =>
+            updated.some(
+              (x) =>
+                x.client === r.client &&
+                x.privilege === r.privilege &&
+                x.root_squash === r.root_squash &&
+                x.async === r.async &&
+                x.insecure === r.insecure &&
+                x.crossmnt === r.crossmnt &&
+                Object.keys(r.security_flavor ?? {}).every(
+                  (k) => x.security_flavor?.[k] === r.security_flavor[k],
+                ),
+            ),
+          ),
+      )
+    },
+  }
+}
+
+async function accounts(c: DSM): Promise<Screen> {
+  const read = async () => list((await c.call(...reads.users)).users)
+  const rows = (await read()).map((r) => ({
+    name: text(r.name),
+    email: text(r.email),
+    description: text(r.description),
+    expired: text(r.expired),
+    self: r.name === c.user,
+  }))
+  return {
+    rows,
+    async action(verb, i, d) {
+      const user = rows[i].name
+      if (verb === 'password') {
+        const password = field(d.password, 'new password', 1024)
+        if (rows[i].self)
+          await c.call(
+            'SYNO.Core.NormalUser',
+            'set',
+            { old_password: field(d.current, 'current password', 1024), password },
+            2,
+          )
+        else await c.call('SYNO.Core.User', 'set', { name: user, password }, 1)
+        return 'DSM accepted the password request.'
+      }
+      check(verb === 'update')
+      const data = {
+        description: field(d.description, 'description', 255, true),
+        email: email(d.email, true),
+      }
+      await c.call('SYNO.Core.User', 'set', { name: user, ...data }, 1)
+      const updated = (await read()).find((x) => x.name === user)
+      confirm(
+        updated && text(updated.description) === data.description && text(updated.email) === data.email,
+      )
+    },
+  }
+}
+const pending = new Set<string>()
+export async function access(c: DSM, op: string, b: RecordData) {
+  const write = b.verb !== undefined
+  if (write) {
+    check(b.confirmed === true && typeof b.revision === 'string', 'Review this change before saving.')
+    if (pending.has(c.base)) throw new HttpError(409, 'Another change is in progress. Refresh and retry.')
+    pending.add(c.base)
+  }
+  try {
+    let screen: Screen
+    switch (op) {
+      case 'shares':
+        screen = await shares(c)
+        break
+      case 'permissions':
+        screen = await permissions(c, b)
+        break
+      case 'nfs':
+        screen = await nfs(c, b)
+        break
+      case 'users':
+        screen = await accounts(c)
+        break
+      default:
+        throw new HttpError(404, 'Unknown access operation.')
+    }
+    const token = revision([op, b.name, b.groups === true, screen.source ?? screen.rows])
+    if (!write) return { rows: screen.rows, message: screen.message, revision: token }
+    if (token !== b.revision) throw new HttpError(409, 'Settings changed in DSM. Reload before saving.')
+    const verb = one(
+      b.verb,
+      op === 'nfs' ? ['create', 'update', 'remove'] : op === 'users' ? ['update', 'password'] : ['update'],
+    ) as Verb
+    const i = verb === 'create' ? -1 : integer(b.index, 0, screen.rows.length - 1)
+    check(verb === 'remove' || (b.draft && typeof b.draft === 'object' && !Array.isArray(b.draft)))
+    return { message: (await screen.action(verb, i, b.draft)) || 'Saved and verified in DSM.' }
+  } finally {
+    if (write) pending.delete(c.base)
+  }
+}

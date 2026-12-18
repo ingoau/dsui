@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DSM } from '../server/dsm.ts'
+import { access } from '../server/access.ts'
+
+test('Access requires a current revision and confirmation before changing a share', async () => {
+  const c = new DSM('https://example.invalid')
+  const share = {
+    name: 'docs',
+    vol_path: '/volume1',
+    desc: 'A',
+    quota_value: 1024,
+    enable_recycle_bin: true,
+    recycle_bin_admin_only: true,
+    hidden: false,
+  }
+  let writes = 0
+  c.call = async (api, method, p: any) => {
+    assert.equal(api, 'SYNO.Core.Share')
+    if (method === 'list') return { shares: [share] }
+    assert.equal(method, 'set')
+    writes++
+    assert.equal(p.shareinfo.share_quota, 2048)
+    share.quota_value = p.shareinfo.share_quota
+  }
+  const { rows, revision } = await access(c, 'shares', {})
+  const request = { revision, index: 0, verb: 'update', draft: { ...rows![0], quota: '2048' } }
+  await assert.rejects(access(c, 'shares', request), /Review/)
+  await assert.rejects(access(c, 'shares', { ...request, confirmed: true, revision: 'old' }), /Reload/)
+  assert.equal(writes, 0)
+  await access(c, 'shares', { ...request, confirmed: true })
+  assert.equal(writes, 1)
+})
+
+test('Access keeps opaque NFS properties server side and preserves unrelated rules', async () => {
+  const c = new DSM('https://example.invalid')
+  const rule = {
+    client: '192.0.2.8',
+    root_squash: 'guest',
+    privilege: 'ro',
+    security_flavor: { sys: true },
+    internal: 'private',
+  }
+  let rules = [rule, { ...rule, client: '192.0.2.9' }]
+  c.call = async (_, method, p: any) => {
+    if (method === 'load') return { rule: rules }
+    assert.equal(method, 'save')
+    rules = p.rule
+  }
+  const result = await access(c, 'nfs', { name: 'docs' })
+  assert.ok(!JSON.stringify(result).includes('private'))
+  await access(c, 'nfs', {
+    name: 'docs',
+    confirmed: true,
+    revision: result.revision,
+    verb: 'remove',
+    index: 1,
+  })
+  assert.deepEqual(rules, [rule])
+})
