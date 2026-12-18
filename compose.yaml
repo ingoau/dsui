@@ -1,5 +1,5 @@
 services:
-  harbor:
+  dsui:
     build: .
     mem_limit: 512m
     cpus: 1
@@ -8,7 +8,7 @@ services:
     security_opt:
       - no-new-privileges:true
     labels:
-      owner: harbor-nas
+      owner: dsui
       worktree: ${PWD}
     environment:
       DSM_URL: ${DSM_URL:-}

@@ -7,10 +7,10 @@ test.use({
   serviceWorkers: 'block',
 })
 
-const origin = 'https://harbor.test'
+const origin = 'https://dsui.test'
 
 // Serve the build from disk. Every request, including live-mode DSM reads and writes,
-// is intercepted. No running Harbor server, credentials or NAS are needed.
+// is intercepted. No running DSUI server, credentials or NAS are needed.
 async function open(page: Page, hash = '', mock?: (op: string, body: any) => unknown) {
   const calls: string[] = []
   await page.route('**/*', async (route) => {
@@ -23,7 +23,7 @@ async function open(page: Page, hash = '', mock?: (op: string, body: any) => unk
     }
     const op = url.pathname.slice(5)
     calls.push(op)
-    expect(request.headers()['x-harbor']).toBe('1')
+    expect(request.headers()['x-dsui']).toBe('1')
     if (op === 'session')
       return route.fulfill({
         json: {

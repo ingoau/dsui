@@ -208,7 +208,7 @@ export async function handlePublicShare(op: string, req: IncomingMessage, res: S
   const origin = process.env.DSUI_PUBLIC_ORIGIN || process.env.PUBLIC_ORIGIN || 'http://' + req.headers.host
   if (
     req.method !== 'POST' ||
-    req.headers['x-harbor'] !== '1' ||
+    req.headers['x-dsui'] !== '1' ||
     req.headers.origin !== origin.replace(/\/$/, '')
   )
     throw new HttpError(403, 'Invalid public origin.')

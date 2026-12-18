@@ -36,7 +36,7 @@ export async function api<T = any>(path: string, body: unknown = {}, signal?: Ab
   const response = await fetch('/api/' + path, {
     method: 'POST',
     signal,
-    headers: { 'X-Harbor': '1', ...(file ? {} : { 'Content-Type': 'application/json' }) },
+    headers: { 'X-DSUI': '1', ...(file ? {} : { 'Content-Type': 'application/json' }) },
     body: file ? body : JSON.stringify(body),
   })
   const result = await response.json()

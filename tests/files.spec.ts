@@ -125,7 +125,7 @@ test('public links avoid application sessions, guest credentials and background 
   context,
 }) => {
   const origin = 'https://guests.test'
-  await context.addCookies([{ name: 'harbor', value: 'signed-in', url: origin }])
+  await context.addCookies([{ name: 'dsui', value: 'signed-in', url: origin }])
   const calls: string[] = []
   await page.route('**/*', async (route) => {
     const request = route.request()

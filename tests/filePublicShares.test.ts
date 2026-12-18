@@ -82,7 +82,7 @@ test('guest download uses only new portal cookies, protects the public origin an
   function get(token: string, site = origin, op = 'publicShareDownload') {
     return fetch('http://127.0.0.1:' + port + '/' + op, {
       method: 'POST',
-      headers: { origin: site, 'x-harbor': '1', 'x-dsui-share': token, cookie: 'harbor=admin' },
+      headers: { origin: site, 'x-dsui': '1', 'x-dsui-share': token, cookie: 'dsui=admin' },
     })
   }
   assert.equal((await get(token, 'https://untrusted.test')).status, 403)

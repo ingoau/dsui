@@ -1,6 +1,8 @@
 {
   "name": "dsui",
   "version": "0.1.0",
+  "description": "A keyboard-friendly web console for Synology NAS devices",
+  "repository": "github:ingoau/dsui",
   "private": true,
   "type": "module",
   "scripts": {

@@ -181,7 +181,7 @@ test('a permitted DSM portal opens inside the shell without sharing the DSUI ses
   })
   await page
     .context()
-    .addCookies([{ name: 'harbor', value: 'fixture-session', url: 'https://dsui.test', httpOnly: true }])
+    .addCookies([{ name: 'dsui', value: 'fixture-session', url: 'https://dsui.test', httpOnly: true }])
   await page.goto('https://dsui.test/#apps')
   await expect(page.getByRole('button', { name: 'View here' })).toHaveCount(1)
   await expect(page.getByRole('link', { name: 'Open site' }).last()).toHaveAttribute(

@@ -110,7 +110,7 @@ export function useStore(session: Session, interval: number) {
       if (local) return local.request(op, body)
       const response = await fetch('/api/download', {
         method: 'POST',
-        headers: { 'X-Harbor': '1', 'Content-Type': 'application/json' },
+        headers: { 'X-DSUI': '1', 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
       if (!response.ok) throw Error((await response.json()).error)

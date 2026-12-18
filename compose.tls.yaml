@@ -1,5 +1,5 @@
 services:
-  harbor:
+  dsui:
     environment:
       DSM_CERT_FILE: /run/dsm.crt
       DSM_TLS_NAME: ${DSM_TLS_NAME:-synology}

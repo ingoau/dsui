@@ -1,5 +1,5 @@
 services:
-  harbor:
+  dsui:
     volumes:
       - ./policy.json:/run/dsui-policy.json:ro
     environment:

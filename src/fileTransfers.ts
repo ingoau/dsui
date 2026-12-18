@@ -69,7 +69,7 @@ function upload(file: File, name: string, target: string, overwrite: boolean, { 
     signal.throwIfAborted()
     const request = new XMLHttpRequest()
     request.open('POST', '/api/fileUpload')
-    request.setRequestHeader('X-Harbor', '1')
+    request.setRequestHeader('X-DSUI', '1')
     request.setRequestHeader('X-File-Path', encodeURIComponent(target))
     request.setRequestHeader('X-File-Name', encodeURIComponent(name))
     if (overwrite) request.setRequestHeader('X-File-Overwrite', 'true')
@@ -182,7 +182,7 @@ export function downloadFile(entry: Entry, demo: boolean, run: Request, notice: 
       else {
         const response = await fetch('/api/download', {
           method: 'POST',
-          headers: { 'X-Harbor': '1', 'Content-Type': 'application/json' },
+          headers: { 'X-DSUI': '1', 'Content-Type': 'application/json' },
           body: JSON.stringify({ path: entry.path }),
           signal,
         })

@@ -22,10 +22,10 @@ DSM_TLS_NAME=synology
 
 ```sh
 docker compose up --build -d
-docker compose port harbor 8080
+docker compose port dsui 8080
 ```
 
-The Compose service name remains `harbor` for existing installations. Open the reported loopback address on the Docker host and sign in with your DSM account and two-factor code if enabled. **Explore demo** also works when a NAS is configured. Stop with `docker compose down`. There is no database or persistent application volume.
+The Compose service name remains `dsui` for existing installations. Open the reported loopback address on the Docker host and sign in with your DSM account and two-factor code if enabled. **Explore demo** also works when a NAS is configured. Stop with `docker compose down`. There is no database or persistent application volume.
 
 For other devices, put an HTTPS reverse proxy in front of the loopback port and set `PUBLIC_ORIGIN` to the exact external origin, for example `https://dsui.example.org`. Preserve the Host header. Configure your proxy's body limits and timeouts for large transfers. HTTP to DSM requires `ALLOW_HTTP_DSM=true` and exposes credentials over that connection.
 
@@ -88,7 +88,7 @@ Use Node 24. The following Docker command installs project dependencies, runs th
 
 ```sh
 docker run --rm --init --memory=1g --cpus=1.5 --user "$(id -u):$(id -g)" \
-  --label owner=harbor-nas --label "worktree=$PWD" -e HOME=/tmp \
+  --label owner=dsui --label "worktree=$PWD" -e HOME=/tmp \
   -e NODE_OPTIONS=--max-old-space-size=640 -v "$PWD:/app" -w /app node:24-slim \
   sh -c 'npm ci && npm test && npm run build'
 ```

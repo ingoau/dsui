@@ -2,21 +2,21 @@
 
 See [current DSUI coverage](../README.md#coverage) for implemented features and outstanding limitations.
 
-This audit compares Harbor at `6b42fe6` with DSM 7.1.1 Update 10 on a DS1813+. It covers the existing console before the headless UI migration. No settings, package controls, file writes, power actions or recovery operations were exercised on the NAS. The package and share inventory, account information and raw responses are excluded.
+This audit compares DSUI at `6b42fe6` with DSM 7.1.1 Update 10 on a DS1813+. It covers the existing console before the headless UI migration. No settings, package controls, file writes, power actions or recovery operations were exercised on the NAS. The package and share inventory, account information and raw responses are excluded.
 
 ## What to build first
 
 1. **Recovery and maintenance.** Show the last successful backup per task, snapshot coverage per share, failures, scheduled tests and data scrubbing. Distinguish no configured jobs from an unavailable service, a failed request or insufficient permissions. Give each warning a route to the right DSM tool. A green volume status says nothing about the existence of a recoverable copy.
-2. **Complete the file explorer.** Add streaming transfers with progress, large uploads, multi-select, search across folders, sharing links and recycle-bin restore. These are common reasons to leave Harbor in the middle of a file operation.
-3. **Explain and manage access.** Show user and group assignments together, explain how a user got access and flag custom ACLs. Add reviewed permission changes, share-level NFS rules and quotas. Keep DSM as the destination for rules Harbor cannot interpret.
+2. **Complete the file explorer.** Add streaming transfers with progress, large uploads, multi-select, search across folders, sharing links and recycle-bin restore. These are common reasons to leave DSUI in the middle of a file operation.
+3. **Explain and manage access.** Show user and group assignments together, explain how a user got access and flag custom ACLs. Add reviewed permission changes, share-level NFS rules and quotas. Keep DSM as the destination for rules DSUI cannot interpret.
 4. **Give incidents a timeline.** Add paged system, connection and transfer logs, time and user filters, export, persistent resource history and a process list. A blocked login, disk warning or slow transfer should lead to the corresponding details.
 5. **Launch installed applications.** Index verified launches in the command palette. Add native views for the parts of frequently used applications that provide value across the console, such as failed backup jobs and sync errors. Leave infrequent wizards with the vendor until they can be tested properly.
 
 ## What a user can do
 
-The right column includes operations outside Harbor's native interface. Availability in DSM still depends on the model, package, volume type and the account's permissions.
+The right column includes operations outside DSUI's native interface. Availability in DSM still depends on the model, package, volume type and the account's permissions.
 
-| Area | Harbor today | Where a user still leaves Harbor |
+| Area | DSUI today | Where a user still leaves DSUI |
 | --- | --- | --- |
 | Storage | Pool, volume, drive, capacity, temperature and reported S.M.A.R.T. status | S.M.A.R.T. tests and history, scrub schedules, adding or replacing drives, pool repair, expansion, spare and cache setup |
 | Backup and snapshots | Inspect a share's snapshot list | Backup jobs, health and retention, snapshot schedules, version browsing, replication, recovery, restore testing |
@@ -33,7 +33,7 @@ Primary code evidence is in the [DSM read definitions](../server/dsm.ts), [opera
 
 ## Control Panel field audit
 
-Of 71 Harbor panels, 46 had at least one matching editor, 24 returned data for inspection only and one failed. The numbers in parentheses count the 145 values matching the [registered fields and validators](../server/settings.ts). They measure the UI's ability to present a control. Successful writes and complete coverage of the corresponding DSM page remain unverified. A successful list request can return zero entries.
+Of 71 DSUI panels, 46 had at least one matching editor, 24 returned data for inspection only and one failed. The numbers in parentheses count the 145 values matching the [registered fields and validators](../server/settings.ts). They measure the UI's ability to present a control. Successful writes and complete coverage of the corresponding DSM page remain unverified. A successful list request can return zero entries.
 
 | Section | Panels with matching editors | Inspection only | Read failed |
 | --- | --- | --- | --- |
@@ -50,15 +50,15 @@ A few examples explain why a panel count overstates coverage. The firewall panel
 
 ## How to support applications
 
-[DSM package metadata](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Os/DSM/All/enu/DSM_Developer_Guide_7_enu.pdf#page=44) includes application names, preferred launch names and optional pages. The [application configuration format](https://help.synology.com/developer-guide/integrate_dsm/config.html) also permits URL launches. These identify destinations. The documentation does not define a portable UI component that Harbor can mount. A package's list of DSM classes can include controllers, tray items and internal views, so the raw list is unsuitable as an app menu.
+[DSM package metadata](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Os/DSM/All/enu/DSM_Developer_Guide_7_enu.pdf#page=44) includes application names, preferred launch names and optional pages. The [application configuration format](https://help.synology.com/developer-guide/integrate_dsm/config.html) also permits URL launches. These identify destinations. The documentation does not define a portable UI component that DSUI can mount. A package's list of DSM classes can include controllers, tray items and internal views, so the raw list is unsuitable as an app menu.
 
 | Destination | Recommended behavior |
 | --- | --- |
-| Independent web UI or [Login Portal](https://kb.synology.com/index.php/en-us/DSM/help/DSM/AdminCenter/system_login_portal_applications?version=7) alias | Open the verified HTTPS URL. Offer an inline view only if the app explicitly permits Harbor, the login flow works and a top-level fallback remains available |
+| Independent web UI or [Login Portal](https://kb.synology.com/index.php/en-us/DSM/help/DSM/AdminCenter/system_login_portal_applications?version=7) alias | Open the verified HTTPS URL. Offer an inline view only if the app explicitly permits DSUI, the login flow works and a top-level fallback remains available |
 | Application hosted by DSM | Resolve the app's intended entry point for the signed-in user and open it in DSM. Keep a small tested mapping for applications whose preferred launch target cannot be discovered. Verify the actual destination after login, since HTTP 200 can be the DSM login shell |
 | Background service, runtime or helper | Show service information and only the controls DSM permits. Omit the Open action if there is no independent UI |
-| Frequently used workflow with a reliable API | Build the relevant Harbor view, integrate it into search and overview, and provide a link for advanced operations |
+| Frequently used workflow with a reliable API | Build the relevant DSUI view, integrate it into search and overview, and provide a link for advanced operations |
 
-The tested DSM index and File Station launch responses both set `X-Frame-Options: SAMEORIGIN` and CSP `frame-ancestors 'self'`. Harbor is served from a different origin and also currently limits outgoing frames through its own default CSP. Synology provides [site-specific embedding controls](https://kb.synology.com/index.php/en-us/DSM/help/DSM/AdminCenter/connection_security_security?version=7). Permitting a frame still leaves DSM navigation and authentication in that frame. A frame can show a complete page but cannot extract an individual DSM window as a Harbor component. See [browser framing rules](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors).
+The tested DSM index and File Station launch responses both set `X-Frame-Options: SAMEORIGIN` and CSP `frame-ancestors 'self'`. DSUI is served from a different origin and also currently limits outgoing frames through its own default CSP. Synology provides [site-specific embedding controls](https://kb.synology.com/index.php/en-us/DSM/help/DSM/AdminCenter/connection_security_security?version=7). Permitting a frame still leaves DSM navigation and authentication in that frame. A frame can show a complete page but cannot extract an individual DSM window as a DSUI component. See [browser framing rules](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors).
 
-Keep Harbor's server-side DSM session separate from the browser's DSM session. Never put a session ID or SynoToken in a launch link. Avoid removing response protections or serving arbitrary package code on Harbor's origin. Prefer a top-level sign-in when the browser needs its own session.
+Keep DSUI's server-side DSM session separate from the browser's DSM session. Never put a session ID or SynoToken in a launch link. Avoid removing response protections or serving arbitrary package code on DSUI's origin. Prefer a top-level sign-in when the browser needs its own session.

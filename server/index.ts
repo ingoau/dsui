@@ -94,7 +94,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
     }
     return
   }
-  const id = req.headers.cookie?.match(/(?:^|; *)harbor=([\da-f-]+)/)?.[1] || ''
+  const id = req.headers.cookie?.match(/(?:^|; *)dsui=([\da-f-]+)/)?.[1] || ''
   const entry = sessions.get(id)
   const op = url.slice(5)
   res.setHeader('Content-Type', 'application/json')
@@ -114,7 +114,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
     if (publicSite && publicSite !== publicOrigin && new URL(publicSite).host === req.headers.host)
       throw new HttpError(403, 'Public links only.')
     const origin = publicOrigin || 'http://' + req.headers.host
-    if (req.method !== 'POST' || req.headers.origin !== origin || req.headers['x-harbor'] !== '1')
+    if (req.method !== 'POST' || req.headers.origin !== origin || req.headers['x-dsui'] !== '1')
       throw new HttpError(403, 'Invalid origin. Check PUBLIC_ORIGIN.')
     if (entry && !access.allowed(entry.client.user, access.address(req), 'interactive'))
       throw new HttpError(403, 'Access denied by account policy.')
@@ -148,7 +148,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
       sessions.set(token, { client, last: Date.now() })
       res.setHeader(
         'Set-Cookie',
-        'harbor=' +
+        'dsui=' +
           token +
           '; HttpOnly; SameSite=Strict; Path=/' +
           (origin.startsWith('https:') ? '; Secure' : ''),
@@ -157,7 +157,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
     }
     if (op === 'logout') {
       close(id)
-      res.setHeader('Set-Cookie', 'harbor=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/')
+      res.setHeader('Set-Cookie', 'dsui=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/')
       return session()
     }
     if (!entry) throw new HttpError(401, 'Sign in to DSM first.')

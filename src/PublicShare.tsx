@@ -11,7 +11,7 @@ function guestCall(op: 'publicShare' | 'publicShareDownload', token: string, sig
     cache: 'no-store',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
-    headers: { 'X-Harbor': '1', 'X-DSUI-Share': token },
+    headers: { 'X-DSUI': '1', 'X-DSUI-Share': token },
     signal,
   })
 }
