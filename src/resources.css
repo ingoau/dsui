@@ -1,0 +1,288 @@
+.resourceMonitor {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.rmTools,
+.rmReading,
+.rmAxis,
+.rmStats,
+.rmDetails header,
+.rmDevice,
+.rmDevice strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rmTools {
+  margin-bottom: 14px;
+  color: var(--muted);
+  gap: 8px;
+}
+.rmTools > span {
+  margin-right: auto;
+}
+.rmTools time,
+.rmStats b,
+.rmClient b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.rmTools time {
+  margin-left: 4px;
+}
+.rmCharts {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-bottom: 1px solid var(--rule);
+}
+.rmPlot {
+  min-width: 0;
+  grid-column: span 2;
+  border-top: 1px solid var(--rule);
+  padding: 16px 20px;
+}
+.rmPlot:nth-child(n + 4) {
+  grid-column: span 3;
+}
+.rmPlot:not(:first-child, :nth-child(4)) {
+  border-left: 1px solid var(--line);
+}
+.rmPlot:is(:first-child, :nth-child(4)) {
+  padding-left: 0;
+}
+.rmPlot:is(:nth-child(3), :last-child) {
+  padding-right: 0;
+}
+.rmReading,
+.rmAxis,
+.rmDetails header {
+  justify-content: space-between;
+}
+.rmReading {
+  margin-bottom: 14px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.resourceMonitor .rmReading h2 {
+  font-size: 15px;
+  font-weight: 580;
+  letter-spacing: -0.025em;
+}
+.rmReading strong {
+  color: var(--ink);
+  font-size: clamp(20px, 2.4cqw, 30px);
+  font-weight: 620;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.rmTrack {
+  position: relative;
+  height: clamp(72px, 9cqw, 130px);
+  cursor: crosshair;
+  touch-action: pan-y;
+  color: var(--chart, var(--accent));
+  background: linear-gradient(to bottom, var(--line) 1px, transparent 1px) 0 0 / 100% 25%;
+  border-bottom: 1px solid var(--line);
+}
+.rmTrack svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+.rmCursor {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--muted);
+  pointer-events: none;
+}
+.rmCursor span {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+.rmAxis,
+.rmStats,
+.rmPlaceholder {
+  font-size: 12px;
+  color: var(--muted);
+}
+.rmAxis {
+  margin: 6px 0 10px;
+  font-size: 11px;
+}
+.rmAxis b {
+  color: var(--ink);
+}
+.rmStats {
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: 4px;
+}
+.rmPlaceholder {
+  min-height: 95px;
+  display: grid;
+  align-items: center;
+}
+.rmDevice {
+  flex-wrap: wrap;
+  color: var(--muted);
+  padding: 13px 0;
+  gap: 6px 18px;
+}
+.rmDevice strong {
+  color: var(--ink);
+  gap: 4px;
+}
+.rmDevice:hover strong {
+  color: var(--accent);
+}
+.rmDevice svg,
+.rmDetails th svg {
+  width: 14px;
+  height: 14px;
+}
+.rmDetails {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 28px;
+  border-top: 1px solid var(--rule);
+}
+.rmDetails header {
+  padding: 17px 0 10px;
+  color: var(--muted);
+}
+.rmDetails header h2 {
+  color: var(--ink);
+}
+.rmDetails table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.rmDetails th,
+.rmDetails td {
+  height: 36px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rmDetails :is(th, td):first-child {
+  text-align: left;
+  width: 34%;
+}
+.rmDetails :is(th, td):last-child {
+  width: 27%;
+}
+.rmDetails th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 540;
+}
+.rmDetails th button {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  height: 27px;
+}
+.rmDetails th button:hover,
+.rmDetails th[aria-sort='descending'] button {
+  color: var(--accent);
+}
+.rmClient {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto auto;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.rmClient span:nth-child(2) {
+  color: var(--muted);
+}
+@container (max-width: 820px) {
+  .rmDetails {
+    grid-auto-flow: row;
+    gap: 0;
+  }
+  .rmPlot {
+    padding: 14px 12px;
+  }
+}
+@container (max-width: 640px) {
+  .rmCharts {
+    display: block;
+  }
+  .rmCharts .rmPlot {
+    display: grid;
+    grid-template-columns: minmax(106px, 32%) minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 14px 0;
+    border-left: 0;
+  }
+  .rmReading,
+  .rmStats {
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    gap: 5px;
+    margin: 0;
+  }
+  .rmReading strong {
+    font-size: clamp(17px, 4.8cqw, 22px);
+  }
+  .rmStats {
+    font-size: 11px;
+  }
+  .rmTrack,
+  .rmPlaceholder {
+    grid-row: span 2;
+    height: auto;
+    min-height: 60px;
+  }
+  .rmTrack svg {
+    position: absolute;
+  }
+  .rmAxis {
+    grid-column: 2;
+    grid-row: 3;
+    margin: 0;
+  }
+  .rmDevice,
+  .rmClient,
+  .rmDetails table {
+    font-size: 12px;
+  }
+  .rmClient {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .rmClient span:nth-child(2) {
+    grid-row: 2;
+  }
+  .rmClient span:nth-child(n + 3) {
+    justify-self: end;
+  }
+}
+@container (max-width: 370px) {
+  .rmAxis {
+    gap: 2px;
+    font-size: 10px;
+  }
+  .rmTools time {
+    display: block;
+    margin: 0;
+  }
+}
