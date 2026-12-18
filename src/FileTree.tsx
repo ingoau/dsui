@@ -67,7 +67,9 @@ function TreeNode({ item, depth }: { item: Entry; depth: number }) {
 
 export function FileTree() {
   const { part, session, data: resources } = useApp()
-  const { data } = useDirectory('')
+  // On the root screen Files owns the request. A second active observer
+  // mounted before the lazy screen would silently retry a failed listing.
+  const { data } = useDirectory('', !!part && !part.startsWith('?q='))
   return (
     <div className="fmTree" aria-label="File navigation">
       <div className={'fmTreeLine' + (!part ? ' active' : '')}>

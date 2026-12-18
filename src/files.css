@@ -309,6 +309,26 @@
   flex-wrap: wrap;
 }
 @media (max-width: 680px) {
+  .fmPanel .fileRow.hasMeta {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 9px;
+  }
+  .fmPanel .fileRow.hasMeta:has(.fmCheck) {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+  }
+  .fmPanel .fileRow.hasMeta .fmCheck {
+    grid-column: 1;
+    grid-row: 1/3;
+  }
+  .fmPanel .fileRow.hasMeta > .inline {
+    grid-column: -2/-1;
+    grid-row: 1/3;
+  }
+  .fmPanel .fileRow.hasMeta > .fileMetadata {
+    padding-inline-start: 28px;
+    grid-column: -3/-2;
+    grid-row: 2;
+  }
   .fmPanel .fmNav,
   .fmPanel .fmTools {
     align-items: stretch;

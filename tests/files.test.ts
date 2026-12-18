@@ -128,3 +128,30 @@ test('upload forwards binary bytes and encoded metadata as the final multipart f
     server.close()
   }
 })
+
+test('streaming forwards files above the old 64 MiB cap with bounded chunks', async () => {
+  const size = 65 * 1024 * 1024
+  const block = Buffer.alloc(256 * 1024, 0xab)
+  let received = 0
+  const server = createServer(async (req, res) => {
+    for await (const chunk of req) received += chunk.length
+    res.end('{"success":true}')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const client = new DSM('http://127.0.0.1:' + address.port)
+    client.info = { 'SYNO.FileStation.Upload': { path: 'entry.cgi', minVersion: 2, maxVersion: 2 } }
+    async function* chunks() {
+      for (let pos = 0; pos < size; pos += block.length) yield block
+    }
+    const req = Readable.from(chunks()) as IncomingMessage
+    req.headers = { 'content-length': String(size), 'x-file-name': 'movie.mkv', 'x-file-path': '%2FMedia' }
+    await streamUpload(client, req)
+    assert.ok(received > size && received < size + 2048)
+  } finally {
+    server.close()
+  }
+})
