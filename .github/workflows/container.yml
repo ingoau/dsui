@@ -1,4 +1,4 @@
-name: Publish container
+name: Publish container and release
 
 on:
   push:
@@ -18,6 +18,7 @@ jobs:
     outputs:
       image: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
       digest: ${{ steps.build.outputs.digest }}
+      stable: ${{ steps.version.outputs.stable }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,3 +102,31 @@ jobs:
           done
           docker logs "$id"
           exit 1
+
+  release:
+    needs: [publish, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create GitHub Release with the commits since the previous tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+          STABLE: ${{ needs.publish.outputs.stable }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release already exists for $GITHUB_REF_NAME"
+            exit 0
+          fi
+          bash .github/release-notes.sh > "$RUNNER_TEMP/notes.md"
+          flags=()
+          if [[ "$STABLE" != true ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"

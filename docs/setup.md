@@ -99,8 +99,10 @@ The optional policy applies to traffic reaching DSUI. It does not change DSM log
 
 The optional WebAPI gateway is off by default. For a compatible client, use the DSUI HTTPS host and port with the client's existing DSM credentials. It supports discovery, form-based POST login, IP-bound opaque sessions, GET and form requests to supported DSM-advertised CGI paths, and logout. Browser requests, arbitrary destinations, compound API calls and multipart uploads through this gateway are unsupported. The gateway can forward **writes** with the DSM account's privileges. An API-only login setting does not reduce those privileges.
 
-## Publishing an image
+## Publishing a release
 
 Pushing a new Git tag triggers the [container workflow](../.github/workflows/container.yml). It runs the unit tests and production build, publishes the image to GHCR using the repository's `GITHUB_TOKEN`, then pulls and checks the UI and session endpoint on both AMD64 and ARM64. The image uses the Git tag, normalized for Docker. Stable tags like `v0.1.0` also update `latest`. Pin a version or digest for repeatable deployments.
 
-GitHub defaults new container packages to private. To allow anonymous pulls, a maintainer can [set the package visibility to public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#selecting-permissions-for-a-package-in-your-personal-account) after the first publish. Repository and package visibility are separate.
+Once both platforms pass, the workflow creates a [GitHub Release](https://github.com/ingoau/dsui/releases) with the pull command, linked commits since the previous reachable tag and a comparison link. With no earlier tag, it lists the full commit history. Tags outside the stable version format create prereleases.
+
+The DSUI image supports anonymous pulls. If you publish from a fork, [configure package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) separately from repository visibility.
