@@ -38,7 +38,7 @@ export const AppContext = createContext<{
   notice: (msg: string) => void
   run: (op: string, body?: any) => Promise<any>
   refresh: (key?: Resource) => void
-  version: number
+  read: (op: string, body: unknown, signal?: AbortSignal) => Promise<any>
 }>(null!)
 export const useApp = () => useContext(AppContext)
 

@@ -1,203 +1,146 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { resources, type Session, type Data, type Resource, type Entry } from '../server/model.ts'
-import { panels } from '../server/settings.ts'
-import { demo, demoFiles } from './demo.ts'
+import { createDemo } from './demo.ts'
 import { api } from './format.ts'
+import { useApp } from './ui'
+
+export function createClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 15_000,
+        gcTime: 60_000,
+        retry: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        networkMode: 'always',
+      },
+      mutations: { retry: false, gcTime: 0, networkMode: 'always' },
+    },
+  })
+}
+
+// Keep the existing limit of three concurrent overview requests, including refreshes.
+function resourceReader(client: QueryClient) {
+  const queue: (() => void)[] = []
+  let active = 0
+  return async (key: Resource, signal: AbortSignal) => {
+    if (active < 3) active++
+    else await new Promise<void>((resolve) => queue.push(resolve))
+    try {
+      signal.throwIfAborted()
+      if (key !== 'metrics') return await api<Data[Resource]>(key, {}, signal)
+      const [metric] = await api<Data['metrics']>(key, {}, signal)
+      const old = client.getQueryData<Data['metrics']>(['resource', key]) ?? []
+      const prior = old.at(-1)
+      const list = prior && metric.time - prior.time < 4000 ? old.slice(0, -1) : old
+      return [...list.filter((m) => m.time > metric.time - 86_400_000), metric]
+    } finally {
+      const next = queue.shift()
+      if (next) next()
+      else active--
+    }
+  }
+}
 
 export function useStore(session: Session, interval: number) {
-  const local = session.mode === 'demo'
-  const [data, setData] = useState<Partial<Data>>(() => (local ? structuredClone(demo) : {}))
-  const [errors, setErrors] = useState<Partial<Record<Resource, string>>>({})
-  const [version, update] = useState(0)
-  const [last, setLast] = useState(Date.now())
-  const [loading, setLoading] = useState(!local)
-  const files = useRef<Entry[]>([...demoFiles])
-  const contents = useRef(new Map<string, Blob>())
-  const memberships = useRef(new Map<string, Set<string>>())
-  const settings = useRef(new Map(panels.map((p) => [p.id, p.sample])))
-  const inflight = useRef(new Set<Resource>())
-  const recent = useRef(new Map<string, { time: number; value: any }>())
-  async function read(key: Resource) {
-    if (local || inflight.current.has(key)) return
-    inflight.current.add(key)
-    try {
-      const response = await api(key)
-      setData((prev) => {
-        if (key !== 'metrics') return { ...prev, [key]: response }
-        const metric = response[0],
-          old = prev.metrics ?? []
-        const prior = old.at(-1)
-        const list = prior && metric.time - prior.time < 4000 ? old.slice(0, -1) : old
-        return { ...prev, metrics: [...list.filter((m) => m.time > metric.time - 86400000), metric] }
+  const client = useQueryClient()
+  const [local] = useState(() => (session.mode === 'demo' ? createDemo() : null))
+  const [readResource] = useState(() => resourceReader(client))
+  const queries = useQueries({
+    queries: resources.map((key) => ({
+      queryKey: ['resource', key],
+      queryFn: ({ signal }: { signal: AbortSignal }) => (local ? local.data[key] : readResource(key, signal)),
+      initialData: local?.data[key],
+      refetchInterval: local ? (false as const) : key === 'metrics' ? interval * 1000 : 120_000,
+    })),
+  })
+  const data: Partial<Data> = {}
+  const errors: Partial<Record<Resource, string>> = {}
+  let last = 0
+  queries.forEach((query, i) => {
+    const key = resources[i]
+    if (query.data !== undefined) Object.assign(data, { [key]: query.data })
+    if (query.error) errors[key] = query.error.message
+    last = Math.max(last, query.dataUpdatedAt)
+  })
+  const loading = queries.some((query) => query.isFetching)
+
+  function invalidate(...queryKey: string[]) {
+    return client.invalidateQueries({ queryKey })
+  }
+  function refresh(key?: Resource) {
+    if (key) return invalidate('resource', key)
+    return Promise.all([
+      invalidate('resource'),
+      invalidate('files'),
+      invalidate('panel'),
+      invalidate('detail'),
+    ])
+  }
+  function read(op: string, body: unknown, signal?: AbortSignal) {
+    return local ? local.request(op, body) : api(op, body, signal)
+  }
+  const mutation = useMutation({
+    mutationFn: ({ op, body }: { op: string; body: any }) => read(op, body),
+    onSuccess(value, { op, body }) {
+      if (op === 'fileTask') return // FileActions refreshes after the DSM task finishes.
+      if (op === 'save') {
+        client.setQueryData(['panel', body.id], value)
+        void client.invalidateQueries({ queryKey: ['panel'], type: 'inactive' })
+      }
+      if (op === 'membership') client.setQueryData(['detail', 'members', body.group, false], value)
+      if (['mkdir', 'rename', 'upload', 'createShare'].includes(op)) void invalidate('files')
+      if (['createUser', 'createGroup', 'account', 'createShare'].includes(op)) void invalidate('detail')
+      void invalidate('resource')
+    },
+  })
+  async function run(op: string, body: any = {}) {
+    if (op === 'fileStatus') return read(op, body)
+    if (op === 'download') {
+      if (local) return local.request(op, body)
+      const response = await fetch('/api/download', {
+        method: 'POST',
+        headers: { 'X-Harbor': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
       })
-      setErrors((e) => ({ ...e, [key]: undefined }))
-      setLast(Date.now())
-    } catch (e) {
-      setErrors((o) => ({ ...o, [key]: (e as Error).message }))
+      if (!response.ok) throw Error((await response.json()).error)
+      return response.blob()
+    }
+    try {
+      return await mutation.mutateAsync({ op, body })
     } finally {
-      inflight.current.delete(key)
+      // Release submitted forms (including uploads and new-account passwords).
+      mutation.reset()
     }
   }
-  async function refresh(key?: Resource) {
-    if (key) return read(key)
-    recent.current.clear()
-    setLoading(true)
-    update((v) => v + 1)
-    if (!local) {
-      const queue = [...resources]
-      await Promise.all(
-        Array.from({ length: 3 }, async () => {
-          while (queue.length) await read(queue.shift()!)
-        }),
-      )
-    } else setLast(Date.now())
-    setLoading(false)
-  }
-  useEffect(() => {
-    if (!local) void refresh()
-  }, [])
-  useEffect(() => {
-    if (local) return
-    const timer = setInterval(() => {
-      if (!document.hidden) void read('metrics')
-    }, interval * 1000)
-    const slow = setInterval(() => {
-      if (!document.hidden) void refresh()
-    }, 120000)
-    return () => {
-      clearInterval(timer)
-      clearInterval(slow)
-    }
-  }, [interval])
-  async function run(op: string, b: any = {}) {
-    if (!local) {
-      if (op === 'download') {
-        const response = await fetch('/api/download', {
-          method: 'POST',
-          headers: { 'X-Harbor': '1', 'Content-Type': 'application/json' },
-          body: JSON.stringify(b),
-        })
-        if (!response.ok) throw Error((await response.json()).error)
-        return response.blob()
-      }
-      const cacheKey = op === 'panel' ? 'panel:' + b.id : op === 'files' ? 'files:' + b.path : ''
-      const stored = recent.current.get(cacheKey)
-      if (stored && !b.reload && Date.now() - stored.time < 15000) return stored.value
-      const value = await api(op, b)
-      if (cacheKey) {
-        if (recent.current.size >= 24) recent.current.delete(recent.current.keys().next().value!)
-        recent.current.set(cacheKey, { time: Date.now(), value })
-      }
-      if (!['files', 'panel', 'members', 'permission', 'snapshots', 'fileTask', 'fileStatus'].includes(op))
-        void refresh()
-      return value
-    }
-    if (op === 'panel') return settings.current.get(b.id)
-    if (op === 'save') {
-      const next = { ...settings.current.get(b.id), ...b.changes }
-      settings.current.set(b.id, next)
-      if (b.id === 'lan')
-        setData((d) => ({ ...d, system: { ...d.system!, name: next.server_name as string } }))
-      return next
-    }
-    if (op === 'files')
-      return files.current.filter((f) => f.path.slice(0, f.path.lastIndexOf('/')) === b.path)
-    if (op === 'download')
-      return contents.current.get(b.path) ?? new Blob(['Welcome to Harbor — NAS demo file.\n'])
-    if (op === 'members' || op === 'membership') {
-      const group = b.group || b.name
-      const members =
-        memberships.current.get(group) ??
-        new Set(data.users!.filter((_, i) => group === 'users' || i === 0).map((u) => u.name))
-      if (op === 'membership') {
-        if (b.member) members.add(b.user)
-        else members.delete(b.user)
-        memberships.current.set(group, members)
-      }
-      return { users: [...members].map((name) => ({ name })) }
-    }
-    if (op === 'permission')
-      return {
-        items: (b.groups ? data.groups! : data.users!).map((u, i) => ({
-          name: u.name,
-          is_admin: i === 0,
-          is_writable: i === 0,
-          is_readonly: i > 0 && i < 3,
-          is_deny: i >= 3,
-        })),
-      }
-    if (op === 'snapshots') return { snapshots: [] }
-    if (op === 'fileTask') {
-      const tree = files.current.filter((f) => f.path === b.path || f.path.startsWith(b.path + '/'))
-      const dest = b.target + b.path.slice(b.path.lastIndexOf('/'))
-      if (b.action !== 'delete') {
-        if (files.current.some((f) => f.path === dest))
-          throw Error('That name already exists in this folder.')
-        for (const entry of tree) {
-          const path = dest + entry.path.slice(b.path.length)
-          files.current.push({ ...entry, path })
-          if (contents.current.has(entry.path))
-            contents.current.set(path, contents.current.get(entry.path)!)
-        }
-      }
-      if (b.action !== 'copy') {
-        files.current = files.current.filter((f) => !tree.includes(f))
-        tree.forEach((f) => contents.current.delete(f.path))
-      }
-      update((v) => v + 1)
-      return { finished: true }
-    }
-    if (op === 'upload') {
-      const form = b as FormData,
-        file = form.get('file') as File
-      b = { name: file.name, path: form.get('path'), file }
-    }
-    if (['rename', 'mkdir', 'upload', 'createShare'].includes(op)) {
-      const parent = op === 'rename' ? b.path.substring(0, b.path.lastIndexOf('/')) : b.path || ''
-      const path = parent + '/' + b.name
-      if (!b.name.trim() || b.name.includes('/') || files.current.some((f) => f.path === path))
-        throw Error('Choose a unique name without slashes.')
-      if (op === 'rename') {
-        files.current = files.current.map((f) => {
-          if (f.path !== b.path && !f.path.startsWith(b.path + '/')) return f
-          const replacement = path + f.path.slice(b.path.length)
-          if (contents.current.has(f.path)) {
-            contents.current.set(replacement, contents.current.get(f.path)!)
-            contents.current.delete(f.path)
-          }
-          return { ...f, path: replacement, name: b.path === f.path ? b.name : f.name }
-        })
-      } else {
-        if (b.file) contents.current.set(path, b.file)
-        files.current.push({
-          path,
-          name: b.name,
-          folder: !b.file,
-          size: b.file?.size || 0,
-          modified: Date.now(),
-        })
-      }
-    }
-    if (
-      ['createUser', 'createGroup'].includes(op) &&
-      data[op === 'createUser' ? 'users' : 'groups']!.some((u) => u.name === b.name)
-    )
-      throw Error('Name already exists.')
-    setData((d) => {
-      const next = { ...d }
-      if (op === 'createShare') next.shares = [...d.shares!, { ...b, used: 0 }]
-      if (op === 'createUser')
-        next.users = [...d.users!, { name: b.name, email: b.email, description: b.description }]
-      if (op === 'createGroup') next.groups = [...d.groups!, { name: b.name, description: b.description }]
-      if (op === 'account')
-        next.users = d.users!.map((u) => (u.name === b.name ? { ...u, disabled: b.disabled } : u))
-      if (op === 'package')
-        next.packages = d.packages!.map((p) =>
-          p.id === b.id ? { ...p, status: b.action === 'start' ? 'Running' : 'Stopped' } : p,
-        )
-      return next
-    })
-    update((v) => v + 1)
-  }
-  return { data, errors, run, version, refresh, last, loading }
+  return { data, errors, read, run, refresh, last, loading }
+}
+
+export function useDirectory(path: string, enabled = true) {
+  const { read, session } = useApp()
+  return useQuery<Entry[]>({
+    queryKey: ['files', path],
+    queryFn: ({ signal }) => read('files', { path }, signal),
+    refetchInterval: session.mode === 'live' ? 120_000 : false,
+    enabled,
+  })
+}
+
+export function usePanel(id: string) {
+  const { read } = useApp()
+  return useQuery<Record<string, any>>({
+    queryKey: ['panel', id],
+    queryFn: ({ signal }) => read('panel', { id }, signal),
+  })
+}
+
+export function useDetail(op: string, name: string, groups: boolean) {
+  const { read } = useApp()
+  return useQuery({
+    queryKey: ['detail', op, name, groups],
+    queryFn: ({ signal }) => read(op, { name, groups }, signal),
+    staleTime: 0,
+  })
 }

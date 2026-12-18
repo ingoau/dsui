@@ -52,7 +52,8 @@ import {
   type Pref,
 } from './ui'
 import { Dashboard, ActivityRow } from './Dashboard'
-import { useStore } from './store'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createClient, useStore } from './store'
 import { Management, ControlPanel, SettingsNav } from './Management'
 import { Files } from './Files'
 const nav: [string, string, LucideIcon, string?][] = [
@@ -401,6 +402,17 @@ function Popup({ type, close, logout }: { type: string; close: () => void; logou
     </Dialog>
   )
 }
+function SessionConsole(props: { session: Session; logout: () => void }) {
+  // Never share cached DSM responses between logins, or with the demo.
+  const [client] = useState(createClient)
+  useEffect(() => () => client.clear(), [client])
+  return (
+    <QueryClientProvider client={client}>
+      <Console {...props} />
+    </QueryClientProvider>
+  )
+}
+
 function Console({ session, logout }: { session: Session; logout: () => void }) {
   const shell = useRef<HTMLDivElement>(null)
   const [{ page, part }, navigate] = useState(route)
@@ -744,7 +756,7 @@ function Root() {
   return session.mode === 'login' ? (
     <Welcome session={session} onSession={set} />
   ) : (
-    <Console
+    <SessionConsole
       key={session.mode}
       session={session}
       logout={async () => {

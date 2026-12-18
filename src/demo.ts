@@ -1,3 +1,4 @@
+import { panels } from '../server/settings.ts'
 import type { Data, Entry, Metric } from '../server/model.ts'
 const TB = 1e12
 const now = Date.now()
@@ -127,3 +128,111 @@ export const demoFiles: Entry[] = shares.flatMap(({ name }, i) => [
     modified: now - 7200000,
   },
 ])
+
+// Each demo session gets a fresh in-memory DSM. Reads never cross the network.
+export function createDemo() {
+  const data = structuredClone(demo)
+  let files = [...demoFiles]
+  const contents = new Map<string, Blob>()
+  const memberships = new Map<string, Set<string>>()
+  const settings = new Map(panels.map((p) => [p.id, p.sample]))
+  async function request(op: string, b: any = {}) {
+    if (op === 'panel') return settings.get(b.id)
+    if (op === 'save') {
+      const next = { ...settings.get(b.id), ...b.changes }
+      settings.set(b.id, next)
+      if (b.id === 'lan') data.system = { ...data.system, name: next.server_name as string }
+      return next
+    }
+    if (op === 'files') return files.filter((f) => f.path.slice(0, f.path.lastIndexOf('/')) === b.path)
+    if (op === 'download') return contents.get(b.path) ?? new Blob(['Welcome to Harbor — NAS demo file.\n'])
+    if (op === 'members' || op === 'membership') {
+      const group = b.group || b.name
+      const members =
+        memberships.get(group) ??
+        new Set(data.users.filter((_, i) => group === 'users' || i === 0).map((u) => u.name))
+      if (op === 'membership') {
+        if (b.member) members.add(b.user)
+        else members.delete(b.user)
+        memberships.set(group, members)
+      }
+      return { users: [...members].map((name) => ({ name })) }
+    }
+    if (op === 'permission')
+      return {
+        items: (b.groups ? data.groups : data.users).map((u, i) => ({
+          name: u.name,
+          is_admin: i === 0,
+          is_writable: i === 0,
+          is_readonly: i > 0 && i < 3,
+          is_deny: i >= 3,
+        })),
+      }
+    if (op === 'snapshots') return { snapshots: [] }
+    if (op === 'fileTask') {
+      const tree = files.filter((f) => f.path === b.path || f.path.startsWith(b.path + '/'))
+      const dest = b.target + b.path.slice(b.path.lastIndexOf('/'))
+      if (b.action !== 'delete') {
+        if (files.some((f) => f.path === dest)) throw Error('That name already exists in this folder.')
+        for (const entry of tree) {
+          const path = dest + entry.path.slice(b.path.length)
+          files.push({ ...entry, path })
+          if (contents.has(entry.path)) contents.set(path, contents.get(entry.path)!)
+        }
+      }
+      if (b.action !== 'copy') {
+        files = files.filter((f) => !tree.includes(f))
+        tree.forEach((f) => contents.delete(f.path))
+      }
+      return { finished: true }
+    }
+    if (op === 'upload') {
+      const form = b as FormData,
+        file = form.get('file') as File
+      b = { name: file.name, path: form.get('path'), file }
+    }
+    if (['rename', 'mkdir', 'upload', 'createShare'].includes(op)) {
+      const parent = op === 'rename' ? b.path.substring(0, b.path.lastIndexOf('/')) : b.path || ''
+      const path = parent + '/' + b.name
+      if (!b.name.trim() || b.name.includes('/') || files.some((f) => f.path === path))
+        throw Error('Choose a unique name without slashes.')
+      if (op === 'rename') {
+        files = files.map((f) => {
+          if (f.path !== b.path && !f.path.startsWith(b.path + '/')) return f
+          const replacement = path + f.path.slice(b.path.length)
+          if (contents.has(f.path)) {
+            contents.set(replacement, contents.get(f.path)!)
+            contents.delete(f.path)
+          }
+          return { ...f, path: replacement, name: b.path === f.path ? b.name : f.name }
+        })
+      } else {
+        if (b.file) contents.set(path, b.file)
+        files.push({
+          path,
+          name: b.name,
+          folder: !b.file,
+          size: b.file?.size || 0,
+          modified: Date.now(),
+        })
+      }
+    }
+    if (
+      ['createUser', 'createGroup'].includes(op) &&
+      data[op === 'createUser' ? 'users' : 'groups']!.some((u) => u.name === b.name)
+    )
+      throw Error('Name already exists.')
+    if (op === 'createShare') data.shares = [...data.shares, { ...b, used: 0 }]
+    if (op === 'createUser')
+      data.users = [...data.users, { name: b.name, email: b.email, description: b.description }]
+    if (op === 'createGroup') data.groups = [...data.groups, { name: b.name, description: b.description }]
+    if (op === 'account')
+      data.users = data.users.map((u) => (u.name === b.name ? { ...u, disabled: b.disabled } : u))
+    if (op === 'package')
+      data.packages = data.packages.map((p) =>
+        p.id === b.id ? { ...p, status: b.action === 'start' ? 'Running' : 'Stopped' } : p,
+      )
+  }
+
+  return { data, request }
+}

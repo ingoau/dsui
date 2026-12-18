@@ -1,3 +1,4 @@
+import { usePanel, useDetail } from './store'
 import { useEffect, useState, useRef } from 'react'
 import {
   Plus,
@@ -105,24 +106,8 @@ function Fields({ values }: { values: any }) {
 }
 function SettingsPanel({ panel: p }: { panel: Panel }) {
   const { run, session } = useApp()
-  const [saved, load] = useState<Record<string, any>>(),
-    [error, fail] = useState('')
+  const { data: saved, error, refetch, isFetching } = usePanel(p.id)
   const [changes, change] = useState<Record<string, any>>({})
-  const [reload, retry] = useState(0)
-  useEffect(() => {
-    let active = true
-    fail('')
-    run('panel', { id: p.id, reload: reload > 0 })
-      .then((v) => {
-        if (active) load(v)
-      })
-      .catch((e) => {
-        if (active) fail(e.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [reload])
   const canEdit = (k: string) => !!saved && validValue(p, k, saved[k])
   const fields = p.edit.filter(canEdit)
   const other = Object.fromEntries(Object.entries(saved ?? {}).filter(([k]) => !canEdit(k)))
@@ -146,18 +131,19 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
             className="btn square"
             aria-label="Reload settings"
             title="Reload settings"
+            disabled={isFetching}
             onClick={() => {
               change({})
-              retry(reload + 1)
+              void refetch()
             }}
           >
-            <RefreshCw />
+            <RefreshCw className={isFetching ? 'spin' : ''} />
           </button>
         </div>
       </div>
       <article className="card panel">
-        {!saved || error ? (
-          <ErrorBox error={error} retry={() => retry(reload + 1)} />
+        {!saved || error || isFetching ? (
+          <ErrorBox error={error?.message} retry={() => void refetch()} />
         ) : (
           <>
             {fields.map((k) => {
@@ -201,12 +187,11 @@ function SettingsPanel({ panel: p }: { panel: Panel }) {
                   label="Apply changes"
                   title={'Review ' + p.title}
                   act={async () => {
-                    const result = await run('save', {
+                    await run('save', {
                       id: p.id,
                       changes,
                       previous: Object.fromEntries(Object.keys(changes).map((k) => [k, saved[k]])),
                     })
-                    load(result)
                     change({})
                   }}
                 >
@@ -397,30 +382,13 @@ export function ControlPanel({ search }: { search: SettingsFilter }) {
 }
 function Detail({ op, name, close }: { op: string; name: string; close: () => void }) {
   const { run, data } = useApp()
-  const [values, set] = useState<any>(),
-    [error, fail] = useState(''),
-    [groups, tab] = useState(false)
-  useEffect(() => {
-    let active = true
-    set(undefined)
-    fail('')
-    run(op, { name, groups })
-      .then((v) => {
-        if (active) set(v)
-      })
-      .catch((e) => {
-        if (active) fail(e.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [groups])
+  const [groups, tab] = useState(false)
+  const { data: values, error, refetch } = useDetail(op, name, groups)
   const access = op === 'permission'
   const content = (
     <>
-      {' '}
-      {!values ? (
-        <ErrorBox error={error} />
+      {!values || error ? (
+        <ErrorBox error={error?.message} retry={() => void refetch()} />
       ) : op === 'members' && Array.isArray(values.users) ? (
         <>
           {(data.users ?? []).map((u) => {
@@ -442,9 +410,7 @@ function Detail({ op, name, close }: { op: string; name: string; close: () => vo
                         ? 'Remove ' + u.name + ' from ' + name + '?'
                         : 'Add ' + u.name + ' to ' + name + '?'
                     }
-                    act={async () =>
-                      set(await run('membership', { user: u.name, group: name, member: !member }))
-                    }
+                    act={async () => run('membership', { user: u.name, group: name, member: !member })}
                   />
                 )}
               </div>
@@ -523,7 +489,7 @@ function Create({ type, close }: { type: string; close: () => void }) {
       >
         <label>
           Name
-          <input name="name" required pattern="[^/]+" maxLength={64} autoFocus />
+          <input name="name" required pattern="[^\/]+" maxLength={64} autoFocus />
         </label>
         <label>
           Description
