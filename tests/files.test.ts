@@ -1,0 +1,130 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer, type IncomingMessage } from 'node:http'
+import { once } from 'node:events'
+import { Readable } from 'node:stream'
+import { DSM } from '../server/dsm.ts'
+import { fileOperation, streamUpload } from '../server/files.ts'
+import { createDemo } from '../src/demo.ts'
+import { plan, chooseRange, type Source } from '../src/filePlan.ts'
+import { transferBatch, clearTransfers } from '../src/fileTransfers.ts'
+
+const file: Source = { name: 'log.txt', path: '/A/log.txt', modified: 1, size: 1, folder: false }
+test('range selections follow the view order and allow toggling a single entry', () => {
+  const rows = ['a', 'b', 'c', 'd'].map((path) => ({ path }))
+  const one = chooseRange(rows, new Set(), 0, 2, false, false)
+  const range = chooseRange(rows, one, 2, 0, true, false)
+  assert.deepEqual([...range], ['a', 'b', 'c'])
+  assert.deepEqual([...chooseRange(rows, range, 0, 1, false, true)], ['a', 'c'])
+})
+test('conflicts need a decision, duplicate names are disambiguated and sources cannot overwrite themselves', () => {
+  const current = [file, { ...file, name: 'log (2).txt' }]
+  const decide = (choice: 'overwrite' | 'skip' | 'both') => new Map([[file.path, choice]])
+  assert.equal(plan('copy', [file], '/B', current, new Map()).conflicts.length, 1)
+  assert.equal(plan('copy', [file], '/B', current, decide('skip')).queue.length, 0)
+  assert.equal(plan('copy', [file], '/B', current, decide('overwrite')).queue[0].overwrite, true)
+  assert.equal(plan('copy', [file], '/B', current, decide('both')).queue[0].name, 'log (3).txt')
+  assert.equal(plan('copy', [file], '/A', current, decide('overwrite')).conflicts[0].allowOverwrite, false)
+  assert.throws(() => plan('move', [file], '/A', current, decide('both')))
+})
+test('File Station v3 only receives overwrite when explicitly selected, and rejects paths outside a share', async () => {
+  const client = new DSM('https://nas.invalid')
+  const calls: any[] = []
+  client.call = async (...args: any[]) => {
+    calls.push(args)
+    return { taskid: 'abcd' }
+  }
+  const request = { action: 'copy', target: '/B', path: '/A/log.txt' }
+  await fileOperation(client, 'fileTransfer', request)
+  assert.deepEqual(calls[0], [
+    'SYNO.FileStation.CopyMove',
+    'start',
+    { path: [request.path], dest_folder_path: '/B', remove_src: false, accurate_progress: true },
+    3,
+  ])
+  await fileOperation(client, 'fileTransfer', { ...request, overwrite: true })
+  assert.equal(calls[1][2].overwrite, true)
+  for (const path of ['/Media', '/A/#recycle', '/A/../b', '/A/./b', '/A//b', '/A/file\n']) {
+    await assert.rejects(fileOperation(client, 'fileTransfer', { ...request, path }))
+  }
+  await assert.rejects(fileOperation(client, 'fileTransfer', { ...request, target: '/A/log.txt/sub' }))
+  await assert.rejects(fileOperation(client, 'fileTransfer', { ...request, overwrite: 'yes' }))
+  assert.equal(calls.length, 2)
+})
+test('demo share links, search, recycle and restore remain local', async () => {
+  const { request } = createDemo()
+  const { taskid } = await request('fileSearch', { query: 'Notes', path: '' })
+  const { files } = await request('fileSearchPage', { taskid, offset: 0 })
+  assert.ok(files.length > 2)
+  await request('fileSearchEnd', { taskid })
+  const path = '/Media/Movies/Notes.txt'
+  const link = await request('fileShare', { path, expires: '2030-01-01' })
+  assert.equal((await request('fileLinks'))[0].id, link.id)
+  await request('fileUnshare', link)
+  assert.equal((await request('fileLinks')).length, 0)
+  await request('fileTransfer', { path, action: 'delete' })
+  const bin = await request('files', { path: '/Media/#recycle/Movies' })
+  assert.equal(bin[0].name, 'Notes.txt')
+  await request('fileTransfer', { path: bin[0].path, target: '/Media/Movies', action: 'move' })
+  assert.equal((await request('files', { path: '/Media/Movies' }))[0].path, path)
+})
+test('keep both stages without renaming either original and cleans up the staging folder', async () => {
+  const { request } = createDemo()
+  const src = '/Media',
+    dst = '/Projects'
+  const job = plan(
+    'copy',
+    (await request('files', { path: src })).filter((f: Source) => f.name === 'Readme.txt'),
+    dst,
+    await request('files', { path: dst }),
+    new Map([['/Media/Readme.txt', 'both']]),
+  )
+  const messages: string[] = []
+  await transferBatch(
+    'copy',
+    job.queue,
+    dst,
+    true,
+    request,
+    (v) => messages.push(v),
+    () => {},
+  )
+  assert.match(messages[0], /completed/)
+  const entries = await request('files', { path: dst })
+  assert.equal(entries.filter((f: Source) => f.name.startsWith('Readme')).length, 2)
+  assert.ok(!entries.some((f: Source) => f.name.startsWith('DSUI-transfer-')))
+  clearTransfers()
+})
+test('upload forwards binary bytes and encoded metadata as the final multipart field', async () => {
+  const buf = Buffer.from([0, 1, 255, 10, 13])
+  let raw = Buffer.alloc(0)
+  const server = createServer(async (req, res) => {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    raw = Buffer.concat(chunks)
+    res.end('{"success":true}')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const client = new DSM('http://127.0.0.1:' + address.port)
+    client.info = {
+      'SYNO.FileStation.Upload': { path: 'entry.cgi', minVersion: 2, maxVersion: 3, requestFormat: 'JSON' },
+    }
+    const req = Readable.from([buf]) as IncomingMessage
+    req.headers = {
+      'content-length': String(buf.length),
+      'x-file-name': encodeURIComponent('one résumé.txt'),
+      'x-file-path': encodeURIComponent('/Media/My folder'),
+    }
+    await streamUpload(client, req)
+    assert.match(raw.toString(), /name="path"\r\n\r\n"\/Media\/My folder"/)
+    assert.match(raw.toString(), /filename="one résumé.txt"/)
+    assert.ok(!raw.includes('overwrite'))
+    assert.ok(raw.includes(buf))
+  } finally {
+    server.close()
+  }
+})
