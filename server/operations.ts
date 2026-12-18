@@ -1,0 +1,155 @@
+import { DSM, HttpError, listFiles, normalize, reads } from './dsm.ts'
+import { panels, cleanSettings, validValue } from './settings.ts'
+import type { Resource } from './model.ts'
+function requireValue(ok: unknown, msg = 'Invalid parameters.'): asserts ok {
+  if (!ok) throw new HttpError(400, msg)
+}
+function path(value: unknown): string {
+  requireValue(
+    typeof value === 'string' &&
+      /^\/[^\0]+$/.test(value) &&
+      !value
+        .split('/')
+        .slice(1)
+        .some((name) => ['.', '..', ''].includes(name)),
+    'Invalid path.',
+  )
+  return value
+}
+function name(value: unknown): string {
+  requireValue(
+    typeof value === 'string' &&
+      !!value.trim() &&
+      !/[\/\\\0]/.test(value) &&
+      !['.', '..'].includes(value) &&
+      value.length <= 255,
+    'Invalid name.',
+  )
+  return value
+}
+export async function operation(c: DSM, op: string, b: any) {
+  if (Object.hasOwn(reads, op)) return normalize(op as Resource, await c.call(...reads[op as Resource]))
+  if (op === 'panel' || op === 'save') {
+    const p = panels.find((p) => p.id === b.id)
+    requireValue(p, 'Unknown control panel.')
+    const read = async () => cleanSettings(await c.call(p.api, p.method, {}, p.version))
+    const current = await read()
+    if (op === 'panel') return current
+    const fields = Object.entries(b.changes ?? {})
+    requireValue(fields.length)
+    for (const [k, x] of fields) {
+      requireValue(validValue(p, k, x) && typeof current[k] === typeof x)
+      requireValue(current[k] === b.previous?.[k], 'This setting changed in DSM. Refresh and try again.')
+    }
+    const config = Object.fromEntries(
+      p.edit.filter((k) => validValue(p, k, current[k])).map((k) => [k, current[k]]),
+    )
+    const next = { ...config, ...b.changes }
+    if (p.id === 'smb')
+      requireValue(next.smb_min_protocol <= next.smb_max_protocol, 'Minimum SMB version exceeds maximum.')
+    await c.call(p.api, 'set', next, p.version)
+    const updated = await read()
+    if (fields.some(([k, v]) => updated[k] !== v))
+      throw new HttpError(409, 'DSM did not confirm all changes. Refresh to check the current values.')
+    return updated
+  }
+  switch (op) {
+    case 'files':
+      return listFiles(c, b.path === '' ? '' : path(b.path))
+    case 'mkdir':
+      await c.call(
+        'SYNO.FileStation.CreateFolder',
+        'create',
+        { folder_path: [path(b.path)], name: [name(b.name)], force_parent: false },
+        2,
+      )
+      break
+    case 'rename':
+      await c.call('SYNO.FileStation.Rename', 'rename', { path: [path(b.path)], name: [name(b.name)] }, 2)
+      break
+    case 'download':
+      return c.call(
+        'SYNO.FileStation.Download',
+        'download',
+        { path: [path(b.path)], mode: 'download' },
+        2,
+        undefined,
+        true,
+      )
+    case 'upload':
+      requireValue(b.file instanceof File)
+      name(b.file.name)
+      await c.call(
+        'SYNO.FileStation.Upload',
+        'upload',
+        { path: path(b.path), create_parents: false, overwrite: false },
+        2,
+        b.file,
+      )
+      break
+    case 'package':
+      requireValue(['start', 'stop'].includes(b.action))
+      await c.call('SYNO.Core.Package.Control', b.action, { id: name(b.id) })
+      break
+    case 'createShare':
+      requireValue(/^\/volume\d+$/.test(b.volume))
+      await c.call('SYNO.Core.Share', 'create', {
+        name: name(b.name),
+        desc: String(b.description),
+        vol_path: b.volume,
+        enable_recycle_bin: b.bin === true,
+        recycle_bin_admin_only: true,
+      })
+      break
+    case 'createUser':
+      requireValue(typeof b.password === 'string' && b.password.length)
+      await c.call(
+        'SYNO.Core.User',
+        'create',
+        {
+          name: name(b.name),
+          password: b.password,
+          description: String(b.description),
+          email: String(b.email),
+          notify_by_email: false,
+          send_password: false,
+        },
+        1,
+      )
+      break
+    case 'createGroup':
+      await c.call(
+        'SYNO.Core.Group',
+        'create',
+        { name: name(b.name), description: String(b.description) },
+        1,
+      )
+      break
+    case 'account':
+      requireValue(typeof b.disabled === 'boolean' && b.name !== c.user)
+      await c.call(
+        'SYNO.Core.User',
+        'set',
+        { name: name(b.name), expired: b.disabled ? 'now' : 'normal' },
+        1,
+      )
+      break
+    case 'members':
+      return cleanSettings(
+        await c.call('SYNO.Core.Group.Member', 'list', { group: name(b.name), ingroup: true }, 1),
+      )
+    case 'permission':
+      return cleanSettings(
+        await c.call('SYNO.Core.Share.Permission', 'list', { name: name(b.name), type: 'local' }, 1),
+      )
+    case 'snapshots':
+      return cleanSettings(await c.call('SYNO.Core.Share.Snapshot', 'list', { name: name(b.name) }, 2))
+    case 'power':
+      requireValue(['shutdown', 'reboot'].includes(b.action))
+      await c.call('SYNO.Core.System', b.action)
+      break
+    default:
+      throw new HttpError(404, 'Unknown operation.')
+  }
+  return { ok: true }
+}

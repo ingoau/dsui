@@ -1,0 +1,53 @@
+export type Metric = { time: number; cpu: number; ram: number; down: number; up: number; disk: number }
+export type Volume = { name: string; used: number; total: number; fs: string; status: string }
+export type Drive = {
+  name: string
+  model: string
+  size: number
+  temp: number
+  status: string
+  smart: string
+}
+export type Storage = {
+  volumes: Volume[]
+  drives: Drive[]
+  pools: { name: string; raid: string; status: string }[]
+}
+export type Share = { name: string; description: string; volume: string; bin: boolean; used?: number }
+export type Entry = { path: string; name: string; folder: boolean; size: number; modified: number }
+export type Log = { time: number; user: string; message: string; level: string }
+export type Account = { name: string; email?: string; description: string; disabled?: boolean }
+export type Data = {
+  system: {
+    name: string
+    model: string
+    version: string
+    uptime: string
+    temp: number
+    cpu: string
+    ram: number
+  }
+  storage: Storage
+  metrics: Metric[]
+  shares: Share[]
+  logs: Log[]
+  users: Account[]
+  groups: Account[]
+  packages: { id: string; name: string; version: string; status: string }[]
+  connections: { user: string; ip: string; protocol: string; time: string }[]
+  interfaces: { name: string; ip: string; mac: string; speed: string; status: string }[]
+}
+export type Session = { mode: 'demo' | 'live' | 'login'; user: string; url: string; apis?: string[] }
+export type Resource = keyof Data
+export const resources: Resource[] = [
+  'system',
+  'metrics',
+  'storage',
+  'shares',
+  'logs',
+  'interfaces',
+  'connections',
+  'users',
+  'groups',
+  'packages',
+]
