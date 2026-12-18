@@ -1,20 +1,6 @@
 export type Metric = { time: number; cpu: number; ram: number; down: number; up: number; disk: number }
-export type Volume = {
-  path?: string
-  name: string
-  used: number
-  total: number
-  fs: string
-  status: string
-}
-export type Drive = {
-  name: string
-  model: string
-  size: number
-  temp: number
-  status: string
-  smart: string
-}
+export type Volume = { path?: string; name: string; used: number; total: number; fs: string; status: string }
+export type Drive = { name: string; model: string; size: number; temp: number; status: string; smart: string }
 export type Storage = {
   volumes: Volume[]
   drives: Drive[]
@@ -72,6 +58,7 @@ export type Session = {
   mode: 'demo' | 'live' | 'login'
   user: string
   url: string
+  insecure?: boolean
   apis?: string[]
   admin?: boolean
 }

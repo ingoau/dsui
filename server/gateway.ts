@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { DSM, HttpError, transport } from './dsm.ts'
+import { DSM, HttpError, LoginError, transport } from './dsm.ts'
+import { canonicalAccount as canonical } from './model.ts'
+import { signIn } from './session.ts'
 
 function ranges(values: unknown) {
   if (!Array.isArray(values)) throw Error('Expected a list of addresses or CIDRs')
@@ -19,7 +21,6 @@ function ranges(values: unknown) {
   }
   return (ip: string) => !!isIP(ip) && list.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6')
 }
-const canonical = (s: string) => s.normalize('NFKC').trim().toLowerCase()
 const ensure = (ok: unknown) => {
   if (!ok)
     throw Error('Invalid DSUI account policy. Check field names, types and explicit API address lists.')
@@ -149,14 +150,16 @@ export async function gateway(base: string, req: IncomingMessage, res: ServerRes
       )
         return fail(400)
       const dsm = new DSM(base)
-      const result = await dsm.login(
-        name,
-        params.get('passwd')!,
-        params.get('otp_code') || undefined,
-        Object.fromEntries(
-          ['device_id', 'device_name', 'enable_device_token']
-            .filter((k) => params.has(k))
-            .map((k) => [k, params.get(k)!]),
+      const result = await signIn(ip, name, () =>
+        dsm.login(
+          name,
+          params.get('passwd')!,
+          params.get('otp_code') || undefined,
+          Object.fromEntries(
+            ['device_id', 'device_name', 'enable_device_token']
+              .filter((k) => params.has(k))
+              .map((k) => [k, params.get(k)!]),
+          ),
         ),
       )
       const sid = crypto.randomUUID()
@@ -214,8 +217,12 @@ export async function gateway(base: string, req: IncomingMessage, res: ServerRes
     await pipeline(Readable.fromWeb(result.body as any), res)
   } catch (e) {
     if (res.headersSent) return res.destroy()
-    if (e instanceof HttpError && e.message.includes('two-factor'))
-      return fail(e.message.startsWith('Enter') ? 403 : 404)
+    if (e instanceof LoginError) return fail(e.code)
+    if (e instanceof HttpError && e.status === 429) {
+      res.statusCode = 429
+      res.setHeader('Retry-After', '300')
+      return fail(407)
+    }
     return fail(e instanceof HttpError && e.status === 400 ? 400 : 100)
   }
 }

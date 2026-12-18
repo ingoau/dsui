@@ -6,8 +6,10 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { DSM, HttpError } from './dsm.ts'
-import { streamUpload } from './files.ts'
+import { DSM, HttpError, LoginError } from './dsm.ts'
+import { dsmBrowserOrigin } from './urls.ts'
+import { Activity, signIn } from './session.ts'
+import { streamUpload, takeDownloadTicket } from './files.ts'
 import { operation } from './operations.ts'
 
 const base = process.env.DSM_URL?.replace(/\/$/, '') || ''
@@ -22,15 +24,14 @@ const dev = process.argv.includes('--dev')
 const vite = dev
   ? await (await import('vite')).createServer({ server: { middlewareMode: true, hmr: false } })
   : null
-const sessions = new Map<string, { client: DSM; last: number }>()
-const ttl = 30 * 60 * 1000
+const sessions = new Map<string, { client: DSM; activity: Activity }>()
 function close(id: string) {
   const entry = sessions.get(id)
   sessions.delete(id)
   if (entry) entry.client.logout().catch(() => {})
 }
 setInterval(() => {
-  for (const [id, s] of sessions) if (Date.now() - s.last >= ttl) close(id)
+  for (const [id, s] of sessions) if (s.activity.expired()) close(id)
 }, 60000).unref()
 const mimes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -68,7 +69,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src " +
-        (base.startsWith('https:') ? base : "'none'") +
+        (dsmBrowserOrigin.startsWith('https:') ? dsmBrowserOrigin : "'none'") +
         "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
   const url = req.url || '/'
@@ -102,7 +103,8 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
   const session = (c?: DSM) =>
     json({
       mode: c ? 'live' : base ? 'login' : 'demo',
-      url: base,
+      url: dsmBrowserOrigin,
+      insecure: base.startsWith('http:'),
       admin: c?.admin ?? !base,
       user: c?.user || '',
       apps: c?.apps,
@@ -114,27 +116,34 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
     if (publicSite && publicSite !== publicOrigin && new URL(publicSite).host === req.headers.host)
       throw new HttpError(403, 'Public links only.')
     const origin = publicOrigin || 'http://' + req.headers.host
-    if (req.method !== 'POST' || req.headers.origin !== origin || req.headers['x-dsui'] !== '1')
+    const nativeDownload = req.method === 'GET' && op.startsWith('fileDownload/')
+    if (
+      !nativeDownload &&
+      (req.method !== 'POST' || req.headers.origin !== origin || req.headers['x-dsui'] !== '1')
+    )
       throw new HttpError(403, 'Invalid origin. Check PUBLIC_ORIGIN.')
     if (entry && !access.allowed(entry.client.user, access.address(req), 'interactive'))
       throw new HttpError(403, 'Access denied by account policy.')
-    if (entry && Date.now() - entry.last >= ttl) {
+    if (entry && entry.activity.expired()) {
       close(id)
       if (op === 'session') return session()
       throw new HttpError(401, 'Session expired.')
     }
     if (op === 'session') return session(entry?.client)
+    if (!entry && op !== 'login' && op !== 'logout') throw new HttpError(401, 'Sign in to DSM first.')
     if (op === 'fileUpload' && entry) {
-      entry.last = Date.now()
-      return json(await streamUpload(entry.client, req))
+      return json(await entry.activity.transfer(() => streamUpload(entry.client, req)))
     }
-    const body = await parse(req, op === 'upload')
+    const body =
+      nativeDownload && entry
+        ? { path: takeDownloadTicket(entry.client, op.slice('fileDownload/'.length), req, origin) }
+        : await parse(req, op === 'upload')
     if (op === 'login' && base) {
       if (!body.user || !body.password) throw new HttpError(400, 'Username and password are required.')
       if (!access.allowed(body.user, access.address(req), 'interactive'))
         throw new HttpError(403, 'Access denied by account policy.')
       const client = new DSM(base)
-      await client.login(body.user, body.password, body.otp)
+      await signIn(access.address(req), body.user, () => client.login(body.user, body.password, body.otp))
       // DSM remains the authority for every operation. Unknown roles get no management controls.
       try {
         const desktop = await client.call('SYNO.Core.Desktop.Initdata', 'get')
@@ -145,7 +154,7 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
       }
       close(id)
       const token = crypto.randomUUID()
-      sessions.set(token, { client, last: Date.now() })
+      sessions.set(token, { client, activity: new Activity() })
       res.setHeader(
         'Set-Cookie',
         'dsui=' +
@@ -161,15 +170,15 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
       return session()
     }
     if (!entry) throw new HttpError(401, 'Sign in to DSM first.')
-    entry.last = Date.now()
-    const result = await operation(entry.client, op, body)
+    entry.activity.last = Date.now()
+    const result = await operation(entry.client, nativeDownload ? 'download' : op, body)
     if (result instanceof Response) {
       res.setHeader('Content-Type', 'application/octet-stream')
       res.setHeader(
         'Content-Disposition',
         "attachment; filename*=UTF-8''" + encodeURIComponent(body.path.split('/').pop()),
       )
-      await pipeline(Readable.fromWeb(result.body as any), res)
+      await entry.activity.transfer(() => pipeline(Readable.fromWeb(result.body as any), res))
       return
     }
     json(result)
@@ -184,7 +193,8 @@ const server = createServer({ requestTimeout: 86400000, headersTimeout: 60000 },
           )
     if (err.status === 401) close(id)
     res.statusCode = err.status
-    json({ error: err.message })
+    if (err.status === 429) res.setHeader('Retry-After', '300')
+    json({ error: err.message, ...(err instanceof LoginError ? { code: err.code } : {}) })
   }
 })
 server.listen(Number(process.env.PORT || 8080), process.env.HOST || '0.0.0.0', () =>

@@ -20,6 +20,22 @@ export class HttpError extends Error {
     this.status = status
   }
 }
+export class LoginError extends HttpError {
+  code: number
+  constructor(code: number) {
+    super(
+      400,
+      code === 403
+        ? 'Enter your two-factor code.'
+        : code === 404
+          ? 'Invalid two-factor code.'
+          : code === 400
+            ? 'Incorrect username or password.'
+            : 'Login rejected by DSM (' + code + ').',
+    )
+    this.code = code
+  }
+}
 type Method = { path: string; minVersion: number; maxVersion: number; requestFormat?: string }
 type Params = Record<string, unknown>
 const auth = 'SYNO.API.Auth'
@@ -109,17 +125,7 @@ export class DSM {
       const code = result.error?.code
       if (code === 3790 && api === 'SYNO.Core.Hardware.Led.Brightness')
         throw new HttpError(400, 'LED brightness controls are unavailable on this NAS (DSM 3790).')
-      if (api === auth && method === 'login')
-        throw new HttpError(
-          400,
-          code === 403
-            ? 'Enter your two-factor code.'
-            : code === 404
-              ? 'Invalid two-factor code.'
-              : code === 400
-                ? 'Incorrect username or password.'
-                : 'Login rejected by DSM (' + code + ').',
-        )
+      if (api === auth && method === 'login') throw new LoginError(code)
       if ([106, 107, 119].includes(code)) throw new HttpError(401, 'DSM session ended. Sign in again.')
       throw new HttpError(
         400,
