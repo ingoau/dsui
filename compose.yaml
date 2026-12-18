@@ -1,0 +1,18 @@
+services:
+  harbor:
+    build: .
+    mem_limit: 512m
+    cpus: 1
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      owner: harbor-nas
+      worktree: ${PWD}
+    environment:
+      DSM_URL: ${DSM_URL:-}
+      ALLOW_HTTP_DSM: ${ALLOW_HTTP_DSM:-false}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-0}:8080"

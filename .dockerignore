@@ -1,0 +1,5 @@
+.git
+.env
+.qa
+node_modules
+dist
