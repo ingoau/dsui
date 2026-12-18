@@ -7,7 +7,7 @@ DSUI connects to one NAS. Run it on a host that can reach DSM, then sign in with
 Use Docker on Linux with AMD64 or ARM64. This example assigns an unused port on the Docker host's loopback interface. Replace the example URL with the HTTPS origin of your NAS, including the port and no path.
 
 ```sh
-image=ghcr.io/ingoau/dsui:v0.1.0
+image=ghcr.io/ingoau/dsui:v0.1.1
 docker pull "$image"
 id=$(docker run --detach --rm --init --read-only --memory=512m \
   --security-opt no-new-privileges:true \
@@ -23,7 +23,7 @@ If GHCR requires authentication, use [GitHub's registry login instructions](http
 
 ## Run with Docker Compose
 
-Use Docker Compose v2. The supplied [Compose file](../compose.yaml) builds from source and binds only to loopback. To use a published image with the same settings, replace `build: .` with `image: ghcr.io/ingoau/dsui:v0.1.0` in your local copy and omit `--build`.
+Use Docker Compose v2. The supplied [Compose file](../compose.yaml) builds from source and binds only to loopback. To use a published image with the same settings, replace `build: .` with `image: ghcr.io/ingoau/dsui:v0.1.1` in your local copy and omit `--build`.
 
 ```sh
 git clone https://github.com/ingoau/dsui.git
@@ -35,6 +35,8 @@ Create `.env` beside `compose.yaml` and adapt the example to your network. Keep 
 ```dotenv
 COMPOSE_PROJECT_NAME=dsui-home
 DSM_URL=https://diskstation.example.org:5001
+# Optional, for browsers that reach DSM through a different hostname
+DSM_PUBLIC_URL=https://nas.example.org
 ```
 
 ```sh
@@ -81,13 +83,17 @@ DSM_TLS_NAME=diskstation.example.org
 
 To use both a private certificate and the account policy below, use `COMPOSE_FILE=compose.yaml:compose.tls.yaml:compose.policy.yaml`.
 
-DSUI keeps DSM session identifiers in memory. Browsers get an opaque, HTTP-only, SameSite Strict cookie. Sessions expire after 30 minutes of inactivity. Signing out ends the local session and requests a DSM logout.
+DSUI keeps DSM session identifiers in memory. Browsers get an opaque, HTTP-only, SameSite Strict cookie. Sessions expire after 30 minutes of inactivity. Active file transfers keep the session alive. Signing out ends the local session and requests a DSM logout.
+
+If DSM requests a verification code, DSUI opens a separate sign-in step. The browser holds the password in memory until you sign in, go back or the five-minute challenge expires.
+
+Interactive and WebAPI sign-ins share a limit of five failures per account and client IP, or eight per client IP, in five minutes. A normal verification prompt does not count as a failure. DSM sees the DSUI server as the source of sign-ins, so keep DSM Auto Block enabled and avoid exempting the server from it. If you use a proxy, configure the trusted proxy addresses in the account policy so separate clients have separate limits.
 
 ## Guest links
 
-Set `DSUI_PUBLIC_SHARE_KEY` to a private, random value of at least 32 characters for links that survive a restart. Otherwise links use an ephemeral key. Optional `DSUI_PUBLIC_ORIGIN` selects a separate guest origin. Preserve that origin's Host header at the reverse proxy and keep the management origin private. Use a distinct guest hostname and restrict the proxy to the guest page, static assets and guest API routes `/api/publicShare` and `/api/publicShareDownload`. Changing the key invalidates DSUI links. Revoke the underlying share in DSM to disable its original URL too.
+Set `DSUI_PUBLIC_SHARE_KEY` to a private, random value of at least 32 characters for links that survive a restart. Otherwise links use an ephemeral key. Optional `DSUI_PUBLIC_ORIGIN` selects a separate guest origin. Preserve that origin's Host header at the reverse proxy and keep the management origin private. Use a distinct guest hostname and restrict the proxy to the guest page, static assets and guest API routes `/api/publicShare`, `/api/publicShareTicket`, `/api/publicShareDownload` and `/api/publicShareDownload/<ticket>`. Changing the key invalidates DSUI links. Revoke the underlying share in DSM to disable its original URL too.
 
-DSUI encrypts link metadata in a URL fragment. Anyone with the link can use the guest permissions granted by DSM. The download proxy uses the guest flow with no owner session. Simple downloads work when DSM provides a compatible guest download path. Password prompts, upload requests and some folder downloads require access to the DSM guest portal.
+DSUI encrypts link metadata in a URL fragment. Anyone with the link can use the guest permissions granted by DSM. The download proxy uses the guest flow with no owner session. The browser receives a short-lived, single-use download ticket and streams the attachment to disk when DSM provides a compatible guest download path. Password prompts, upload requests and some folder downloads require access to the DSM guest portal.
 
 ## Account policy and API clients
 
@@ -102,7 +108,7 @@ The optional WebAPI gateway is off by default. For a compatible client, use the 
 
 ## Publishing a release
 
-Pushing a new Git tag triggers the [container workflow](../.github/workflows/container.yml). It runs the unit tests and production build, publishes the image to GHCR using the repository's `GITHUB_TOKEN`, then pulls and checks the UI and session endpoint on both AMD64 and ARM64. The image uses the Git tag, normalized for Docker. Stable tags like `v0.1.0` also update `latest`. Pin a version or digest for repeatable deployments.
+Pushing a new Git tag triggers the [container workflow](../.github/workflows/container.yml). It runs the unit tests and production build, publishes the image to GHCR using the repository's `GITHUB_TOKEN`, then pulls and checks the UI and session endpoint on both AMD64 and ARM64. The image uses the Git tag, normalized for Docker. Stable tags like `v0.1.1` also update `latest`. Pin a version or digest for repeatable deployments.
 
 Once both platforms pass, the workflow creates a [GitHub Release](https://github.com/ingoau/dsui/releases) with the pull command, linked commits since the previous reachable tag and a comparison link. With no earlier tag, it lists the full commit history. Tags outside the stable version format create prereleases.
 

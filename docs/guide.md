@@ -8,8 +8,9 @@
 
 - **⌘ K** or **Ctrl K** opens search. Find a view, app, setting, folder or action. Use the arrow keys and **Enter** or press **Shift Enter** to search the NAS for files. **/** opens search and **?** shows shortcuts.
 - Press **G**, then **O**, **F**, **S**, **R**, **A**, **U**, **N** or **C** to open overview, files, storage, resources, activity, users, network or Control Panel. **[** toggles navigation.
-- **Customize sidebar** adds sections, pins folders and apps, hides items and changes their order. Control Panel replaces the main navigation with settings. Files has a folder tree. Phones use a navigation drawer.
-- **Customize** reorders and hides overview widgets. Preferences include theme, accent, density and polling interval. List controls change sorting and visible columns. Preferences and pins stay in this browser for the NAS and account.
+- [Customize sidebar](screenshots/sidebar-editor.png) opens the editor in place. Drag links or use **Alt ↑** and **Alt ↓**. Management has a fixed order. Show or hide individual links or the whole section. Control Panel replaces the main navigation with settings. Files has a folder tree. Phones use a navigation drawer.
+- Select your name for the [account menu](screenshots/account.png), including preferences, keyboard shortcuts and sign out.
+- **Customize** reorders and hides overview widgets. Preferences include theme, accent, density and polling interval. List controls change sorting and visible columns. Preferences, pins and the last time you checked notifications stay in this browser’s local storage, keyed by the DSM URL and account. A change to `DSM_PUBLIC_URL` selects a different set of preferences.
 
 ## Coverage
 
@@ -17,14 +18,18 @@ Controls depend on the account's permissions, the model and the APIs exposed by 
 
 | Area | In DSUI | Use DSM for |
 | --- | --- | --- |
-| [Files](screenshots/files.png) | Folder tree, multi-select, create, rename, bulk copy and move, delete, conflict handling, recycle-bin recovery, search across shares, streaming transfers with progress, sharing links and file requests | Archive tools, unsupported guest downloads and guest upload forms |
+| [Files](screenshots/files.png) | Folder tree, multi-select, create, rename, bulk copy and move, delete, conflict handling, recycle-bin recovery, search across shares, streaming transfers, sharing links and file requests | Archive tools, unsupported guest downloads and guest upload forms |
+| [Sharing links](screenshots/sharing.png) | Find, filter, copy and revoke links and upload requests. Create links from Files. | Password prompts and guest uploads through File Station |
+| [Resources](screenshots/resources.png) | Compare charts at a common time, inspect peaks and averages, pause live readings and review busy processes, interfaces and connected clients | Enabling historical data recording |
 | [Storage](screenshots/storage.png) | Pools, volumes and drives, quick and extended S.M.A.R.T. tests, run or toggle existing tests, scrub controls, eligible single-drive replacement and degraded pool repair with typed confirmation | New pools, multi-drive changes, unsupported RAID layouts and new test schedules |
-| [Access](screenshots/admin.png) | Local users and groups, passwords, membership, shared folders, permissions, share-root Windows ACLs, NFS rules and quotas | Domain administration, recursive ACL changes and unsupported custom rules |
-| [Control Panel](screenshots/control-panel.png) | Searchable settings, secondary interfaces, MTU, VLAN and bond controls, firewall rule editing, default certificate selection, reverse proxies, notifications and power schedules | Management interface changes, certificate import and issuance, new notification provider setup, firmware upgrades and advanced wizards |
+| [Access](screenshots/admin.png) | Local users and groups, passwords, membership, [shared folder creation](screenshots/create-share.png), network visibility, recycle bin settings, permissions, share-root Windows ACLs, NFS rules and quotas | Domain administration, recursive ACL changes and unsupported custom rules |
+| [Control Panel](screenshots/control-panel.png) | Searchable settings, [file transfer logging](screenshots/transferlogs.png), secondary interfaces, MTU, VLAN and bond controls, firewall rule editing, default certificate selection, reverse proxies, notifications and power schedules | Management interface changes, certificate import and issuance, new notification provider setup, firmware upgrades and advanced wizards |
 | [Protection](screenshots/protection.png) | Run and verify existing Hyper Backup jobs, browse versions and recover individual files without overwriting, manage snapshot schedules, visibility, locks and descriptions, capture or roll back with a safety snapshot, pause and resume Cloud Sync | Configuring new repositories, replication relationships, sync providers and full-system restores |
 | [Operations](screenshots/scheduler.png) | Filter, page and export logs, inspect processes, run or toggle existing scheduled tasks and inspect history, track [background jobs](screenshots/jobs.png), view live graphs and recorded CPU and RAM history | Creating custom tasks, enabling DSM history recording and unsupported log sources |
 | [Containers](screenshots/docker.png) | Containers, images, resource usage, logs and lifecycle controls | Building images and configuring new projects or networks |
-| [Packages](screenshots/packages.png) | Installed packages, start and stop, catalog, confirmed quick installs and updates of eligible Synology packages | Removal, paid or third-party packages, missing dependencies, conflicts and interactive installers |
+| [Packages](screenshots/packages.png) | Installed packages, start and stop, catalog, quick installs and updates with progress or version checks for eligible Synology packages | Removal, paid or third-party packages, missing dependencies, conflicts and interactive installers |
+
+On a phone, the [Files toolbar](screenshots/m-files.png) puts navigation and file actions above the list. The [Users list](screenshots/m-admin.png) keeps edits under the three-dot menu. When [creating a shared folder](screenshots/m-create-share.png), choose a volume, set visibility and choose who can access the recycle bin. Hiding a folder in network browsing does not revoke access.
 
 ### Application compatibility
 
