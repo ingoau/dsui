@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { demo } from '../src/demo.ts'
 
 test.use({
   launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ['--disable-gpu'] },
@@ -49,7 +52,7 @@ test('multi-select, clipboard and conflict decisions keep both or skip as reques
 test('a move conflict offers a renamed copy without moving the source', async ({ page }) => {
   await open(page)
   await row(page, 'More actions for Readme.txt').click()
-  await button(page, 'Move to…').click()
+  await page.locator('.fmMenu').getByRole('button', { name: 'Move to…', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Projects', exact: true }).click()
   await button(page, 'Move here').click()
@@ -116,11 +119,11 @@ test('search route and transfer to a sidebar share respect file conflicts', asyn
   await row(page, 'Readme.txt').dragTo(page.locator('.fmTree a[title="/Projects"]'))
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Readme.txt already exists')).toBeVisible()
-  await dialog.getByRole('button', { name: 'Keep both', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Overwrite', exact: true }).click()
   await dialog.getByRole('button', { name: 'Move', exact: true }).click()
   await expect(row(page, 'Readme.txt')).toHaveCount(0)
   await page.locator('.fmTree a[title="/Projects"]').click()
-  await expect(row(page, 'Readme (2).txt')).toBeVisible()
+  await expect(row(page, 'Readme (2).txt')).toHaveCount(0)
   await expect(row(page, 'Readme.txt')).toBeVisible()
 })
 
@@ -135,28 +138,88 @@ test('folder sharing allows upload-only requests in demo', async ({ page }) => {
   await expect(dialog.getByText(/Upload request/)).toBeVisible()
 })
 
+// Chromium's download manager bypasses page.route. Only the single native
+// attachment request reaches this loopback server, all other traffic is mocked.
+async function downloadOrigin(page: Page, path: string, filename: string, calls: string[] = []) {
+  const server = createServer((req, res) => {
+    if (req.method !== 'GET' || req.url !== path || req.headers['x-dsui-share']) {
+      res.writeHead(404).end()
+      return
+    }
+    calls.push(req.url)
+    res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + filename)
+    res.end('sample')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  page.once('close', () => server.close())
+  const address = server.address()
+  if (!address || typeof address === 'string') throw Error('Missing test server address')
+  return 'http://127.0.0.1:' + address.port
+}
+
+test('without a save picker the browser downloads directly and receives the NAS filename', async ({
+  page,
+}) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }))
+  const origin = await downloadOrigin(page, '/api/fileDownload/file-handle', 'Video.mp4')
+  const source = {
+    path: '/Media/Video.mp4',
+    name: 'Video.mp4',
+    size: 5_000_000_000,
+    folder: false,
+    modified: 0,
+  }
+  const issued: string[] = []
+  await page.route('**/*', (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    expect(url.origin).toBe(origin)
+    if (!url.pathname.startsWith('/api/'))
+      return route.fulfill({ path: 'dist' + (url.pathname === '/' ? '/index.html' : url.pathname) })
+    const op = url.pathname.slice(5)
+    if (op === 'session')
+      return route.fulfill({
+        json: { mode: 'live', user: 'member', admin: false, apis: [], url: 'https://nas.test' },
+      })
+    if (op === 'files') return route.fulfill({ json: req.postDataJSON().path === '/Media' ? [source] : [] })
+    if (op === 'fileDownloadTicket') {
+      issued.push(req.postDataJSON().path)
+      expect(req.method()).toBe('POST')
+      expect(req.headers()['x-dsui']).toBe('1')
+      return route.fulfill({ json: { ticket: 'file-handle' } })
+    }
+    if (op === 'fileDownload/file-handle') return route.continue()
+    expect(op).not.toBe('download')
+    return route.fulfill({ json: demo[op as keyof typeof demo] ?? {} })
+  })
+  await page.goto(origin + '/#files/%2FMedia')
+  const saved = page.waitForEvent('download')
+  await row(page, 'Download Video.mp4').click()
+  const download = await saved
+  expect(download.suggestedFilename()).toBe('Video.mp4')
+  expect(await download.failure()).toBeNull()
+  expect(issued).toEqual([source.path])
+})
 test('public links avoid application sessions, guest credentials and background admin calls', async ({
   page,
   context,
 }) => {
-  const origin = 'https://guests.test'
-  await context.addCookies([{ name: 'dsui', value: 'signed-in', url: origin }])
   const calls: string[] = []
+  const origin = await downloadOrigin(page, '/api/publicShareDownload/guest-handle', 'Sample.txt', calls)
+  await context.addCookies([{ name: 'dsui', value: 'signed-in', url: origin }])
   await page.route('**/*', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     expect(url.origin).toBe(origin)
     if (!url.pathname.startsWith('/api/'))
       return route.fulfill({ path: 'dist' + (url.pathname === '/' ? '/index.html' : url.pathname) })
+    if (url.pathname === '/api/publicShareDownload/guest-handle') return route.continue()
     calls.push(url.pathname)
     expect((await request.allHeaders()).cookie).toBeUndefined()
     const token = request.headers()['x-dsui-share']
     expect(['recipient', 'sender']).toContain(token)
-    if (url.pathname === '/api/publicShareDownload')
-      return route.fulfill({
-        headers: { 'Content-Disposition': "attachment; filename*=UTF-8''Sample.txt" },
-        body: 'sample',
-      })
+    if (url.pathname === '/api/publicShareTicket') return route.fulfill({ json: { ticket: 'guest-handle' } })
     expect(url.pathname).toBe('/api/publicShare')
     return route.fulfill({
       json: {
@@ -170,9 +233,16 @@ test('public links avoid application sessions, guest credentials and background 
   await page.goto(origin + '/#public/recipient')
   const saved = page.waitForEvent('download')
   await button(page, 'Download').click()
-  expect((await saved).suggestedFilename()).toBe('Sample.txt')
+  const download = await saved
+  expect(download.suggestedFilename()).toBe('Sample.txt')
+  expect(await download.failure()).toBeNull()
   await page.goto(origin + '/#public/sender')
   await expect(page.getByRole('link', { name: 'Upload in File Station' })).toBeVisible()
   await expect(button(page, 'Download')).toHaveCount(0)
-  expect(calls).toEqual(['/api/publicShare', '/api/publicShareDownload', '/api/publicShare'])
+  expect(calls).toEqual([
+    '/api/publicShare',
+    '/api/publicShareTicket',
+    '/api/publicShareDownload/guest-handle',
+    '/api/publicShare',
+  ])
 })

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { transferId } from './filePlan.ts'
+import { nativeDownload } from './nativeDownload.ts'
 import type { Entry } from '../server/model.ts'
 import type { Job, PlanItem } from './filePlan.ts'
 
@@ -180,15 +181,28 @@ export function transferBatch(
 type Picker = (options: {
   suggestedName: string
 }) => Promise<{ createWritable: () => Promise<WritableStream<Uint8Array>> }>
-export function downloadFile(entry: Entry, demo: boolean, run: Request, notice: (message: string) => void) {
+export async function downloadFile(
+  entry: Entry,
+  demo: boolean,
+  run: Request,
+  notice: (message: string) => void,
+) {
+  const picker = (window as Window & { showSaveFilePicker?: Picker }).showSaveFilePicker
+  if (!demo && !picker) {
+    try {
+      const { ticket } = await run('fileDownloadTicket', { path: entry.path })
+      nativeDownload('fileDownload', ticket)
+      notice('Check your browser downloads for ' + entry.name)
+    } catch (e) {
+      notice((e as Error).message)
+    }
+    return
+  }
   return track(
     'Download ' + entry.name,
     async ({ signal, progress }) => {
-      const picker = (window as Window & { showSaveFilePicker?: Picker }).showSaveFilePicker
-      const file = !demo && picker ? await picker.call(window, { suggestedName: entry.name }) : undefined
-      let blob: Blob
-      if (demo) blob = await run('download', { path: entry.path })
-      else {
+      if (!demo && picker) {
+        const file = await picker.call(window, { suggestedName: entry.name })
         const response = await fetch('/api/download', {
           method: 'POST',
           headers: { 'X-DSUI': '1', 'Content-Type': 'application/json' },
@@ -209,13 +223,11 @@ export function downloadFile(entry: Entry, demo: boolean, run: Request, notice: 
             },
           }),
         )
-        if (file) {
-          const stream = await file.createWritable()
-          await data.pipeTo(stream, { signal })
-          return
-        }
-        blob = await new Response(data).blob()
+        const stream = await file.createWritable()
+        await data.pipeTo(stream, { signal })
+        return
       }
+      const blob = await run('download', { path: entry.path })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url

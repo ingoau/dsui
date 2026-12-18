@@ -4,12 +4,46 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
 import { Readable } from 'node:stream'
 import { DSM } from '../server/dsm.ts'
-import { fileOperation, streamUpload } from '../server/files.ts'
+import { fileOperation, streamUpload, takeDownloadTicket } from '../server/files.ts'
 import { createDemo } from '../src/demo.ts'
 import { plan, chooseRange, type Source } from '../src/filePlan.ts'
 import { transferBatch, clearTransfers } from '../src/fileTransfers.ts'
 
 const file: Source = { name: 'log.txt', path: '/A/log.txt', modified: 1, size: 1, folder: false }
+test('native file downloads require the issuing session, same site and an unused ticket', async (t) => {
+  const client = new DSM('https://nas.test')
+  const origin = 'https://dsui.test'
+  const req = {
+    method: 'GET',
+    headers: { host: 'dsui.test', 'sec-fetch-site': 'same-origin' },
+  } as IncomingMessage
+  const result = await fileOperation(client, 'fileDownloadTicket', { path: file.path })
+  assert.ok('ticket' in result)
+  const ticket = result.ticket
+  assert.equal(typeof ticket, 'string')
+  assert.ok(!JSON.stringify(result).includes(file.path))
+  assert.throws(() => takeDownloadTicket(new DSM(client.base), ticket, req, origin), /expired/)
+  assert.throws(() => takeDownloadTicket(client, ticket, req, 'https://other.test'), /origin/)
+  req.headers['sec-fetch-site'] = 'cross-site'
+  assert.throws(() => takeDownloadTicket(client, ticket, req, origin), /origin/)
+  req.headers['sec-fetch-site'] = 'same-origin'
+  assert.equal(takeDownloadTicket(client, ticket, req, origin), file.path)
+  assert.throws(() => takeDownloadTicket(client, ticket, req, origin), /expired/)
+  await assert.rejects(fileOperation(client, 'fileDownloadTicket', { path: '/A/../B' }), /file name/)
+  const later = await fileOperation(client, 'fileDownloadTicket', { path: file.path })
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now + 60_000)
+  assert.throws(() => takeDownloadTicket(client, later.ticket, req, origin), /expired/)
+})
+test('sharing list identifies upload requests even when only a DSM link is available', async () => {
+  const client = new DSM('https://nas.test')
+  client.call = async () => ({
+    links: [{ id: 'drop', url: 'https://nas.test/file-request/drop', path: '/A/drop', file_request: true }],
+  })
+  const [link] = await fileOperation(client, 'fileLinks', {})
+  assert.equal(link.request, true)
+  assert.equal(link.publicURL, undefined)
+})
 test('range selections follow the view order and allow toggling a single entry', () => {
   const rows = ['a', 'b', 'c', 'd'].map((path) => ({ path }))
   const one = chooseRange(rows, new Set(), 0, 2, false, false)

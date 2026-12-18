@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Download, Files, Upload } from 'lucide-react'
-import { bytes } from './format'
+import { nativeDownload } from './nativeDownload'
 import './publicShare.css'
 
 type Guest = { request: boolean; portal: string; expires: string; direct: boolean }
-function guestCall(op: 'publicShare' | 'publicShareDownload', token: string, signal: AbortSignal) {
+function guestCall(op: 'publicShare' | 'publicShareTicket', token: string, signal: AbortSignal) {
   return fetch('/api/' + op, {
     method: 'POST',
     credentials: 'omit',
@@ -45,28 +45,11 @@ export function PublicShare() {
     warn('')
     status('Starting download…')
     try {
-      const response = await guestCall('publicShareDownload', token, controller.signal)
-      if (!response.ok || !response.body) throw Error()
-      const filename = decodeURIComponent(
-        response.headers.get('content-disposition')?.split("UTF-8''")[1] || 'Download',
-      )
-      let received = 0
-      const stream = response.body.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, output) {
-            received += chunk.byteLength
-            status(bytes(received) + ' received')
-            output.enqueue(chunk)
-          },
-        }),
-      )
-      const url = URL.createObjectURL(await new Response(stream).blob())
-      const save = document.createElement('a')
-      save.download = filename
-      save.href = url
-      save.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60000)
-      status('Downloaded ' + filename)
+      const response = await guestCall('publicShareTicket', token, controller.signal)
+      if (!response.ok) throw Error()
+      const { ticket } = await response.json()
+      nativeDownload('publicShareDownload', ticket)
+      status('Check your browser downloads for progress. If the download fails, open File Station.')
     } catch {
       if (!controller.signal.aborted) {
         status('')

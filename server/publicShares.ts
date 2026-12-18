@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { DSM, HttpError, transport } from './dsm.ts'
+import { browserDsmLink } from './urls.ts'
+import { DownloadTickets } from './downloadTickets.ts'
 
 const sharing = 'SYNO.FileStation.Sharing'
 export const publicShareOps = new Set(['fileRequest'])
@@ -48,7 +50,7 @@ function open(token: string): GuestLink {
     return fail()
   }
 }
-function requestLink(item: any) {
+export function requestLink(item: any) {
   return (
     item.file_request === true ||
     item.type === 'file_request' ||
@@ -141,7 +143,7 @@ export async function publicShareOperation(c: DSM, op: string, b: any) {
     return {
       id: item.id,
       path: b.path,
-      url: item.url,
+      url: browserDsmLink(item.url),
       expires: item.date_expired,
       status: item.status || 'valid',
       request: true,
@@ -203,14 +205,20 @@ async function guestDownload(link: GuestLink, res: ServerResponse) {
   }
 }
 
+const guestTickets = new DownloadTickets<GuestLink>()
+
 // Intentionally independent of the application's session store and cookies.
 export async function handlePublicShare(op: string, req: IncomingMessage, res: ServerResponse) {
-  const origin = process.env.DSUI_PUBLIC_ORIGIN || process.env.PUBLIC_ORIGIN || 'http://' + req.headers.host
-  if (
-    req.method !== 'POST' ||
-    req.headers['x-dsui'] !== '1' ||
-    req.headers.origin !== origin.replace(/\/$/, '')
-  )
+  const origin = (
+    process.env.DSUI_PUBLIC_ORIGIN ||
+    process.env.PUBLIC_ORIGIN ||
+    'http://' + req.headers.host
+  ).replace(/\/$/, '')
+  if (op.startsWith('publicShareDownload/')) {
+    const link = guestTickets.take(op.slice('publicShareDownload/'.length), req, origin)
+    return guestDownload(link, res)
+  }
+  if (req.method !== 'POST' || req.headers['x-dsui'] !== '1' || req.headers.origin !== origin)
     throw new HttpError(403, 'Invalid public origin.')
   const token = req.headers['x-dsui-share']
   if (typeof token !== 'string' || token.length > 6000 || !/^[\w-]+$/.test(token)) fail()
@@ -222,11 +230,15 @@ export async function handlePublicShare(op: string, req: IncomingMessage, res: S
     res.end(
       JSON.stringify({
         request: link.request,
-        portal: link.portal,
+        portal: browserDsmLink(link.portal),
         expires: link.expires,
         direct: !link.request && !link.password,
       }),
     )
+  } else if (op === 'publicShareTicket') {
+    if (link.request || link.password) throw new HttpError(409, 'Open File Station to continue.')
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(guestTickets.issue(link)))
   } else if (op === 'publicShareDownload') await guestDownload(link, res)
   else fail()
 }

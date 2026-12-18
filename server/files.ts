@@ -1,12 +1,15 @@
 import type { IncomingMessage } from 'node:http'
 import { DSM, HttpError, listFiles, transport } from './dsm.ts'
-import { guestURL } from './publicShares.ts'
+import { guestURL, requestLink } from './publicShares.ts'
+import { browserDsmLink } from './urls.ts'
+import { DownloadTickets } from './downloadTickets.ts'
 
 const search = 'SYNO.FileStation.Search'
 const sharing = 'SYNO.FileStation.Sharing'
 const copyMove = 'SYNO.FileStation.CopyMove'
 const deletion = 'SYNO.FileStation.Delete'
 export const fileOps = new Set([
+  'fileDownloadTicket',
   'fileSearch',
   'fileSearchPage',
   'fileSearchEnd',
@@ -18,6 +21,13 @@ export const fileOps = new Set([
   'fileCancel',
   'fileDiscardStage',
 ])
+
+const downloads = new WeakMap<DSM, DownloadTickets<string>>()
+export function takeDownloadTicket(c: DSM, ticket: string, req: IncomingMessage, origin: string) {
+  const pending = downloads.get(c)
+  if (!pending) throw new HttpError(404, 'This download has expired. Start it again.')
+  return pending.take(ticket, req, origin)
+}
 
 function check(ok: unknown, message = 'Invalid file operation.'): asserts ok {
   if (!ok) throw new HttpError(400, message)
@@ -51,9 +61,10 @@ function link(item: any) {
   return {
     id: id(item.id),
     path: item.path,
-    url: item.url,
+    url: browserDsmLink(item.url),
     expires: item.date_expired || '0',
     status: item.status || 'valid',
+    request: requestLink(item),
     ...guestURL(item),
   }
 }
@@ -62,6 +73,11 @@ function link(item: any) {
 export async function fileOperation(c: DSM, op: string, b: any) {
   check(b && typeof b === 'object')
   switch (op) {
+    case 'fileDownloadTicket': {
+      const pending = downloads.get(c) ?? new DownloadTickets<string>()
+      downloads.set(c, pending)
+      return pending.issue(path(b.path))
+    }
     case 'fileSearch': {
       check(typeof b.query === 'string' && b.query.trim() && b.query.length <= 255, 'Enter a search term.')
       const roots = b.path === '' ? (await listFiles(c, '')).map((entry) => path(entry.path)) : [path(b.path)]

@@ -104,4 +104,22 @@ test('guest download uses only new portal cookies, protects the public origin an
   ])
   accessible = false
   assert.equal((await get(token)).status, 409)
+  accessible = true
+  const host = 'http://127.0.0.1:' + port
+  process.env.DSUI_PUBLIC_ORIGIN = host
+  assert.equal((await get(issue({ has_password: true })!, host, 'publicShareTicket')).status, 409)
+  assert.equal((await get(issue({ file_request: true })!, host, 'publicShareTicket')).status, 409)
+  assert.equal((await get(token, origin, 'publicShareTicket')).status, 403)
+  const ticket = (await (await get(token, host, 'publicShareTicket')).json()) as { ticket: string }
+  assert.match(ticket.ticket, /^[\da-f-]{36}$/)
+  assert.deepEqual(Object.keys(ticket), ['ticket'])
+  const target = host + '/publicShareDownload/' + ticket.ticket
+  const stream = await fetch(target, { headers: { cookie: 'dsui=admin' } })
+  assert.equal(await stream.text(), 'downloaded data')
+  assert.equal(stream.headers.get('set-cookie'), null)
+  assert.deepEqual(visits.slice(-2), [
+    { url: '/sharing/token', cookie: undefined },
+    { url: '/fsdownload/token/Project%20file.txt', cookie: 'visitor=temporary' },
+  ])
+  assert.equal((await fetch(target)).status, 404)
 })
