@@ -12,6 +12,7 @@ services:
       worktree: ${PWD}
     environment:
       DSM_URL: ${DSM_URL:-}
+      DSM_PUBLIC_URL: ${DSM_PUBLIC_URL:-}
       ALLOW_HTTP_DSM: ${ALLOW_HTTP_DSM:-false}
       DSUI_PUBLIC_ORIGIN: ${DSUI_PUBLIC_ORIGIN:-}
       DSUI_PUBLIC_SHARE_KEY: ${DSUI_PUBLIC_SHARE_KEY:-}

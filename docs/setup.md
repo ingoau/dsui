@@ -50,6 +50,7 @@ Open the reported loopback address as above. Use `docker compose logs dsui` to d
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DSM_URL` | Unset | DSM origin, such as `https://diskstation.example.org:5001`. An empty value selects demo mode. |
+| `DSM_PUBLIC_URL` | `DSM_URL` | Browser-facing DSM origin for links and application portals, e.g. `https://nas.example.org`. The server continues to use `DSM_URL`. |
 | `ALLOW_HTTP_DSM` | `false` | Set to `true` only for an isolated test network. HTTP sends DSM credentials unencrypted. |
 | `PUBLIC_ORIGIN` | HTTP request host | Exact external DSUI origin, including scheme and any nonstandard port. Required behind HTTPS. Omit paths and trailing slashes. |
 | `DSUI_PUBLIC_ORIGIN` | `PUBLIC_ORIGIN` | Optional dedicated origin for guest links. |
