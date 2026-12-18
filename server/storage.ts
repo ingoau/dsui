@@ -80,14 +80,16 @@ async function inventory(c: DSM) {
     const minimum = number(p.minimal_disk_size || p.minimal_spare_size)
     const scrubbing = text(p.scrubbingStatus || p.data_scrubbing?.status || p.data_scrubbing)
     const raid = text(p.device_type || p.raid_type || p.raidType)
+    const requiresFsck =
+      !!p.fsck_suggested ||
+      (Array.isArray(p.suggestions) && p.suggestions.some((s: any) => text(s?.str).includes('fsck')))
     const simple =
       !!p.id &&
       !busy &&
       !p.is_unassembled_pool &&
-      !p.deploy_path &&
+      !(p.raidType === 'single' && p.deploy_path) &&
       !p.is_action_locked &&
-      !p.space_status?.show_danger &&
-      !p.fsck_suggested &&
+      !requiresFsck &&
       !(p.raids?.length > 1 && !raid.includes('shr')) &&
       peers.length > 0 &&
       peers.length === members.length &&
@@ -132,14 +134,18 @@ async function inventory(c: DSM) {
       volumes: (data.volumes as any[])
         .filter((v) => v.pool_path === p.id || (v.pool_path === p.pool_path && p.pool_path))
         .map((v) => ({ name: text(v.display_name || v.id), status: text(v.status), fs: text(v.fs_type) })),
-      canScrub:
-        !!p.id && p.data_scrubbing?.can_do_manual === true && !p.is_unassembled_pool && !p.fsck_suggested,
+      canScrub: !!p.id && p.data_scrubbing?.can_do_manual === true && !p.is_unassembled_pool && !requiresFsck,
       canRepair:
         simple &&
         ['degrade', 'degraded'].includes(status) &&
         Number.isInteger(p.can_do?.repair) &&
         p.can_do.repair > 0,
-      canReplace: simple && status === 'normal' && members.length > 1 && p.can_do?.disk_replace === true,
+      canReplace:
+        simple &&
+        !p.space_status?.show_danger &&
+        status === 'normal' &&
+        members.length > 1 &&
+        p.can_do?.disk_replace === true,
       candidates,
       revision: revision(
         p.id,
@@ -198,9 +204,11 @@ export async function storageAction(c: DSM, op: string, b: Fields) {
     )
     const running = ['manual_running', 'kernel_running'].includes(pool.scrubbing)
     const paused = pool.scrubbing === 'paused'
-    if (b.kind === 'start') {
+    if (b.kind === 'start' || b.kind === 'resume') {
       requireState(
-        pool.canScrub && !running && !paused && !pool.busy && pool.status === 'normal',
+        pool.canScrub &&
+          !running &&
+          (b.kind === 'resume' ? paused : !paused && !pool.busy && pool.status === 'normal'),
         'Manual scrubbing is unavailable for this pool.',
       )
       await c.call(poolApi, 'data_scrubbing', { space_id, force: false }, 1)

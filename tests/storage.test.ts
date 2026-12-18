@@ -118,6 +118,9 @@ test('Manual scrub observes busy state, availability and the current progress ph
   await assert.rejects(request('scrub', b))
   await request('scrub', { ...b, status: pool.scrubbingStatus, kind: 'pause' })
   assert.equal(calls[1].method, 'pause_data_scrubbing')
+  pool.scrubbingStatus = 'paused'
+  await request('scrub', { ...b, status: pool.scrubbingStatus, kind: 'resume' })
+  assert.equal(calls[2].method, 'data_scrubbing')
 })
 
 test('Replacement revalidates destination serial, member topology, drive compatibility and erase confirmation', async () => {

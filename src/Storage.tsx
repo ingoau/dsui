@@ -236,7 +236,7 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
       title={label + ' · ' + pool.name}
       confirm={pool.name}
     >
-      {kind === 'start'
+      {kind === 'start' || kind === 'resume'
         ? 'Check data consistency on this pool. Performance may be reduced during the check.'
         : kind === 'pause'
           ? 'Suspend the current manual check.'
@@ -290,7 +290,12 @@ function Pool({ pool, drives }: { pool: PoolInfo; drives: DriveInfo[] }) {
           {available && scrub('start', 'Run scrub')}
           {running && scrub('pause', 'Pause scrub')}
           {(running || paused) && scrub('cancel', 'Cancel scrub')}
-          {paused && <DSMlink app={storageApp} label="Resume in DSM" />}
+          {paused &&
+            (pool.canScrub ? (
+              scrub('resume', 'Resume scrub')
+            ) : (
+              <DSMlink app={storageApp} label="Resume in DSM" />
+            ))}
         </div>
       </div>
     </section>
