@@ -1,4 +1,5 @@
 FROM node:24-slim AS build
+ENV NODE_OPTIONS=--max-old-space-size=640
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund

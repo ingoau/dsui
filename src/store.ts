@@ -13,6 +13,7 @@ export function useStore(session: Session, interval: number) {
   const [loading, setLoading] = useState(!local)
   const files = useRef<Entry[]>([...demoFiles])
   const contents = useRef(new Map<string, Blob>())
+  const memberships = useRef(new Map<string, Set<string>>())
   const settings = useRef(new Map(panels.map((p) => [p.id, p.sample])))
   const inflight = useRef(new Set<Resource>())
   async function read(key: Resource) {
@@ -94,10 +95,28 @@ export function useStore(session: Session, interval: number) {
       return files.current.filter((f) => f.path.slice(0, f.path.lastIndexOf('/')) === b.path)
     if (op === 'download')
       return contents.current.get(b.path) ?? new Blob(['Welcome to Harbor — NAS demo file.\n'])
-    if (op === 'members')
-      return { members: data.users!.filter((_, i) => b.name === 'users' || i === 0).map((u) => u.name) }
+    if (op === 'members' || op === 'membership') {
+      const group = b.group || b.name
+      const members =
+        memberships.current.get(group) ??
+        new Set(data.users!.filter((_, i) => group === 'users' || i === 0).map((u) => u.name))
+      if (op === 'membership') {
+        if (b.member) members.add(b.user)
+        else members.delete(b.user)
+        memberships.current.set(group, members)
+      }
+      return { users: [...members].map((name) => ({ name })) }
+    }
     if (op === 'permission')
-      return { administrators: 'Read & write', users: 'Read only', guest: 'No access' }
+      return {
+        items: (b.groups ? data.groups! : data.users!).map((u, i) => ({
+          name: u.name,
+          is_admin: i === 0,
+          is_writable: i === 0,
+          is_readonly: i > 0 && i < 3,
+          is_deny: i >= 3,
+        })),
+      }
     if (op === 'snapshots') return { snapshots: [] }
     if (op === 'fileTask') {
       const tree = files.current.filter((f) => f.path === b.path || f.path.startsWith(b.path + '/'))

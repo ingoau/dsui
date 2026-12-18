@@ -31,6 +31,7 @@ export type Data = {
     version: string
     uptime: string
     temp: number
+    temperatureWarning?: boolean
     cpu: string
     ram: number
   }
@@ -40,7 +41,7 @@ export type Data = {
   logs: Log[]
   users: Account[]
   groups: Account[]
-  packages: { id: string; name: string; version: string; status: string }[]
+  packages: { startable?: boolean; id: string; name: string; version: string; status: string }[]
   connections: { user: string; ip: string; protocol: string; time: string }[]
   interfaces: { name: string; ip: string; mac: string; speed: string; status: string }[]
 }

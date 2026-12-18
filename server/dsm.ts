@@ -104,6 +104,8 @@ export class DSM {
     const result = (await response.json()) as any
     if (result.success === false || result.error) {
       const code = result.error?.code
+      if (code === 3790 && api === 'SYNO.Core.Hardware.Led.Brightness')
+        throw new HttpError(400, 'LED brightness controls are unavailable on this NAS (DSM 3790).')
       if (api === auth && method === 'login')
         throw new HttpError(
           400,
@@ -167,6 +169,9 @@ export function normalize(key: Resource, d: any): Data[Resource] {
         version: d.firmware_ver?.replace(/^DSM +/i, ''),
         uptime: uptime(d.up_time),
         temp: Number(d.sys_temp),
+        temperatureWarning:
+          [true, 1, 'yes', 'true'].includes(d.temperature_warning) ||
+          [true, 1, 'yes', 'true'].includes(d.sys_tempwarn),
         cpu: [d.cpu_vendor, d.cpu_series].filter(Boolean).join(' '),
         ram: (Number(d.ram_size) / 1024) * 1e9,
       }
@@ -252,6 +257,7 @@ export function normalize(key: Resource, d: any): Data[Resource] {
       return items(d, 'packages')
         .map((p) => ({
           id: p.id,
+          startable: p.additional?.startable,
           name: p.dname || p.name || p.id,
           version: p.version,
           status: p.additional?.status?.status || p.additional?.status || p.status || 'Installed',

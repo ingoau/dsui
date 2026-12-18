@@ -104,3 +104,19 @@ test('all panels have validated demo fields and redact secret values', async (t)
     users: [{ name: 'user' }],
   })
 })
+test('membership changes check status and re-read the group', async (t) => {
+  const called: string[] = []
+  t.mock.method(client, 'call', async (_: string, method: string, b: any) => {
+    called.push(method)
+    if (method === 'join') {
+      assert.deepEqual(b.join_group, ['editors'])
+      return { task_id: 'group' }
+    }
+    if (method === 'join_status') return { finish: true, success: true }
+    return { users: [{ name: 'editor' }] }
+  })
+  const saved = await operation(client, 'membership', { group: 'editors', user: 'editor', member: true })
+  assert.equal(saved.users[0].name, 'editor')
+  assert.deepEqual(called, ['join', 'join_status', 'list'])
+  await assert.rejects(operation(client, 'membership', { group: 'users', user: 'editor', member: false }))
+})

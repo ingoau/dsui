@@ -303,17 +303,100 @@ export function ControlPanel() {
   return current ? <SettingsPanel key={part} panel={current} /> : <PanelIndex />
 }
 function Detail({ op, name, close }: { op: string; name: string; close: () => void }) {
-  const { run } = useApp()
+  const { run, data } = useApp()
   const [values, set] = useState<any>(),
-    [error, fail] = useState('')
+    [error, fail] = useState(''),
+    [groups, tab] = useState(false)
   useEffect(() => {
-    run(op, { name })
-      .then(set)
-      .catch((e) => fail(e.message))
-  }, [])
+    let active = true
+    set(undefined)
+    fail('')
+    run(op, { name, groups })
+      .then((v) => {
+        if (active) set(v)
+      })
+      .catch((e) => {
+        if (active) fail(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [groups])
+  const access = op === 'permission'
   return (
-    <Dialog title={name + ' · ' + nice(op)} close={close} wide>
-      {values ? <Fields values={values} /> : <ErrorBox error={error} />}
+    <Dialog title={name + ' · ' + (access ? 'Permissions' : nice(op))} close={close} wide>
+      {access && (
+        <div className="tabs">
+          <button className={!groups ? 'active' : ''} onClick={() => tab(false)}>
+            Users
+          </button>
+          <button className={groups ? 'active' : ''} onClick={() => tab(true)}>
+            Groups
+          </button>
+        </div>
+      )}
+      {!values ? (
+        <ErrorBox error={error} />
+      ) : op === 'members' && Array.isArray(values.users) ? (
+        <>
+          {(data.users ?? []).map((u) => {
+            const member = values.users.some((m: any) => (m.name || m) === u.name)
+            return (
+              <div key={u.name} className="row">
+                <UserRound />
+                <div className="rowTitle">
+                  <b>{u.name}</b>
+                  <small>{u.description}</small>
+                </div>
+                {member && <Status value="Member" />}
+                {name !== 'users' && (
+                  <Action
+                    label={member ? 'Remove' : 'Add'}
+                    danger={member}
+                    title={
+                      member
+                        ? 'Remove ' + u.name + ' from ' + name + '?'
+                        : 'Add ' + u.name + ' to ' + name + '?'
+                    }
+                    act={async () =>
+                      set(await run('membership', { user: u.name, group: name, member: !member }))
+                    }
+                  />
+                )}
+              </div>
+            )
+          })}
+        </>
+      ) : access && Array.isArray(values.items) ? (
+        <>
+          {values.items.map((x: any) => (
+            <div className="row" key={x.name}>
+              {groups ? <Users /> : <UserRound />}
+              <div className="rowTitle">
+                <b>{x.name}</b>
+                {x.is_admin && <small>Administrator</small>}
+              </div>
+              <span>
+                {x.is_custom
+                  ? 'Custom'
+                  : x.is_deny
+                    ? 'No access'
+                    : x.is_writable
+                      ? 'Read & write'
+                      : x.is_readonly
+                        ? 'Read only'
+                        : 'Not set'}
+              </span>
+            </div>
+          ))}
+          {!values.items.length && <div className="empty">No permissions set</div>}
+          <footer>
+            <DSMlink label="Manage permissions in DSM" />
+          </footer>
+        </>
+      ) : (
+        <Fields values={values} />
+      )}
     </Dialog>
   )
 }
@@ -502,7 +585,7 @@ function ListView({ kind }: { kind: Resource }) {
                 {kind === 'packages' && (
                   <>
                     <Status value={r.status} />
-                    {(running || /stop/i.test(r.status)) && (
+                    {r.startable !== false && (running || /stop/i.test(r.status)) && (
                       <Action
                         label={running ? 'Stop' : 'Start'}
                         title={(running ? 'Stop ' : 'Start ') + r.name + '?'}

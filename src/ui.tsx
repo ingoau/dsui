@@ -52,6 +52,7 @@ export function Dialog({
   useEffect(() => {
     const el = ref.current!
     el.showModal()
+    el.querySelector<HTMLInputElement>('input:not([type=hidden])')?.focus()
     return () => el.close()
   }, [])
   return (
@@ -59,7 +60,10 @@ export function Dialog({
       ref={ref}
       aria-label={title}
       className={wide ? 'wide' : ''}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}

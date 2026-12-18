@@ -171,6 +171,38 @@ export async function operation(c: DSM, op: string, b: any) {
         1,
       )
       break
+    case 'membership': {
+      const group = name(b.group),
+        user = name(b.user)
+      requireValue(
+        typeof b.member === 'boolean' && group !== 'users',
+        'The default users group is automatic.',
+      )
+      requireValue(
+        !(user === c.user && group === 'administrators' && !b.member),
+        'You cannot remove your own administrator access here.',
+      )
+      const task = await c.call(
+        'SYNO.Core.User.Group',
+        'join',
+        { name: user, join_group: b.member ? [group] : [], leave_group: b.member ? [] : [group] },
+        1,
+      )
+      if (task.task_id) {
+        for (let i = 0; i < 20; i++) {
+          const state = await c.call('SYNO.Core.User.Group', 'join_status', { task_id: task.task_id }, 1)
+          if (state.success === false) throw new HttpError(400, 'DSM could not update the group.')
+          if (state.finish) break
+          await new Promise((resolve) => setTimeout(resolve, 350))
+        }
+      }
+      const updated = await c.call('SYNO.Core.Group.Member', 'list', { group, ingroup: true }, 1)
+      requireValue(
+        updated.users.some((m: any) => m.name === user) === b.member,
+        'Membership unconfirmed. Reopen the group to check its status.',
+      )
+      return { users: updated.users.map((u: any) => ({ name: u.name })) }
+    }
     case 'members':
       return cleanSettings(
         await c.call('SYNO.Core.Group.Member', 'list', { group: name(b.name), ingroup: true }, 1),
@@ -182,7 +214,7 @@ export async function operation(c: DSM, op: string, b: any) {
           'list',
           {
             name: name(b.name),
-            user_group_type: 'local_user',
+            user_group_type: b.groups ? 'local_group' : 'local_user',
             action: 'enum',
             offset: 0,
             limit: 1000,

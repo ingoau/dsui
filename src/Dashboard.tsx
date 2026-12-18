@@ -31,6 +31,7 @@ export function HealthCard() {
     errors,
   } = useApp()
   const healthy =
+    !s?.temperatureWarning &&
     storage &&
     !errors.storage &&
     storage.volumes.length &&
@@ -45,7 +46,13 @@ export function HealthCard() {
           <>
             <button className={'healthState ' + (!healthy ? 'caution' : '')} onClick={() => go('system')}>
               {healthy ? <Check /> : <TriangleAlert />}
-              {healthy ? 'Healthy' : storage && !errors.storage ? 'Check storage' : 'Status pending'}
+              {healthy
+                ? 'Healthy'
+                : s?.temperatureWarning
+                  ? 'Temperature alert'
+                  : storage && !errors.storage
+                    ? 'Check storage'
+                    : 'Status pending'}
             </button>
             <div className="healthDetails">
               <div className="specs">
