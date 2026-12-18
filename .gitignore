@@ -1,10 +1,14 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 .qa/
 *.log
 *.tsbuildinfo
 
 dsm.crt
+*.key
+*.pem
 
 policy.json

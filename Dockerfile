@@ -1,10 +1,11 @@
-FROM node:24-slim AS build
+# Only the static client and platform-independent JavaScript enter the runtime image.
+FROM --platform=$BUILDPLATFORM node:24-slim AS build
 ENV NODE_OPTIONS=--max-old-space-size=640
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
+RUN npm test && npm run build
 
 FROM node:24-slim
 WORKDIR /app
