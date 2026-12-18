@@ -41,9 +41,11 @@ Keep credentials out of configuration files. The gateway discovers the NAS APIs 
 
 - Press **⌘ K** or **Ctrl K** to search pages, settings, shares and actions. Use the arrow keys and Enter. **/** opens search and **?** shows all shortcuts.
 - Press **G**, then **O**, **F**, **S**, **R**, **A**, **U**, **N** or **C** to jump to overview, files, storage, resources, activity, users, network or Control Panel. **[** toggles navigation.
+- Control Panel has its own sidebar. Search by panel or setting name, follow a direct link, or use **Main navigation** to return to your previous page. On small screens, open the navigation drawer to switch settings.
+- Use the sort selector and arrow to order a list. **Visible columns** changes which details appear in each view. **Reset view** restores its defaults. Harbor remembers these choices in the browser for each account.
 - Choose **Customize** to order or hide overview widgets. Click a numbered drive to see its individual details. Pin folders from File manager or Quick access.
 - Preferences include theme, accent, density and polling interval. Layout and pins are stored in the current browser per NAS and account.
-- Network and resource history accumulates while the page is open. Harbor keeps up to one day of samples in memory. Recent folder and settings reads are cached for 15 seconds. Use Reload on a settings page to discard edits and fetch a fresh copy.
+- Network and resource history accumulates while the page is open. Harbor keeps up to one day of samples in memory. Recent folder and settings reads are cached for 15 seconds. Use **Reload settings** on a settings page to discard edits and fetch a fresh copy.
 
 ## Coverage
 
@@ -72,6 +74,8 @@ docker run --rm --init --memory=1g --cpus=1.5 --user "$(id -u):$(id -g)" \
   sh -c 'npm ci && npm test && npm run build'
 ```
 
-The client is React and TypeScript. The Node gateway permits a defined set of operations against one configured DSM origin. The settings registry is in [server/settings.ts](server/settings.ts). The DSM transport and response mapping are in [server/dsm.ts](server/dsm.ts). The browser calls and demo data share one interface in [src/store.ts](src/store.ts).
+With a build in `dist/`, run `npm run test:ui` in a Playwright environment with Chromium installed. Set `CHROMIUM_PATH` if using a custom browser executable. The tests serve the build from disk and intercept all API traffic with demo data and mock responses. They do not need a running server or a NAS.
+
+The React and TypeScript client uses Base UI controls, cmdk for search, TanStack Query for DSM reads and writes, and TanStack Table and Virtual for list views. The Node gateway permits a defined set of operations against one configured DSM origin. The settings registry is in [server/settings.ts](server/settings.ts). The DSM transport and response mapping are in [server/dsm.ts](server/dsm.ts). The browser calls and demo data share one interface in [src/store.ts](src/store.ts).
 
 The implementation was checked against the [Synology DSM login guide](https://kb.synology.com/en-global/DG/DSM_Login_Web_API_Guide/2), [File Station API guide](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf), [py-synologydsm-api](https://github.com/mib1185/py-synologydsm-api), [synology-api](https://github.com/N4S4/synology-api), [published response schemas](https://github.mikespub.net/synology/tools/schemas/) and [community DSM API notes](https://github.com/akari-sora/synology-nas-cli/blob/main/docs/DSM-API-NOTES.md). Many DSM Core endpoints are version-specific.
